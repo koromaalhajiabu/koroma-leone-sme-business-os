@@ -450,7 +450,7 @@
     devNav.addEventListener('click', event => {
       const button = event.target.closest('[data-dev-nav]');
       if (!button) return;
-      const target = dev.querySelector('#' + CSS.escape(button.dataset.devNav));
+      const target = document.getElementById(button.dataset.devNav);
       if (target) target.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
     });
     // Keep the private developer console separate from the customer dashboard and workspace tools.
