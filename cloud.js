@@ -424,8 +424,57 @@
       ['wlDevAlertSettingsPanel','Alerts'],
       ['wlDevFreeze','Controls']
     ].map(([target,label]) => '<button type="button" data-dev-nav="' + target + '">' + label + '</button>').join('');
+    const commandTools = document.createElement('section');
+    commandTools.className = 'wl-dev-command-tools';
+    commandTools.innerHTML = `
+      <div class="wl-dev-tool-card wl-dev-search-card">
+        <div><span class="wl-dev-tool-kicker">COMMAND SEARCH</span><h3>Find anything across the platform</h3><p>Search customer workspaces, registered accounts and pending applications.</p></div>
+        <input id="wlDevGlobalSearch" type="search" autocomplete="off" placeholder="Search business, owner, email, account…" aria-label="Search workspaces, accounts and applications">
+        <div id="wlDevGlobalSearchResults" aria-live="polite">Enter at least 2 characters to search loaded platform records.</div>
+      </div>
+      <div class="wl-dev-tool-card wl-dev-health-card">
+        <div class="wl-dev-health-head"><div><span class="wl-dev-tool-kicker">LIVE CHECKS</span><h3>Platform health</h3><p>Checks authenticated access and critical platform data endpoints.</p></div><button id="wlDevHealthRefresh" type="button">Run checks</button></div>
+        <div id="wlDevHealthResults" class="wl-dev-health-grid"><div class="wl-dev-health-item">Waiting for first check…</div></div>
+        <div class="wl-dev-health-foot">Database resource metrics and infrastructure uptime remain available in Supabase Dashboard Observability.</div>
+        <a href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/observability" target="_blank" rel="noopener">Open Supabase Observability ↗</a>
+      </div>
+      <div class="wl-dev-tool-card wl-dev-audit-card">
+        <div class="wl-dev-health-head"><div><span class="wl-dev-tool-kicker">SECURITY &amp; ACCOUNTABILITY</span><h3>Recent administrator activity</h3><p>Latest recorded platform-level actions.</p></div><button id="wlDevAuditRefresh" type="button">Refresh activity</button></div>
+        <div id="wlDevAuditResults">Loading recent audit activity…</div>
+      </div>`;
+    const devStyle = document.createElement('style');
+    devStyle.textContent = `
+      #wlDeveloperBox .wl-dev-command-tools{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 16px}
+      #wlDeveloperBox .wl-dev-tool-card{min-width:0;padding:14px;border:1px solid #435873;border-radius:14px;background:linear-gradient(145deg,#1b304a,#14263c);color:#f5f7fb}
+      #wlDeveloperBox .wl-dev-search-card{grid-column:1/-1}
+      #wlDeveloperBox .wl-dev-tool-kicker{font-size:9px;font-weight:900;letter-spacing:1.4px;color:#d6b66f}
+      #wlDeveloperBox .wl-dev-tool-card h3{margin:4px 0;color:#f2d99e;font-size:15px}
+      #wlDeveloperBox .wl-dev-tool-card p{margin:3px 0 10px;color:#b9c7d8;font-size:11px;line-height:1.45}
+      #wlDeveloperBox #wlDevGlobalSearch{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #687b93;border-radius:10px;background:#f8fafc;color:#17243a;padding:10px 12px;font-size:14px}
+      #wlDeveloperBox #wlDevGlobalSearchResults{display:grid;gap:6px;margin-top:9px;color:#c4cfdd;font-size:11px}
+      #wlDeveloperBox .wl-dev-search-result{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:9px 10px;border:1px solid #455b74;border-radius:9px;background:#203650;color:#fff;text-align:left}
+      #wlDeveloperBox .wl-dev-search-result small{display:block;color:#bdcadd;margin-top:3px;font-size:10px}
+      #wlDeveloperBox .wl-dev-search-result em{font-style:normal;color:#e7c779;font-size:9px;font-weight:900;text-transform:uppercase}
+      #wlDeveloperBox .wl-dev-health-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+      #wlDeveloperBox .wl-dev-health-head button{flex:0 0 auto}
+      #wlDeveloperBox .wl-dev-health-grid{display:grid;gap:6px}
+      #wlDeveloperBox .wl-dev-health-item{display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border:1px solid #455b74;border-radius:8px;background:#203650;color:#e7edf5;font-size:10px}
+      #wlDeveloperBox .wl-dev-health-item strong{font-size:9px;letter-spacing:.4px}
+      #wlDeveloperBox .wl-dev-health-item[data-state="ok"] strong{color:#9fe3ae}
+      #wlDeveloperBox .wl-dev-health-item[data-state="error"] strong{color:#ffb3b8}
+      #wlDeveloperBox .wl-dev-health-foot{margin:9px 0 5px;color:#aebdd0;font-size:9px;line-height:1.4}
+      #wlDeveloperBox .wl-dev-tool-card>a{color:#f0d28b;font-size:10px;font-weight:800}
+      #wlDeveloperBox .wl-dev-audit-card{grid-column:1/-1}
+      #wlDeveloperBox .wl-dev-audit-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:9px 0;border-top:1px solid #40536a}
+      #wlDeveloperBox .wl-dev-audit-row:first-child{border-top:0}
+      #wlDeveloperBox .wl-dev-audit-row strong{display:block;color:#fff;font-size:11px;overflow-wrap:anywhere}
+      #wlDeveloperBox .wl-dev-audit-row small{display:block;margin-top:3px;color:#b9c7d8;font-size:9px;line-height:1.4;overflow-wrap:anywhere}
+      #wlDeveloperBox .wl-dev-audit-row time{color:#d6b66f;font-size:9px;white-space:nowrap}
+      @media(max-width:700px){#wlDeveloperBox .wl-dev-command-tools{grid-template-columns:1fr}#wlDeveloperBox .wl-dev-search-card,#wlDeveloperBox .wl-dev-audit-card{grid-column:auto}#wlDeveloperBox .wl-dev-health-head{flex-wrap:wrap}#wlDeveloperBox .wl-dev-audit-row{grid-template-columns:1fr}#wlDeveloperBox .wl-dev-audit-row time{white-space:normal}}
+    `;
     const identity = dev.querySelector('#wlDevIdentity');
     if (identity) identity.insertAdjacentElement('afterend', devNav);
+    devNav.insertAdjacentElement('afterend', commandTools);
     else dev.prepend(devNav);
     const oldShortcuts = [...dev.querySelectorAll('.owner-card h4')].find(h => h.textContent.trim().toUpperCase() === 'QUICK NAVIGATION');
     oldShortcuts?.closest('.owner-card')?.remove();
@@ -453,6 +502,11 @@
       const target = document.getElementById(button.dataset.devNav);
       if (target) target.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
     });
+    $('wlDevGlobalSearch').addEventListener('input', renderDeveloperGlobalSearch);
+    $('wlDevHealthRefresh').onclick = runDeveloperHealthChecks;
+    $('wlDevAuditRefresh').onclick = loadDeveloperAuditActivity;
+    runDeveloperHealthChecks();
+    loadDeveloperAuditActivity();
     // Keep the private developer console separate from the customer dashboard and workspace tools.
     const mainFooter = host.querySelector('.footer');
     if (mainFooter) mainFooter.insertAdjacentElement('afterend', dev);
@@ -811,6 +865,7 @@
     const {data,error} = await client.rpc('get_platform_pending_business_applications');
     if (error) { host.textContent = 'Could not load business applications: ' + error.message; return; }
     const rows = Array.isArray(data) ? data : [];
+    window.__wlPendingApplications = rows;
     host.innerHTML = rows.length ? rows.map(a => {
       const club = a.club_details || {};
       const isClub = a.application_kind === 'football_club';
@@ -1013,6 +1068,69 @@
     if (updated) updated.textContent = 'Last refreshed: ' + ownerControlDate(data.generated_at || new Date().toISOString());
   }
 
+  function renderDeveloperGlobalSearch() {
+    const input = $('wlDevGlobalSearch');
+    const host = $('wlDevGlobalSearchResults');
+    if (!input || !host) return;
+    const term = input.value.trim().toLowerCase();
+    if (term.length < 2) { host.textContent = 'Enter at least 2 characters to search loaded platform records.'; return; }
+    const results = [];
+    (window.__wlPlatformBusinesses || []).forEach(b => {
+      const text = [b.name,b.industry,b.owner_email,b.id].join(' ').toLowerCase();
+      if (text.includes(term)) results.push({title:b.name || 'Business workspace',meta:(b.owner_email || 'Owner not listed')+' · '+(b.industry || 'Business') ,type:'Workspace',target:'wlDevBusinesses',needle:b.id});
+    });
+    (window.__wlPlatformAccounts || []).forEach(a => {
+      const text = [a.full_name,a.email,a.user_id].join(' ').toLowerCase();
+      if (text.includes(term)) results.push({title:a.full_name || a.email || 'Registered account',meta:(a.email || '')+' · '+Number(a.business_count || 0)+' workspace(s)',type:'Account',target:'wlDevAccounts',needle:a.user_id});
+    });
+    (window.__wlPendingApplications || []).forEach(a => {
+      const club=a.club_details || {};
+      const title=club.official_club_name || a.business_name || 'Application';
+      const text=[title,a.full_name,a.email,a.industry_group,a.status,a.id].join(' ').toLowerCase();
+      if (text.includes(term)) results.push({title,meta:(a.full_name || 'Applicant')+' · '+(a.email || '')+' · '+(a.status || 'pending'),type:'Application',target:'wlDevApplicationsSection',needle:a.id});
+    });
+    const shown=results.slice(0,30);
+    host.innerHTML=shown.length ? shown.map((r,i)=>'<button type="button" class="wl-dev-search-result" data-search-target="'+esc(r.target)+'" data-search-needle="'+esc(r.needle)+'"><span><strong>'+esc(r.title)+'</strong><small>'+esc(r.meta)+'</small></span><em>'+esc(r.type)+'</em></button>').join('') : '<div>No matching records were found in the loaded platform data.</div>';
+    if(results.length>shown.length) host.insertAdjacentHTML('beforeend','<div>Showing first 30 matches. Refine your search to narrow the results.</div>');
+    host.querySelectorAll('[data-search-target]').forEach(button=>button.onclick=()=>{
+      const target=document.getElementById(button.dataset.searchTarget);
+      if(target) target.scrollIntoView({behavior:'smooth',block:'start'});
+      const needle=button.dataset.searchNeedle;
+      const row=[...document.querySelectorAll('#'+button.dataset.searchTarget+' .dev-row, #'+button.dataset.searchTarget+' article')].find(el=>el.textContent.includes(needle));
+      if(row){row.style.outline='2px solid #d6ad57';row.style.outlineOffset='3px';row.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>{row.style.outline='';row.style.outlineOffset='';},2200);}
+    });
+  }
+  async function runDeveloperHealthChecks() {
+    const host=$('wlDevHealthResults');
+    const button=$('wlDevHealthRefresh');
+    if(!host || !session || session.user.email?.toLowerCase()!=='koromaalhajiabu0@gmail.com') return;
+    if(button) button.disabled=true;
+    host.innerHTML='<div class="wl-dev-health-item">Running authenticated service checks…</div>';
+    const checks=[];
+    const auth=await client.auth.getSession();
+    checks.push({label:'Developer authentication',ok:!auth.error && !!auth.data?.session && auth.data.session.user.email?.toLowerCase()==='koromaalhajiabu0@gmail.com',detail:auth.error?.message || 'Private developer session active'});
+    const dashboard=await client.rpc('get_platform_dashboard');
+    checks.push({label:'Platform database access',ok:!dashboard.error,detail:dashboard.error?.message || 'Dashboard RPC responded successfully'});
+    const audit=await client.rpc('get_platform_audit_log',{p_limit:1});
+    checks.push({label:'Security audit feed',ok:!audit.error,detail:audit.error?.message || 'Audit log endpoint responded successfully'});
+    host.innerHTML=checks.map(x=>'<div class="wl-dev-health-item" data-state="'+(x.ok?'ok':'error')+'"><span>'+esc(x.label)+'<small style="display:block;color:#aebdd0;margin-top:3px">'+esc(x.detail)+'</small></span><strong>'+(x.ok?'OPERATIONAL':'CHECK FAILED')+'</strong></div>').join('')+'<div class="wl-dev-health-foot">Last checked: '+esc(new Date().toLocaleString())+'</div>';
+    if(button) button.disabled=false;
+  }
+  async function loadDeveloperAuditActivity() {
+    const host=$('wlDevAuditResults');
+    const button=$('wlDevAuditRefresh');
+    if(!host || !session || session.user.email?.toLowerCase()!=='koromaalhajiabu0@gmail.com') return;
+    if(button) button.disabled=true;
+    host.textContent='Loading secure platform audit history…';
+    const {data,error}=await client.rpc('get_platform_audit_log',{p_limit:20});
+    if(error){host.textContent='Audit history unavailable: '+error.message; if(button) button.disabled=false; return;}
+    const rows=Array.isArray(data)?data:[];
+    host.innerHTML=rows.length?rows.map(item=>{
+      const detail=item.details && typeof item.details==='object'?JSON.stringify(item.details):String(item.details||'');
+      return '<div class="wl-dev-audit-row"><div><strong>'+esc(String(item.action||'Platform activity').replaceAll('_',' '))+' · '+esc(item.entity_table||'platform')+'</strong><small>'+esc(item.actor_email||'Unknown administrator')+' · '+esc(item.business_name||'Platform-wide')+(item.entity_id?' · Reference: '+esc(item.entity_id):'')+(detail?' · '+esc(detail.slice(0,240)):'')+'</small></div><time>'+esc(item.occurred_at?new Date(item.occurred_at).toLocaleString():'Time unavailable')+'</time></div>';
+    }).join(''):'<div class="dev-meta">No platform audit events have been recorded yet.</div>';
+    if(button) button.disabled=false;
+  }
   async function loadDeveloperDashboard() {
     const status = $('wlDevStatus');
     if (!session || session.user.email?.toLowerCase() !== 'koromaalhajiabu0@gmail.com') return;
@@ -1075,6 +1193,9 @@
     await loadDeveloperDeletionRequests()
     await loadDeveloperLeagues();
     await loadDeveloperLeagueAdmins();
+    renderDeveloperGlobalSearch();
+    runDeveloperHealthChecks();
+    loadDeveloperAuditActivity();
   }
   async function loadDeveloperLeagues() {
     const host = $('wlDevLeagues');
