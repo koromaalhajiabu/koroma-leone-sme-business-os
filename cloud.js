@@ -442,8 +442,8 @@
         <div class="wl-dev-health-head"><div><span class="wl-dev-tool-kicker">SECURITY &amp; ACCOUNTABILITY</span><h3>Recent administrator activity</h3><p>Latest recorded platform-level actions.</p></div><button id="wlDevAuditRefresh" type="button">Refresh activity</button></div>
         <div id="wlDevAuditResults">Loading recent audit activity…</div>
       </div>`;
-    const devStyle = document.createElement('style');
-    devStyle.textContent = `
+    const commandStyle = document.createElement('style');
+    commandStyle.textContent = `
       #wlDeveloperBox .wl-dev-command-tools{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 16px}
       #wlDeveloperBox .wl-dev-tool-card{min-width:0;padding:14px;border:1px solid #435873;border-radius:14px;background:linear-gradient(145deg,#1b304a,#14263c);color:#f5f7fb}
       #wlDeveloperBox .wl-dev-search-card{grid-column:1/-1}
@@ -495,7 +495,7 @@
       #wlDeveloperBox #wlDevResetData{background:#b94e5b;color:#fff}
       @media(max-width:700px){#wlDeveloperBox{width:calc(100% - 16px);padding:12px!important;border-radius:14px!important}#wlDeveloperBox .wl-dev-console-nav{top:60px;margin:10px -2px 13px;padding:8px}#wlDeveloperBox .wl-dev-console-nav button{min-height:40px;padding:9px 12px}#wlDeveloperBox [id^="wlDev"]{scroll-margin-top:115px}}
     `;
-    dev.prepend(devStyle);
+    dev.prepend(commandStyle);
     devNav.addEventListener('click', event => {
       const button = event.target.closest('[data-dev-nav]');
       if (!button) return;
