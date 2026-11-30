@@ -407,6 +407,52 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px"><h3 style="margin:0">30-day deletion &amp; recovery</h3><button id="wlDevDeletionRefresh">Refresh requests</button></div>
       <div id="wlDevDeletions" class="dev-meta">Deletion requests load after developer verification.</div>
       <div class="dev-meta" style="margin-top:10px">Developer access is verified by Supabase database permissions. This console does not expose passwords or secret API keys.</div>`;
+    // Premium, compact navigation for the private developer console.
+    // Existing feature IDs and handlers are preserved; only duplicate shortcut navigation is removed.
+    const devNav = document.createElement('nav');
+    devNav.className = 'wl-dev-console-nav';
+    devNav.setAttribute('aria-label', 'Developer console sections');
+    devNav.innerHTML = [
+      ['wlDevOwnerCommand','Overview'],
+      ['wlDevApplicationsSection','Applications'],
+      ['wlDevBusinesses','Workspaces'],
+      ['wlDevAccounts','Accounts'],
+      ['wlDevRoleManager','Access'],
+      ['wlDevAccountInvitePanel','Staff'],
+      ['wlOwnerBillingSection','Billing'],
+      ['wlDevLeagueManager','Football'],
+      ['wlDevAlertSettingsPanel','Alerts'],
+      ['wlDevFreeze','Controls']
+    ].map(([target,label]) => '<button type="button" data-dev-nav="' + target + '">' + label + '</button>').join('');
+    const identity = dev.querySelector('#wlDevIdentity');
+    if (identity) identity.insertAdjacentElement('afterend', devNav);
+    else dev.prepend(devNav);
+    const oldShortcuts = [...dev.querySelectorAll('.owner-card h4')].find(h => h.textContent.trim().toUpperCase() === 'QUICK NAVIGATION');
+    oldShortcuts?.closest('.owner-card')?.remove();
+    const devStyle = document.createElement('style');
+    devStyle.textContent = `
+      #wlDeveloperBox{margin:18px auto 24px!important;width:calc(100% - 32px);max-width:1160px;background:linear-gradient(160deg,#111d32,#172943)!important;border:1px solid #c7a45c!important;border-radius:18px!important;padding:clamp(14px,2.2vw,24px)!important;box-shadow:0 18px 48px rgba(12,25,43,.16);color:#f7f9fc!important}
+      #wlDeveloperBox>h3{font-size:17px!important;letter-spacing:.8px!important;color:#f2d99e!important;margin-bottom:8px!important}
+      #wlDeveloperBox .wl-dev-console-nav{position:sticky;top:70px;z-index:4;display:flex;gap:7px;overflow-x:auto;padding:10px;margin:13px 0 16px;border:1px solid #40516a;border-radius:13px;background:rgba(12,25,43,.96);backdrop-filter:blur(12px);scrollbar-width:thin}
+      #wlDeveloperBox .wl-dev-console-nav button{flex:0 0 auto;min-height:36px;padding:8px 12px;margin:0;border:1px solid #52647c;border-radius:9px;background:#203550;color:#e8edf5;font-size:11px;font-weight:800;white-space:nowrap}
+      #wlDeveloperBox .wl-dev-console-nav button:hover,#wlDeveloperBox .wl-dev-console-nav button:focus-visible{background:#d6ad57;color:#17243a;border-color:#d6ad57;outline:none}
+      #wlDeveloperBox .dev-role-manager,#wlDeveloperBox #wlDevApplicationsSection,#wlDeveloperBox #wlDevAlertSettingsPanel,#wlDeveloperBox #wlDevCustomerRegistrationPanel{border:1px solid #40516a!important;border-radius:14px!important;box-shadow:0 8px 22px rgba(0,0,0,.10)}
+      #wlDeveloperBox .dev-role-manager{background:#192a43!important;padding:16px!important}
+      #wlDeveloperBox .dev-role-manager h3{color:#f0d28b!important}
+      #wlDeveloperBox .dev-role-help,#wlDeveloperBox .dev-meta{line-height:1.55}
+      #wlDeveloperBox button{min-height:36px}
+      #wlDeveloperBox [id^="wlDev"]{scroll-margin-top:130px}
+      #wlDeveloperBox #wlDevFreeze{background:#d6ad57;color:#17243a}
+      #wlDeveloperBox #wlDevResetData{background:#b94e5b;color:#fff}
+      @media(max-width:700px){#wlDeveloperBox{width:calc(100% - 16px);padding:12px!important;border-radius:14px!important}#wlDeveloperBox .wl-dev-console-nav{top:60px;margin:10px -2px 13px;padding:8px}#wlDeveloperBox .wl-dev-console-nav button{min-height:40px;padding:9px 12px}#wlDeveloperBox [id^="wlDev"]{scroll-margin-top:115px}}
+    `;
+    dev.prepend(devStyle);
+    devNav.addEventListener('click', event => {
+      const button = event.target.closest('[data-dev-nav]');
+      if (!button) return;
+      const target = dev.querySelector('#' + CSS.escape(button.dataset.devNav));
+      if (target) target.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+    });
     // Keep the private developer console separate from the customer dashboard and workspace tools.
     const mainFooter = host.querySelector('.footer');
     if (mainFooter) mainFooter.insertAdjacentElement('afterend', dev);
