@@ -473,9 +473,13 @@
       @media(max-width:700px){#wlDeveloperBox .wl-dev-command-tools{grid-template-columns:1fr}#wlDeveloperBox .wl-dev-search-card,#wlDeveloperBox .wl-dev-audit-card{grid-column:auto}#wlDeveloperBox .wl-dev-health-head{flex-wrap:wrap}#wlDeveloperBox .wl-dev-audit-row{grid-template-columns:1fr}#wlDeveloperBox .wl-dev-audit-row time{white-space:normal}}
     `;
     const identity = dev.querySelector('#wlDevIdentity');
-    if (identity) identity.insertAdjacentElement('afterend', devNav);
-    devNav.insertAdjacentElement('afterend', commandTools);
-    else dev.prepend(devNav);
+    if (identity) {
+      identity.insertAdjacentElement('afterend', devNav);
+      devNav.insertAdjacentElement('afterend', commandTools);
+    } else {
+      dev.prepend(commandTools);
+      dev.prepend(devNav);
+    }
     const oldShortcuts = [...dev.querySelectorAll('.owner-card h4')].find(h => h.textContent.trim().toUpperCase() === 'QUICK NAVIGATION');
     oldShortcuts?.closest('.owner-card')?.remove();
     const devStyle = document.createElement('style');
@@ -495,6 +499,7 @@
       #wlDeveloperBox #wlDevResetData{background:#b94e5b;color:#fff}
       @media(max-width:700px){#wlDeveloperBox{width:calc(100% - 16px);padding:12px!important;border-radius:14px!important}#wlDeveloperBox .wl-dev-console-nav{top:60px;margin:10px -2px 13px;padding:8px}#wlDeveloperBox .wl-dev-console-nav button{min-height:40px;padding:9px 12px}#wlDeveloperBox [id^="wlDev"]{scroll-margin-top:115px}}
     `;
+    dev.prepend(devStyle);
     dev.prepend(commandStyle);
     devNav.addEventListener('click', event => {
       const button = event.target.closest('[data-dev-nav]');
@@ -1081,7 +1086,7 @@
     });
     (window.__wlPlatformAccounts || []).forEach(a => {
       const text = [a.full_name,a.email,a.user_id].join(' ').toLowerCase();
-      if (text.includes(term)) results.push({title:a.full_name || a.email || 'Registered account',meta:(a.email || '')+' · '+Number(a.business_count || 0)+' workspace(s)',type:'Account',target:'wlDevAccounts',needle:a.user_id});
+      if (text.includes(term)) results.push({title:a.full_name || a.email || 'Registered account',meta:(a.email || '')+' · '+Number(a.business_count || 0)+' workspace(s)',type:'Account',target:'wlDevAccounts',needle:a.email || a.user_id});
     });
     (window.__wlPendingApplications || []).forEach(a => {
       const club=a.club_details || {};
