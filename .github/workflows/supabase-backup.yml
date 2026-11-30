@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/supabase-backup.yml"
+      - "scripts/backup_supabase_api.py"
+      - "scripts/backup_supabase_storage.py"
+      - "scripts/restore_supabase_storage.py"
   schedule:
     - cron: "30 2 * * *"
 
@@ -15,7 +18,7 @@ permissions:
 jobs:
   backup:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -35,11 +38,10 @@ jobs:
           BACKUP_DATA_DIR: backup/data
         run: python3 scripts/backup_supabase_api.py
 
-      - name: Back up private business documents
+      - name: Back up every Supabase Storage bucket
         env:
           SUPABASE_URL: https://nclncqlgnxnijlumznnt.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          SUPABASE_BACKUP_BUCKET: business-documents
           BACKUP_STORAGE_DIR: backup/storage
         run: python3 scripts/backup_supabase_storage.py
 
@@ -48,25 +50,25 @@ jobs:
           mkdir -p backup/schema
           cp -R supabase/migrations backup/schema/
           cp BACKUP_GUIDE.md backup/schema/
-          printf 'Repository: %s\\nCommit: %s\\nRun: %s\\nCreated UTC: %s\\nBackup type: Supabase REST logical JSON export + Auth user metadata + Storage objects + repository SQL migrations\\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > backup/MANIFEST.txt
+          printf 'Repository: %s\\nCommit: %s\\nRun: %s\\nCreated UTC: %s\\nBackup type: Supabase REST logical JSON export + Auth user metadata + all Storage buckets + repository SQL migrations\\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > backup/MANIFEST.txt
 
       - name: Encrypt complete backup before artifact upload
         env:
           BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
-          tar -czf /tmp/white-lion-backup.tar.gz backup/
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -in /tmp/white-lion-backup.tar.gz -out white-lion-supabase-backup.tar.gz.enc -pass env:BACKUP_ENCRYPTION_PASSPHRASE
-          sha256sum white-lion-supabase-backup.tar.gz.enc > white-lion-supabase-backup.tar.gz.enc.sha256
-          openssl dgst -sha256 -hmac "$BACKUP_ENCRYPTION_PASSPHRASE" white-lion-supabase-backup.tar.gz.enc > white-lion-supabase-backup.tar.gz.enc.hmac
-          rm -rf backup/ /tmp/white-lion-backup.tar.gz
+          tar -czf /tmp/koroma-leone-backup.tar.gz backup/
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -in /tmp/koroma-leone-backup.tar.gz -out koroma-leone-supabase-backup.tar.gz.enc -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+          sha256sum koroma-leone-supabase-backup.tar.gz.enc > koroma-leone-supabase-backup.tar.gz.enc.sha256
+          openssl dgst -sha256 -hmac "$BACKUP_ENCRYPTION_PASSPHRASE" koroma-leone-supabase-backup.tar.gz.enc > koroma-leone-supabase-backup.tar.gz.enc.hmac
+          rm -rf backup/ /tmp/koroma-leone-backup.tar.gz
 
       - name: Upload encrypted backup artifact only
         uses: actions/upload-artifact@v4
         with:
-          name: white-lion-supabase-backup-${{ github.run_id }}
+          name: koroma-leone-supabase-backup-${{ github.run_id }}
           path: |
-            white-lion-supabase-backup.tar.gz.enc
-            white-lion-supabase-backup.tar.gz.enc.sha256
-            white-lion-supabase-backup.tar.gz.enc.hmac
-          retention-days: 30
+            koroma-leone-supabase-backup.tar.gz.enc
+            koroma-leone-supabase-backup.tar.gz.enc.sha256
+            koroma-leone-supabase-backup.tar.gz.enc.hmac
+          retention-days: 90
           if-no-files-found: error
