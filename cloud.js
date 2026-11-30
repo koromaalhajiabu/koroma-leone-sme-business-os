@@ -211,10 +211,10 @@
         <div class="wl-public-auth">
           <h2>Get started</h2>
           <p class="wl-public-auth-note">Create your account to set up your own business workspace, or sign in if you already have one.</p>
-          <input id="wlCloudEmail" type="email" autocomplete="email" placeholder="Email address" aria-label="Email address">
+          <input id="wlCloudEmail" type="text" autocomplete="username" placeholder="Email address or staff username" aria-label="Email address or staff username">
           <input id="wlCloudPassword" type="password" autocomplete="current-password" placeholder="Password (minimum 8 characters)" aria-label="Password">
           <div class="cloud-actions"><button id="wlSignUp" type="button">Create your account</button><button id="wlSignIn" type="button">Sign in</button></div>
-          <p class="wl-public-privacy">Your account is separate from other businesses. You only see workspaces you are authorised to access. Email confirmation may be required before your first sign-in.</p>
+          <p class="wl-public-privacy">Customers can sign in with their email address. Staff accounts created by the platform developer can sign in with their username. Workspace access is limited to assigned permissions.</p>
         </div>
       </div>
       <div id="wlCloudStatus" class="cloud-status" role="status" aria-live="polite">Connecting securely…</div>
@@ -401,7 +401,7 @@
       </div>
       <div id="wlDevBusinesses"></div>
 <section id="wlDevApplicationsSection" style="margin-top:16px;padding:13px;border:1px solid #d6ad57;border-radius:12px;background:#192a43"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0;color:#f0d28b">Business application review</h3><button id="wlDevApprovalRefresh" type="button">Refresh applications</button></div><p class="dev-meta">Review the submitted business details. Approval creates the workspace, assigns the customer as owner, creates Main Branch, activates industry modules and applies the existing trial/subscription rules.</p><div id="wlDevApprovals" class="dev-meta" style="margin-top:9px">Loading business applications…</div></section>
-<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:15px"><h3 style="margin:0">New business registrations</h3><button id="wlDevBusinessRegistrationsRefresh" type="button">Refresh businesses</button></div><div id="wlDevBusinessRegistrations" class="dev-meta">Business registration notifications load after developer verification.</div><section class="dev-role-manager" id="wlDevAccountInvitePanel"><h3 style="margin:0 0 6px;color:#f0d28b">Invite administrator account</h3><div class="dev-role-help">Send a secure email invitation and grant access to one selected business workspace. The invited person sets their own password.</div><div class="dev-role-grid"><div><label for="wlDevInviteName">Full name</label><input id="wlDevInviteName" type="text" autocomplete="name" placeholder="Administrator full name"></div><div><label for="wlDevInviteEmail">Email address</label><input id="wlDevInviteEmail" type="email" autocomplete="email" placeholder="admin@example.com"></div><div><label for="wlDevInviteBusiness">Business workspace</label><select id="wlDevInviteBusiness"><option value="">Loading workspaces…</option></select></div><div><label for="wlDevInviteRole">Business role</label><select id="wlDevInviteRole"><option value="admin" selected>Administrator</option><option value="manager">Manager</option><option value="accountant">Accountant</option><option value="storekeeper">Storekeeper</option><option value="cashier">Cashier</option><option value="viewer">Viewer</option></select></div></div><button id="wlDevInviteSubmit" type="button">Send administrator invitation</button><div id="wlDevInviteStatus" class="dev-role-help">Invitation is sent through Supabase Auth. No password is created or displayed here.</div></section><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:15px"><h3 style="margin:0">Registered accounts</h3><button id="wlDevAccountsRefresh">Refresh accounts</button></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:15px"><h3 style="margin:0">New business registrations</h3><button id="wlDevBusinessRegistrationsRefresh" type="button">Refresh businesses</button></div><div id="wlDevBusinessRegistrations" class="dev-meta">Business registration notifications load after developer verification.</div><section class="dev-role-manager" id="wlDevAccountInvitePanel"><h3 style="margin:0 0 6px;color:#f0d28b">Create staff username account</h3><div class="dev-role-help">Create a username and temporary password for staff who do not have email. The temporary password is shown once. Staff must change it before workspace access is activated.</div><div class="dev-role-grid"><div><label for="wlDevInviteName">Full name</label><input id="wlDevInviteName" type="text" autocomplete="name" placeholder="Staff full name"></div><div><label for="wlDevInviteUsername">Username</label><input id="wlDevInviteUsername" type="text" autocomplete="off" placeholder="e.g. storemanager01" maxlength="32"></div><div><label for="wlDevInviteBusiness">Business workspace</label><select id="wlDevInviteBusiness"><option value="">Loading workspaces…</option></select></div><div><label for="wlDevInviteRole">Business role</label><select id="wlDevInviteRole"><option value="admin">Administrator</option><option value="manager">Manager</option><option value="accountant">Accountant</option><option value="storekeeper">Storekeeper</option><option value="cashier">Cashier</option><option value="viewer" selected>Viewer</option></select></div></div><button id="wlDevInviteSubmit" type="button">Create staff login</button><div id="wlDevInviteStatus" class="dev-role-help">No email address is required. Share the temporary password privately with the staff member.</div></section><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:15px"><h3 style="margin:0">Registered accounts</h3><button id="wlDevAccountsRefresh">Refresh accounts</button></div>
       <div id="wlDevAccounts" class="dev-meta">Account directory loads after developer verification.</div>
       <div class="dev-meta" style="margin-top:10px">Deletion requests suspend access immediately. Accounts remain recoverable for 30 days. Business owners and developer accounts are protected. Permanent deletion is only available after the recovery period through the secure server-side function.</div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px"><h3 style="margin:0">30-day deletion &amp; recovery</h3><button id="wlDevDeletionRefresh">Refresh requests</button></div>
@@ -471,23 +471,38 @@
     $('wlCloudStatus').textContent = 'Not signed in. Create an account or sign in to continue.';
   }
   async function authenticate(signUp) {
-    const email = $('wlCloudEmail')?.value.trim() || '';
+    const identifier = $('wlCloudEmail')?.value.trim() || '';
     const password = $('wlCloudPassword')?.value || '';
-    if (!email || password.length < 8) return say('Enter your email and a password of at least 8 characters.');
+    if (!identifier || password.length < 8) return say('Enter your email or staff username and a password of at least 8 characters.');
     if (!client) return say('Secure sign-in is still connecting. Please wait a moment and try again.');
+    const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier);
+    if (signUp && !isEmail) return say('New customer registration requires an email address.');
+    if (!signUp && !isEmail && !/^[a-z0-9][a-z0-9._-]{2,31}$/i.test(identifier)) return say('Enter a valid email address or staff username.');
+    const email = isEmail ? identifier.toLowerCase() : identifier.toLowerCase() + '@staff.koromaleonetech.invalid';
     say(signUp ? 'Creating your account…' : 'Signing in…');
     try {
-      const result = signUp
-        ? await client.auth.signUp({ email, password })
-        : await client.auth.signInWithPassword({ email, password });
+      const result = signUp ? await client.auth.signUp({ email, password }) : await client.auth.signInWithPassword({ email, password });
       if (result.error) return say(result.error.message);
       if (signUp && !result.data.session) return say('Account created. Check your email to confirm it, then sign in.');
       session = result.data.session;
+      if (session && session.user?.app_metadata?.must_change_password === true) {
+        const nextPassword = prompt('Temporary staff password accepted. Create a new password with at least 12 characters.');
+        if (!nextPassword || nextPassword.length < 12 || nextPassword === password) {
+          await client.auth.signOut(); session = null;
+          return say('Password setup was not completed. Sign in again when ready.');
+        }
+        const changed = await client.auth.updateUser({ password: nextPassword });
+        if (changed.error) { await client.auth.signOut(); session = null; return say('Could not change the temporary password: ' + changed.error.message); }
+        const activated = await client.functions.invoke('manage-platform-accounts', { body: { action: 'activate_staff_login' } });
+        if (activated.error || !activated.data?.ok) {
+          await client.auth.signOut(); session = null;
+          return say(activated.data?.error || activated.error?.message || 'Password changed, but workspace activation failed. Contact the platform developer.');
+        }
+        say('Password updated. Staff workspace access activated.');
+      }
       if (session) await loadBusinesses();
       else say('Account created. Check your email for the confirmation link.');
-    } catch (error) {
-      say(error?.message || 'Sign-in could not be completed. Check your connection and try again.');
-    }
+    } catch (error) { say(error?.message || 'Sign-in could not be completed. Check your connection and try again.'); }
   }
   function showAwaitingDeveloperApproval(status) {
     document.querySelector('.app')?.classList.add('wl-public-mode');
@@ -1310,23 +1325,30 @@
     if (businesses.some(b => b.id === current)) select.value = current;
   }
 
+  function makeTemporaryStaffPassword() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+    const bytes = new Uint8Array(20); crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => chars[b % chars.length]).join('');
+  }
+
   async function inviteDeveloperAccount() {
     const name = $('wlDevInviteName')?.value.trim() || '';
-    const email = $('wlDevInviteEmail')?.value.trim().toLowerCase() || '';
+    const username = $('wlDevInviteUsername')?.value.trim().toLowerCase() || '';
     const businessId = $('wlDevInviteBusiness')?.value || '';
-    const role = $('wlDevInviteRole')?.value || 'admin';
-    const status = $('wlDevInviteStatus');
-    const button = $('wlDevInviteSubmit');
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !businessId) { if (status) status.textContent = 'Enter a full name, valid email and business workspace.'; return; }
-    if (!confirm('Invite ' + name + ' (' + email + ') as ' + role.toUpperCase() + ' for the selected business?')) return;
-    button.disabled = true; if (status) status.textContent = 'Sending secure invitation…';
+    const role = $('wlDevInviteRole')?.value || 'viewer';
+    const status = $('wlDevInviteStatus'), button = $('wlDevInviteSubmit');
+    if (!name || !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username) || !businessId) { if (status) status.textContent = 'Enter a full name, a 3–32 character username and a business workspace.'; return; }
+    if (!confirm('Create staff login "' + username + '" for ' + name + ' with ' + role.toUpperCase() + ' access?')) return;
+    const temporaryPassword = makeTemporaryStaffPassword();
+    button.disabled = true; if (status) status.textContent = 'Creating secure staff account…';
     try {
-      const {data,error} = await client.functions.invoke('manage-platform-accounts',{body:{action:'invite',email,full_name:name,business_id:businessId,role}});
-      if (error) throw error; if (!data?.ok) throw new Error(data?.error || 'Invitation was not completed.');
-      if (status) status.textContent = data.message || 'Invitation sent. Ask the administrator to check their email.';
-      $('wlDevInviteName').value = ''; $('wlDevInviteEmail').value = '';
-      await loadDeveloperAccounts()
-    } catch (error) { if (status) status.textContent = 'Invitation failed: ' + (error.message || 'Unknown error') + '. Confirm the manage-platform-accounts Edge Function is deployed.'; }
+      const {data,error} = await client.functions.invoke('manage-platform-accounts',{body:{action:'create_staff_user',username,full_name:name,password:temporaryPassword,business_id:businessId,role}});
+      if (error) throw error;
+      if (!data?.ok) throw new Error(data?.error || 'Staff account was not created.');
+      if (status) status.textContent = data.message + ' Username: ' + username + ' | TEMPORARY PASSWORD (copy now): ' + temporaryPassword;
+      $('wlDevInviteName').value = ''; $('wlDevInviteUsername').value = '';
+      await loadDeveloperAccounts();
+    } catch (error) { if (status) status.textContent = 'Staff account creation failed: ' + (error.message || 'Unknown error') + '.'; }
     finally { button.disabled = false; }
   }
 
