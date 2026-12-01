@@ -2603,8 +2603,8 @@
   function loadSdk() {
     if (window.supabase?.createClient) return Promise.resolve();
     const sources = [
-      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-      'https://unpkg.com/@supabase/supabase-js@2'
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js',
+      'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js'
     ];
     return new Promise((resolve, reject) => {
       let index = 0;
@@ -2634,8 +2634,8 @@
     });
   }
   async function init() {
-    addPanel();
     try {
+      addPanel();
       await loadSdk();
       client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
