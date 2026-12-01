@@ -2603,8 +2603,8 @@
   function loadSdk() {
     if (window.supabase?.createClient) return Promise.resolve();
     const sources = [
-      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js',
-      'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js'
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
+      'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
     ];
     return new Promise((resolve, reject) => {
       let index = 0;
