@@ -509,7 +509,8 @@
       const target = document.getElementById(button.dataset.devNav);
       if (target) target.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
     });
-    $('wlDevGlobalSearch').addEventListener('input', renderDeveloperGlobalSearch);
+    const globalSearchInput = commandTools.querySelector('#wlDevGlobalSearch');
+    globalSearchInput?.addEventListener('input', renderDeveloperGlobalSearch);
     $('wlDevHealthRefresh').onclick = runDeveloperHealthChecks;
     $('wlDevAuditRefresh').onclick = loadDeveloperAuditActivity;
     runDeveloperHealthChecks();
