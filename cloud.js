@@ -588,7 +588,8 @@
     const password = $('wlCloudPassword')?.value || '';
     if (!identifier || password.length < 8) return say('Enter your email or staff username and a password of at least 8 characters.');
     if (!client) return say('Secure sign-in is still connecting. Wait until the connection message changes, then try again.');
-    const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier);
+    const emailParts = identifier.split('@');
+    const isEmail = emailParts.length === 2 && emailParts[0].length > 0 && emailParts[1].includes('.') && !identifier.includes(' ');
     if (signUp && !isEmail) return say('New customer registration requires an email address.');
     if (!signUp && !isEmail && !/^[a-z0-9][a-z0-9._-]{2,31}$/i.test(identifier)) return say('Enter a valid email address or staff username.');
     const email = isEmail ? identifier.toLowerCase() : identifier.toLowerCase() + '@staff.koromaleonetech.invalid';
