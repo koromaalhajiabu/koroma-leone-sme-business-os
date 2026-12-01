@@ -13,7 +13,9 @@
     event.preventDefault();
     authenticate(button.id === 'wlSignUp');
   }, true);
-  let client = null, session = null, activeBusiness = null, selectedBranch = null, authInProgress = false;
+  let client = null, session = null, activeBusiness = null, selectedBranch = null, authInProgress = false, cloudInitError = '';
+  let resolveClientReady;
+  const clientReadyPromise = new Promise(resolve => { resolveClientReady = resolve; });
   let autoSyncEnabled = false, syncInProgress = false, autoRetryTimer = null, autoRetryAttempt = 0;
   let approvalSettings = { require_purchase_approvals:false, require_expense_approvals:false, require_refund_approvals:false, require_stock_adjustment_approvals:false };
   async function refreshApprovalSettings() {
@@ -587,7 +589,15 @@
     const identifier = $('wlCloudEmail')?.value.trim() || '';
     const password = $('wlCloudPassword')?.value || '';
     if (!identifier || password.length < 8) return say('Enter your email or staff username and a password of at least 8 characters.');
-    if (!client) return say('Secure sign-in is still connecting. Wait until the connection message changes, then try again.');
+    if (!client) {
+      say('Establishing a secure connection…');
+      try {
+        const ready = await withAuthTimeout(clientReadyPromise, 'Secure connection', 30000);
+        if (!ready || !client) return say('Secure connection could not be established. ' + (cloudInitError || 'Check your internet connection, then reload the application.'));
+      } catch (error) {
+        return say(error?.message || 'Secure connection is taking too long. Reload the application and try again.');
+      }
+    }
     const emailParts = identifier.split('@');
     const isEmail = emailParts.length === 2 && emailParts[0].length > 0 && emailParts[1].includes('.') && !identifier.includes(' ');
     if (signUp && !isEmail) return say('New customer registration requires an email address.');
@@ -2591,12 +2601,36 @@
   });
 
   function loadSdk() {
+    if (window.supabase?.createClient) return Promise.resolve();
+    const sources = [
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+      'https://unpkg.com/@supabase/supabase-js@2'
+    ];
     return new Promise((resolve, reject) => {
-      if (window.supabase?.createClient) return resolve();
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-      script.onload = resolve; script.onerror = () => reject(new Error('Could not load Supabase library.'));
-      document.head.appendChild(script);
+      let index = 0;
+      const tryNext = () => {
+        if (window.supabase?.createClient) return resolve();
+        if (index >= sources.length) return reject(new Error('Could not load the Supabase sign-in library from either secure CDN. Check your connection or content blocker, then reload.'));
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          script.remove();
+          tryNext();
+        }, 12000);
+        script.src = sources[index++];
+        script.async = true;
+        script.onload = () => {
+          clearTimeout(timer);
+          if (window.supabase?.createClient) resolve();
+          else tryNext();
+        };
+        script.onerror = () => {
+          clearTimeout(timer);
+          script.remove();
+          tryNext();
+        };
+        document.head.appendChild(script);
+      };
+      tryNext();
     });
   }
   async function init() {
@@ -2606,6 +2640,8 @@
       client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
       });
+      cloudInitError = '';
+      resolveClientReady(true);
       // Publish the client as soon as it exists. Do not make developer tools
       // wait for getSession() or workspace loading to finish before they can
       // obtain the client. RPC authorization and RLS remain enforced by Supabase.
@@ -2641,9 +2677,11 @@
       if (session) await loadBusinesses();
       else showSignedOut();
     } catch (error) {
-      say(error.message || 'Cloud connection could not be initialised.');
+      cloudInitError = error?.message || 'Cloud connection could not be initialised.';
+      resolveClientReady(false);
+      say(cloudInitError);
     }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
