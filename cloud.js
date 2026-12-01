@@ -503,6 +503,16 @@
     `;
     dev.prepend(devStyle);
     dev.prepend(commandStyle);
+    // Keep the private developer console separate from the customer dashboard and workspace
+    // tools, and attach it to the live document BEFORE wiring any $('wlDev...') controls below —
+    // document.getElementById cannot find elements inside a detached (not-yet-inserted) tree, so
+    // wiring them first throws "Cannot set properties of null (setting 'onclick')" and aborts
+    // the whole secure-connection init() before the Supabase client is ever created.
+    const mainFooter = host.querySelector('.footer');
+    if (mainFooter) mainFooter.insertAdjacentElement('afterend', dev);
+    else box.insertAdjacentElement('afterend', dev);
+    // Notify modules whose mount slots are created dynamically with the developer panel.
+    window.dispatchEvent(new Event('whiteLionDeveloperPanelReady'));
     devNav.addEventListener('click', event => {
       const button = event.target.closest('[data-dev-nav]');
       if (!button) return;
@@ -515,12 +525,6 @@
     $('wlDevAuditRefresh').onclick = loadDeveloperAuditActivity;
     runDeveloperHealthChecks();
     loadDeveloperAuditActivity();
-    // Keep the private developer console separate from the customer dashboard and workspace tools.
-    const mainFooter = host.querySelector('.footer');
-    if (mainFooter) mainFooter.insertAdjacentElement('afterend', dev);
-    else box.insertAdjacentElement('afterend', dev);
-    // Notify modules whose mount slots are created dynamically with the developer panel.
-    window.dispatchEvent(new Event('whiteLionDeveloperPanelReady'));
     $('wlDevApprovalRefresh').onclick = loadDeveloperApprovals;
     $('wlDevQuickRefresh').onclick = loadDeveloperDashboard;
     dev.addEventListener('click', event => {
