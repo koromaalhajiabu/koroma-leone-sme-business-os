@@ -13,7 +13,7 @@
     event.preventDefault();
     authenticate(button.id === 'wlSignUp');
   }, true);
-  let client = null, session = null, activeBusiness = null, selectedBranch = null;
+  let client = null, session = null, activeBusiness = null, selectedBranch = null, authInProgress = false;
   let autoSyncEnabled = false, syncInProgress = false, autoRetryTimer = null, autoRetryAttempt = 0;
   let approvalSettings = { require_purchase_approvals:false, require_expense_approvals:false, require_refund_approvals:false, require_stock_adjustment_approvals:false };
   async function refreshApprovalSettings() {
@@ -575,20 +575,37 @@
     $('wlCloudAuth').hidden = false; $('wlCloudWork').hidden = true;
     $('wlCloudStatus').textContent = 'Not signed in. Create an account or sign in to continue.';
   }
+  function withAuthTimeout(promise, label, timeoutMs = 20000) {
+    let timer;
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(label + ' timed out. Check your internet connection and try again.')), timeoutMs); })
+    ]).finally(() => clearTimeout(timer));
+  }
   async function authenticate(signUp) {
+    if (authInProgress) return;
     const identifier = $('wlCloudEmail')?.value.trim() || '';
     const password = $('wlCloudPassword')?.value || '';
     if (!identifier || password.length < 8) return say('Enter your email or staff username and a password of at least 8 characters.');
-    if (!client) return say('Secure sign-in is still connecting. Please wait a moment and try again.');
+    if (!client) return say('Secure sign-in is still connecting. Wait until the connection message changes, then try again.');
     const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier);
     if (signUp && !isEmail) return say('New customer registration requires an email address.');
     if (!signUp && !isEmail && !/^[a-z0-9][a-z0-9._-]{2,31}$/i.test(identifier)) return say('Enter a valid email address or staff username.');
     const email = isEmail ? identifier.toLowerCase() : identifier.toLowerCase() + '@staff.koromaleonetech.invalid';
-    say(signUp ? 'Creating your account…' : 'Signing in…');
+    const button = $(signUp ? 'wlSignUp' : 'wlSignIn');
+    authInProgress = true;
+    if (button) { button.disabled = true; button.setAttribute('aria-busy','true'); }
+    say(signUp ? 'Creating your account…' : 'Signing in securely…');
     try {
-      const result = signUp ? await client.auth.signUp({ email, password }) : await client.auth.signInWithPassword({ email, password });
-      if (result.error) return say(result.error.message);
-      if (signUp && !result.data.session) return say('Account created. Check your email to confirm it, then sign in.');
+      const result = await withAuthTimeout(
+        signUp ? client.auth.signUp({ email, password }) : client.auth.signInWithPassword({ email, password }),
+        'Authentication request'
+      );
+      if (result.error) { say(result.error.message); return; }
+      if (signUp && !result.data.session) {
+        say('Account created. Check your email to confirm it, then sign in.');
+        return;
+      }
       session = result.data.session;
       if (session && session.user?.app_metadata?.must_change_password === true) {
         const nextPassword = prompt('Temporary staff password accepted. Create a new password with at least 12 characters.');
@@ -596,18 +613,28 @@
           await client.auth.signOut(); session = null;
           return say('Password setup was not completed. Sign in again when ready.');
         }
-        const changed = await client.auth.updateUser({ password: nextPassword });
+        const changed = await withAuthTimeout(client.auth.updateUser({ password: nextPassword }), 'Password update');
         if (changed.error) { await client.auth.signOut(); session = null; return say('Could not change the temporary password: ' + changed.error.message); }
-        const activated = await client.functions.invoke('manage-platform-accounts', { body: { action: 'activate_staff_login' } });
+        const activated = await withAuthTimeout(client.functions.invoke('manage-platform-accounts', { body: { action: 'activate_staff_login' } }), 'Staff account activation');
         if (activated.error || !activated.data?.ok) {
           await client.auth.signOut(); session = null;
           return say(activated.data?.error || activated.error?.message || 'Password changed, but workspace activation failed. Contact the platform developer.');
         }
         say('Password updated. Staff workspace access activated.');
       }
-      if (session) await loadBusinesses();
-      else say('Account created. Check your email for the confirmation link.');
-    } catch (error) { say(error?.message || 'Sign-in could not be completed. Check your connection and try again.'); }
+      if (session) {
+        say('Sign-in successful. Loading your authorised workspace…');
+        // Do not block the authentication button on the full workspace/module load.
+        loadBusinesses().catch(error => say(error?.message || 'Signed in, but workspace loading failed. Please retry.'));
+      } else {
+        say('Account created. Check your email for the confirmation link.');
+      }
+    } catch (error) {
+      say(error?.message || 'Sign-in could not be completed. Check your connection and try again.');
+    } finally {
+      authInProgress = false;
+      if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
+    }
   }
   function showAwaitingDeveloperApproval(status) {
     document.querySelector('.app')?.classList.add('wl-public-mode');
@@ -2597,9 +2624,9 @@
 
       client.auth.onAuthStateChange((event, nextSession) => {
         session = nextSession;
-        if (event === 'INITIAL_SESSION') return;
-        if (session) setTimeout(() => loadBusinesses().catch(error => say(error.message || 'Workspace loading failed.')), 0);
-        else showSignedOut();
+        // Authentication flows load the workspace themselves. Avoid starting a
+        // second concurrent load here, which can leave mobile sign-in appearing stuck.
+        if (event === 'SIGNED_OUT' || !nextSession) showSignedOut();
       });
 
       // Session retrieval and workspace loading are separate startup stages.
