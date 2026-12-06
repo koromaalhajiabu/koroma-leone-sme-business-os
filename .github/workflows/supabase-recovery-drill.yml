@@ -1,0 +1,184 @@
+name: Isolated Supabase recovery drill
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_run_id:
+        description: Successful backup workflow run ID to restore
+        required: true
+        type: string
+      recovery_project_ref:
+        description: Supabase project reference for the NEW recovery project
+        required: true
+        type: string
+      confirm_empty_recovery_project:
+        description: Confirm this is a new, empty recovery project and may receive the backup
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out recovery scripts
+        uses: actions/checkout@v4
+
+      - name: Verify explicit confirmation and required recovery secrets
+        env:
+          CONFIRM_EMPTY: \${{ inputs.confirm_empty_recovery_project }}
+          RECOVERY_REF: \${{ inputs.recovery_project_ref }}
+          SUPABASE_RECOVERY_DB_URL: \${{ secrets.SUPABASE_RECOVERY_DB_URL }}
+          SUPABASE_RECOVERY_URL: \${{ secrets.SUPABASE_RECOVERY_URL }}
+          SUPABASE_RECOVERY_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_RECOVERY_SERVICE_ROLE_KEY }}
+          BACKUP_ENCRYPTION_PASSPHRASE: \${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_EMPTY" = "true" || (echo "Recovery stopped: explicitly confirm a new, empty recovery project." && exit 1)
+          test -n "$RECOVERY_REF" || (echo "Recovery project reference is required." && exit 1)
+          test "$RECOVERY_REF" != "nclncqlgnxnijlumznnt" || (echo "SAFETY STOP: production project reference is not a valid recovery target." && exit 1)
+          test -n "$SUPABASE_RECOVERY_DB_URL" || (echo "Missing SUPABASE_RECOVERY_DB_URL secret." && exit 1)
+          test -n "$SUPABASE_RECOVERY_URL" || (echo "Missing SUPABASE_RECOVERY_URL secret." && exit 1)
+          test -n "$SUPABASE_RECOVERY_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_RECOVERY_SERVICE_ROLE_KEY secret." && exit 1)
+          test -n "$BACKUP_ENCRYPTION_PASSPHRASE" || (echo "Missing BACKUP_ENCRYPTION_PASSPHRASE secret." && exit 1)
+
+      - name: Verify selected run is a successful Supabase backup
+        env:
+          GH_TOKEN: \${{ github.token }}
+          BACKUP_RUN_ID: \${{ inputs.backup_run_id }}
+        run: |
+          set -euo pipefail
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BACKUP_RUN_ID")"
+          printf '%s' "$run_json" > /tmp/backup-run.json
+          python3 - <<'PY'
+          import json, os
+          run = json.load(open("/tmp/backup-run.json", encoding="utf-8"))
+          if run.get("path") != ".github/workflows/supabase-backup.yml":
+              raise SystemExit("Selected run does not belong to the Supabase off-site backup workflow.")
+          if run.get("conclusion") != "success":
+              raise SystemExit("Selected backup workflow run did not conclude successfully.")
+          if run.get("head_branch") != "main":
+              raise SystemExit("Only a successful backup from the main branch may be used for this recovery drill.")
+          print("Selected backup run is successful and belongs to the expected workflow.")
+          PY
+
+      - name: Download the selected encrypted backup artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: koroma-leone-supabase-backup-\${{ inputs.backup_run_id }}
+          path: recovery-artifact
+          repository: \${{ github.repository }}
+          run-id: \${{ inputs.backup_run_id }}
+          github-token: \${{ github.token }}
+
+      - name: Verify encryption, authenticate and validate package
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: \${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          cd recovery-artifact
+          sha256sum -c koroma-leone-supabase-backup.tar.gz.enc.sha256
+          expected="$(awk '{print $NF}' koroma-leone-supabase-backup.tar.gz.enc.hmac)"
+          actual="$(openssl dgst -sha256 -hmac "$BACKUP_ENCRYPTION_PASSPHRASE" koroma-leone-supabase-backup.tar.gz.enc | awk '{print $NF}')"
+          test -n "$expected" && test "$actual" = "$expected" || (echo "Backup HMAC verification failed." && exit 1)
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in koroma-leone-supabase-backup.tar.gz.enc -out /tmp/recovery-backup.tar.gz -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+          tar -tzf /tmp/recovery-backup.tar.gz >/dev/null
+          mkdir -p /tmp/recovery-package
+          tar -xzf /tmp/recovery-backup.tar.gz -C /tmp/recovery-package
+          cd "$GITHUB_WORKSPACE"
+          python3 scripts/validate_supabase_backup.py --root /tmp/recovery-package/backup --report /tmp/recovery-validation.json
+          python3 - <<'PY'
+          import json
+          report = json.load(open("/tmp/recovery-validation.json", encoding="utf-8"))
+          if report.get("overall_status") != "pass":
+              raise SystemExit("Backup package validation failed.")
+          if not report.get("summary", {}).get("postgresql_logical_dump_included"):
+              raise SystemExit("This backup has no PostgreSQL roles/schema/data SQL export. Configure SUPABASE_DB_URL and run a new backup before attempting a database recovery drill.")
+          print("Encrypted artifact and PostgreSQL dump package passed validation.")
+          PY
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Verify recovery project identity and empty database
+        env:
+          SUPABASE_RECOVERY_DB_URL: \${{ secrets.SUPABASE_RECOVERY_DB_URL }}
+          SUPABASE_RECOVERY_URL: \${{ secrets.SUPABASE_RECOVERY_URL }}
+          RECOVERY_PROJECT_REF: \${{ inputs.recovery_project_ref }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit, unquote
+          expected = os.environ["RECOVERY_PROJECT_REF"]
+          db = urlsplit(os.environ["SUPABASE_RECOVERY_DB_URL"])
+          api = urlsplit(os.environ["SUPABASE_RECOVERY_URL"])
+          if expected == "nclncqlgnxnijlumznnt":
+              raise SystemExit("Refusing the production project as a recovery target.")
+          if api.scheme != "https" or api.hostname != expected + ".supabase.co":
+              raise SystemExit("SUPABASE_RECOVERY_URL must exactly match the supplied recovery project reference.")
+          host = db.hostname or ""
+          username = unquote(db.username or "")
+          actual = None
+          if host.startswith("db.") and (host.endswith(".supabase.co") or host.endswith(".supabase.com")):
+              actual = host.split(".")[1]
+          elif host.endswith(".pooler.supabase.com") and username.startswith("postgres."):
+              actual = username.split(".", 1)[1]
+          if actual != expected:
+              raise SystemExit("Database connection string does not identify the supplied recovery project.")
+          print("Recovery project URL and database connection identity match.")
+          PY
+          psql "$SUPABASE_RECOVERY_DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT current_database(), current_user;"
+          existing="$(psql "$SUPABASE_RECOVERY_DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name NOT IN ('spatial_ref_sys','geography_columns','geometry_columns','raster_columns','raster_overviews');")"
+          test "$existing" = "0" || (echo "Recovery database is not empty (public application table count: $existing). No restore was started." && exit 1)
+
+      - name: Restore logical database schema, roles and data into recovery project
+        env:
+          SUPABASE_RECOVERY_DB_URL: \${{ secrets.SUPABASE_RECOVERY_DB_URL }}
+        run: |
+          set -euo pipefail
+          psql \
+            --single-transaction \
+            --variable ON_ERROR_STOP=1 \
+            --file /tmp/recovery-package/backup/database/roles.sql \
+            --file /tmp/recovery-package/backup/database/schema.sql \
+            --command 'SET session_replication_role = replica' \
+            --file /tmp/recovery-package/backup/database/data.sql \
+            --dbname "$SUPABASE_RECOVERY_DB_URL"
+          table_count="$(psql "$SUPABASE_RECOVERY_DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE';")"
+          test "$table_count" -gt 0 || (echo "Database restore completed without visible public application tables." && exit 1)
+          echo "Restored public application tables: $table_count"
+
+      - name: Restore Storage buckets and objects with SHA-256 read-after-write checks
+        env:
+          SUPABASE_URL: \${{ secrets.SUPABASE_RECOVERY_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_RECOVERY_SERVICE_ROLE_KEY }}
+          BACKUP_STORAGE_DIR: /tmp/recovery-package/backup/storage
+        run: |
+          set -euo pipefail
+          python3 scripts/restore_supabase_storage.py \
+            --target-project-ref "\${{ inputs.recovery_project_ref }}" \
+            --source-project-ref "nclncqlgnxnijlumznnt" \
+            --create-missing-buckets \
+            --verify-downloads
+
+      - name: Record recovery drill scope
+        run: |
+          {
+            echo "## Isolated Supabase recovery drill"
+            echo ""
+            echo "- **Destination:** \${{ inputs.recovery_project_ref }} (separate project; production reference rejected)."
+            echo "- **Database:** roles, schema and data SQL restored; public application tables verified."
+            echo "- **Storage:** buckets and objects restored; each uploaded object passed SHA-256 read-after-write verification."
+            echo "- **Auth:** user accounts, passwords, MFA, sessions and provider settings are not restored by this drill and require a separate manual recovery procedure."
+            echo "- **Project configuration:** Auth settings, Edge Functions, secrets, Realtime publications, webhooks and custom managed-schema changes require review."
+            echo ""
+            echo "This is an isolated database-and-Storage recovery drill, not proof that every Supabase project setting or Auth state has been cloned."
+          } >> "$GITHUB_STEP_SUMMARY"
