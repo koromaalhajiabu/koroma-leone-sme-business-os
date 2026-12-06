@@ -8,7 +8,8 @@ on:
       - ".github/workflows/supabase-backup.yml"
       - "scripts/backup_supabase_api.py"
       - "scripts/backup_supabase_storage.py"
-      - "scripts/restore_supabase_storage.py"
+      - "scripts/validate_supabase_backup.py"
+      - "BACKUP_GUIDE.md"
   schedule:
     - cron: "30 2 * * *"
 
@@ -25,47 +26,88 @@ jobs:
 
       - name: Verify required secrets
         env:
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_ENCRYPTION_PASSPHRASE: \${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
+          set -euo pipefail
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY secret" && exit 1)
           test -n "$BACKUP_ENCRYPTION_PASSPHRASE" || (echo "Missing BACKUP_ENCRYPTION_PASSPHRASE secret" && exit 1)
 
       - name: Export Supabase table data and Auth user metadata via service-role API
         env:
           SUPABASE_URL: https://nclncqlgnxnijlumznnt.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BACKUP_DATA_DIR: backup/data
         run: python3 scripts/backup_supabase_api.py
 
       - name: Back up every Supabase Storage bucket
         env:
           SUPABASE_URL: https://nclncqlgnxnijlumznnt.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BACKUP_STORAGE_DIR: backup/storage
         run: python3 scripts/backup_supabase_storage.py
 
+      - name: Set up Supabase CLI for optional PostgreSQL export
+        if: \${{ secrets.SUPABASE_DB_URL != '' }}
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Create PostgreSQL logical database export
+        if: \${{ secrets.SUPABASE_DB_URL != '' }}
+        env:
+          SUPABASE_DB_URL: \${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p backup/database
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+
+      - name: Record PostgreSQL export not configured
+        if: \${{ secrets.SUPABASE_DB_URL == '' }}
+        run: |
+          mkdir -p backup/database
+          printf '%s\n' "SUPABASE_DB_URL is not configured. This run contains REST JSON exports and repository migrations only. Add the optional GitHub Actions secret and run the backup again to include SQL roles, schema and data." > backup/database/DB_DUMP_NOT_CONFIGURED.txt
+
       - name: Archive database schema migrations and backup manifest
         run: |
+          set -euo pipefail
           mkdir -p backup/schema
           cp -R supabase/migrations backup/schema/
           cp BACKUP_GUIDE.md backup/schema/
-          printf 'Repository: %s\\nCommit: %s\\nRun: %s\\nCreated UTC: %s\\nBackup type: Supabase REST logical JSON export + Auth user metadata + all Storage buckets + repository SQL migrations\\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > backup/MANIFEST.txt
+          printf 'Repository: %s\nCommit: %s\nRun: %s\nCreated UTC: %s\nBackup type: Supabase REST JSON + Auth user metadata + Storage objects + repository migrations + optional PostgreSQL logical SQL export\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > backup/MANIFEST.txt
 
-      - name: Encrypt complete backup before artifact upload
+      - name: Validate backup contents before encryption
+        run: python3 scripts/validate_supabase_backup.py --root backup
+
+      - name: Encrypt, authenticate and re-open the complete backup
         env:
-          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          BACKUP_ENCRYPTION_PASSPHRASE: \${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
+          set -euo pipefail
           tar -czf /tmp/koroma-leone-backup.tar.gz backup/
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -in /tmp/koroma-leone-backup.tar.gz -out koroma-leone-supabase-backup.tar.gz.enc -pass env:BACKUP_ENCRYPTION_PASSPHRASE
           sha256sum koroma-leone-supabase-backup.tar.gz.enc > koroma-leone-supabase-backup.tar.gz.enc.sha256
           openssl dgst -sha256 -hmac "$BACKUP_ENCRYPTION_PASSPHRASE" koroma-leone-supabase-backup.tar.gz.enc > koroma-leone-supabase-backup.tar.gz.enc.hmac
-          rm -rf backup/ /tmp/koroma-leone-backup.tar.gz
 
-      - name: Upload encrypted backup artifact only
+          sha256sum -c koroma-leone-supabase-backup.tar.gz.enc.sha256
+          expected="$(awk '{print $NF}' koroma-leone-supabase-backup.tar.gz.enc.hmac)"
+          actual="$(openssl dgst -sha256 -hmac "$BACKUP_ENCRYPTION_PASSPHRASE" koroma-leone-supabase-backup.tar.gz.enc | awk '{print $NF}')"
+          test -n "$expected" && test "$actual" = "$expected"
+
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in koroma-leone-supabase-backup.tar.gz.enc -out /tmp/koroma-leone-backup-verified.tar.gz -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+          tar -tzf /tmp/koroma-leone-backup-verified.tar.gz >/dev/null
+          mkdir -p /tmp/koroma-leone-backup-recheck
+          tar -xzf /tmp/koroma-leone-backup-verified.tar.gz -C /tmp/koroma-leone-backup-recheck
+          python3 scripts/validate_supabase_backup.py --root /tmp/koroma-leone-backup-recheck/backup --report /tmp/koroma-leone-backup-recheck/REVALIDATION_REPORT.json
+
+          rm -rf backup/ /tmp/koroma-leone-backup.tar.gz /tmp/koroma-leone-backup-verified.tar.gz /tmp/koroma-leone-backup-recheck
+
+      - name: Upload authenticated encrypted backup artifact only
         uses: actions/upload-artifact@v4
         with:
-          name: koroma-leone-supabase-backup-${{ github.run_id }}
+          name: koroma-leone-supabase-backup-\${{ github.run_id }}
           path: |
             koroma-leone-supabase-backup.tar.gz.enc
             koroma-leone-supabase-backup.tar.gz.enc.sha256
