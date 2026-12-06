@@ -43,7 +43,8 @@ jobs:
             scripts/backup_supabase_api.py \
             scripts/backup_supabase_database.py \
             scripts/backup_supabase_storage.py \
-            scripts/restore_supabase_storage.py
+            scripts/restore_supabase_storage.py \
+            scripts/validate_supabase_backup.py
       - name: Validate inline scripts in index.html
         run: |
           node <<'NODE'
