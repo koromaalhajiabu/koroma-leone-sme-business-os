@@ -1,0 +1,215 @@
+name: Local PostgreSQL recovery drill
+
+on:
+  workflow_run:
+    workflows:
+      - Supabase off-site backup
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      backup_run_id:
+        description: Successful Supabase backup run ID (leave blank to select the latest successful main-branch backup)
+        required: false
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  restore:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: ghcr.io/supabase/postgres:17.12.0.006
+        env:
+          POSTGRES_PASSWORD: local-recovery-test
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Check out recovery scripts
+        uses: actions/checkout@v4
+
+      - name: Select successful backup run
+        id: select-backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ inputs.backup_run_id }}
+        run: |
+          set -euo pipefail
+          if [ -n "$EVENT_RUN_ID" ]; then
+            run_id="$EVENT_RUN_ID"
+          elif [ -n "$INPUT_RUN_ID" ]; then
+            run_id="$INPUT_RUN_ID"
+          else
+            run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/supabase-backup.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id')"
+          fi
+          test -n "$run_id" && test "$run_id" != "null"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "Selected backup run: $run_id"
+
+      - name: Verify selected backup run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_RUN_ID: ${{ steps.select-backup.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BACKUP_RUN_ID" > /tmp/backup-run.json
+          python3 - <<'PY'
+          import json
+          run = json.load(open("/tmp/backup-run.json", encoding="utf-8"))
+          if run.get("path") != ".github/workflows/supabase-backup.yml":
+              raise SystemExit("Selected run does not belong to the Supabase off-site backup workflow.")
+          if run.get("conclusion") != "success":
+              raise SystemExit("Selected backup run did not conclude successfully.")
+          if run.get("head_branch") != "main":
+              raise SystemExit("Only a successful backup from main may be tested.")
+          print("Successful main-branch Supabase backup confirmed.")
+          PY
+
+      - name: Download encrypted backup artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: koroma-leone-supabase-backup-${{ steps.select-backup.outputs.run_id }}
+          path: recovery-artifact
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.select-backup.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Authenticate, decrypt and validate backup
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_ENCRYPTION_PASSPHRASE" || (echo "Missing BACKUP_ENCRYPTION_PASSPHRASE secret." && exit 1)
+          cd recovery-artifact
+          sha256sum -c koroma-leone-supabase-backup.tar.gz.enc.sha256
+          expected="$(awk '{print $NF}' koroma-leone-supabase-backup.tar.gz.enc.hmac)"
+          actual="$(openssl dgst -sha256 -hmac "$BACKUP_ENCRYPTION_PASSPHRASE" koroma-leone-supabase-backup.tar.gz.enc | awk '{print $NF}')"
+          test -n "$expected" && test "$actual" = "$expected" || (echo "Backup HMAC verification failed." && exit 1)
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in koroma-leone-supabase-backup.tar.gz.enc -out /tmp/recovery-backup.tar.gz -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+          tar -tzf /tmp/recovery-backup.tar.gz >/dev/null
+          mkdir -p /tmp/recovery-package
+          tar -xzf /tmp/recovery-backup.tar.gz -C /tmp/recovery-package
+          cd "$GITHUB_WORKSPACE"
+          python3 scripts/validate_supabase_backup.py --root /tmp/recovery-package/backup --report /tmp/recovery-validation.json
+          python3 - <<'PY'
+          import json
+          report = json.load(open("/tmp/recovery-validation.json", encoding="utf-8"))
+          if report.get("overall_status") != "pass":
+              raise SystemExit("Backup package validation failed.")
+          if not report.get("summary", {}).get("postgresql_logical_dump_included"):
+              raise SystemExit("The selected backup does not contain roles.sql, schema.sql and data.sql.")
+          print("Encrypted backup and complete PostgreSQL logical dump passed validation.")
+          PY
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Wait for disposable PostgreSQL service
+        env:
+          PGPASSWORD: local-recovery-test
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 5432 -U postgres; then
+              psql "postgresql://postgres:local-recovery-test@127.0.0.1:5432/postgres" -X -v ON_ERROR_STOP=1 -Atc "SELECT version();"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Disposable PostgreSQL service did not become ready."
+          exit 1
+
+      - name: Restore roles and prepare temporary Auth and Storage compatibility schemas
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:local-recovery-test@127.0.0.1:5432/postgres"
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction --file /tmp/recovery-package/backup/database/roles.sql
+          python3 scripts/prepare_local_recovery.py \
+            --root /tmp/recovery-package/backup \
+            --output /tmp/local-recovery-bootstrap.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction --file /tmp/local-recovery-bootstrap.sql
+
+      - name: Restore application schema and data into disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:local-recovery-test@127.0.0.1:5432/postgres"
+          psql "$DB_URL" \
+            -X \
+            -v ON_ERROR_STOP=1 \
+            --single-transaction \
+            --file /tmp/recovery-package/backup/database/schema.sql \
+            --command "SET session_replication_role = replica" \
+            --file /tmp/recovery-package/backup/database/data.sql
+
+      - name: Validate restored database structure and referential integrity
+        id: verify-restore
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:local-recovery-test@127.0.0.1:5432/postgres"
+
+          public_tables="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';")"
+          business_rows="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.businesses;" )"
+          rls_tables="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity;")"
+          policies="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public';")"
+          foreign_keys="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_constraint WHERE contype='f';")"
+          indexes="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public';")"
+          auth_users="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM auth.users;")"
+          storage_buckets="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM storage.buckets;")"
+
+          test "$public_tables" -gt 0
+          test "$business_rows" -gt 0
+          test "$rls_tables" -gt 0
+          test "$policies" -gt 0
+          test "$foreign_keys" -gt 0
+          test "$indexes" -gt 0
+
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction <<'SQL'
+          DO $validate$
+          DECLARE item record;
+          BEGIN
+            FOR item IN
+              SELECT conrelid::regclass AS table_name, conname
+              FROM pg_constraint
+              WHERE contype = 'f'
+            LOOP
+              EXECUTE format('ALTER TABLE %s VALIDATE CONSTRAINT %I', item.table_name, item.conname);
+            END LOOP;
+          END
+          $validate$;
+          SQL
+
+          {
+            echo "## Local PostgreSQL recovery drill — passed"
+            echo ""
+            echo "- Disposable target: Supabase PostgreSQL 17 container in this GitHub Actions job."
+            echo "- Public application tables restored: $public_tables"
+            echo "- Business records restored: $business_rows"
+            echo "- Public tables with RLS enabled: $rls_tables"
+            echo "- Public RLS policies restored: $policies"
+            echo "- Foreign-key constraints present and revalidated: $foreign_keys"
+            echo "- Public indexes restored: $indexes"
+            echo "- Auth user IDs seeded for FK compatibility: $auth_users"
+            echo "- Storage bucket metadata seeded: $storage_buckets"
+            echo ""
+            echo "The live Supabase project was not used as a restore target. Auth credentials, MFA, sessions, Storage object bytes and Supabase project configuration were not restored into this temporary PostgreSQL service."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove decrypted recovery material
+        if: always()
+        run: |
+          rm -rf /tmp/recovery-package /tmp/recovery-backup.tar.gz /tmp/local-recovery-bootstrap.sql recovery-artifact
