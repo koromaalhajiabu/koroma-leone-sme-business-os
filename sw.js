@@ -1,5 +1,5 @@
 /* Koroma Leone SME OS — network-first application updates with offline fallback. */
-const CACHE_NAME='koroma-leone-sme-v412';
+const CACHE_NAME='koroma-leone-sme-v413';
 const APP_SHELL=[
   './',
   './index.html','./travel-applicant-portal.html',
@@ -50,10 +50,10 @@ const APP_SHELL=[
   './platform-referrals.js?v=1',
   './cloud.js?v=90',
   './audit-trail.js?v=2',
-  './i18n.js?v=40',
+  './i18n.js?v=41',
   './operations.js?v=33',
   './health-reliability.js?v=6',
-  './financial-integrity.js?v=1',
+  './financial-integrity.js?v=2',
   './documents.js?v=3',
   './phone-unlocking.js?v=2',
   './icons/white-lion-icon.svg',
