@@ -112,6 +112,14 @@
         <div class="owner-foot">Sales are shown after recorded refunds. Purchases and expenses are recorded values, not verified cash payments. Cashbook is displayed separately. These management indicators are not audited profit or bank reconciliation.</div>
       </section>
       <details><summary>Cloud sync conflicts</summary><div id="wlOpsConflicts" class="ops-muted">No conflicts loaded.</div></details>
+      <details id="wlStockReconcilePanel"><summary>Sales & stock reconciliation</summary>
+        <div class="ops-muted">Read-only checks across cloud sales, return records, stock balances and inventory cost movements. This report flags differences; it never changes stock or financial records.</div>
+        <div class="ops-grid"><select id="wlReconPeriod"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="all">All available records</option></select><button id="wlReconRefresh" type="button">Run reconciliation</button></div>
+        <div id="wlReconStatus" class="ops-muted" role="status" aria-live="polite">Run the checks to inspect this business workspace.</div>
+        <div id="wlReconKpis" class="ops-summary"></div><div id="wlReconFindings" class="ops-muted"></div>
+        <button id="wlReconExport" type="button" disabled>Export reconciliation CSV</button>
+        <div class="ops-muted">A clean result means no difference was detected in the available records for the selected period. It is not an audit certificate. Offline records not yet synced are shown separately.</div>
+      </details>
       <details open><summary>Stock transfers & approvals</summary>
         <div class="ops-grid"><select id="wlOpsSource"></select><select id="wlOpsDestination"></select><select id="wlOpsProduct"></select><input id="wlOpsTransferQty" type="number" min="0.001" step="0.001" placeholder="Quantity"></div>
         <input id="wlOpsTransferNote" placeholder="Transfer note (optional)"><button id="wlOpsTransferCreate">Submit transfer request</button>
@@ -190,7 +198,7 @@
     const opsNav=document.getElementById('operationsNavLink');
     if(opsNav){opsNav.hidden=false;opsNav.addEventListener('click',()=>{const panel=document.getElementById('wlOpsPanel');if(panel)panel.scrollIntoView({behavior:'smooth',block:'start'});});}
     const bind=(id,fn)=>document.getElementById(id).addEventListener('click',fn);
-    bind('wlOpsTransferCreate',createTransfer);bind('wlOwnerRefresh',renderOwnerDashboard);
+    bind('wlOpsTransferCreate',createTransfer);bind('wlOwnerRefresh',renderOwnerDashboard);bind('wlReconRefresh',renderStockReconciliation);bind('wlReconExport',exportStockReconciliation);
     document.getElementById('wlOwnerPeriod').addEventListener('change',renderOwnerDashboard);bind('wlOpsAssignPending',assignPendingTransactions);bind('wlOpsCashSave',saveCashbook);
     bind('wlLedgerInit',initializeLedger);bind('wlLedgerTrial',()=>loadLedgerReport('trial'));bind('wlLedgerIncome',()=>loadLedgerReport('income'));bind('wlLedgerBalance',()=>loadLedgerReport('balance'));bind('wlLedgerCash',()=>loadLedgerReport('cash'));bind('wlLedgerInventory',loadInventoryValuation);bind('wlLedgerPost',postLedgerJournal);bind('wlLedgerClosePeriod',closeAccountingPeriod);
     document.getElementById('wlLedgerClosedPeriods').addEventListener('click',handleAccountingPeriodAction);
@@ -455,6 +463,56 @@
       const max=Math.max(1,...months.flatMap(x=>[x.sales,x.expenses])),trend=months.map(x=>'<div class="owner-trend-row"><span>'+x.label+'</span><div><small>Net sales · '+fmt(x.sales)+'</small><div class="owner-track"><i style="width:'+(x.sales/max*100).toFixed(1)+'%"></i></div><small>Expenses · '+fmt(x.expenses)+'</small><div class="owner-track expense"><i style="width:'+(x.expenses/max*100).toFixed(1)+'%"></i></div></div></div>').join('');
       insights.innerHTML=decisionHtml+'<div class="owner-insight-grid"><section><b>Performance alerts</b>'+(alerts.join('')||'<div class="owner-alert neutral">No threshold alerts for this period.</div>')+'</section><section><b>Six-month revenue & expense trend</b><div class="owner-trend-legend"><span>Net sales</span><span>Expenses</span></div>'+trend+'</section></div><div class="owner-foot">Comparisons use equal-length calendar-day periods. Trend figures are business-wide and include unassigned records. Alerts are review indicators, not proof of cause.</div>';
     }catch(error){label.textContent='Dashboard could not be refreshed.';table.textContent='Could not load consolidated branch data: '+(error?.message||String(error));insights.textContent='Comparisons and trends are unavailable until source records load.';const control=document.getElementById('wlOwnerCashControlBranches');if(control)control.textContent='Financial controls could not be loaded: '+(error?.message||String(error));const kpi=document.getElementById('wlOwnerCashControlKpis');if(kpi)kpi.textContent='Financial control totals are unavailable.';const exceptions=document.getElementById('wlOwnerCashExceptions');if(exceptions)exceptions.textContent='Recent financial exceptions are unavailable.';}
+  }
+  let lastStockReconciliation=[];
+  async function renderStockReconciliation(){
+    const status=document.getElementById('wlReconStatus'),kpis=document.getElementById('wlReconKpis'),findings=document.getElementById('wlReconFindings'),exportBtn=document.getElementById('wlReconExport');
+    if(!status||!client||!business)return;
+    status.textContent='Checking cloud records…';kpis.innerHTML='';findings.textContent='';exportBtn.disabled=true;lastStockReconciliation=[];
+    try{
+      const period=document.getElementById('wlReconPeriod')?.value||'30',today=new Date().toISOString().slice(0,10),days=period==='all'?null:Number(period);
+      const from=days===null?'0000-01-01':new Date(Date.now()-Math.max(0,days-1)*86400000).toISOString().slice(0,10);
+      const [sales,items,returns,returnItems,stock,costBalances,costMoves]=await Promise.all([
+        fetchBusinessRows('offline_sales','id,branch_id,total,transaction_date','transaction_date',from,today),
+        fetchBusinessRows('offline_sale_items','sale_id,product_id,quantity','sale_id'),
+        fetchBusinessRows('offline_sale_returns','id,sale_id,branch_id,refund_total,created_at','created_at',from,today),
+        fetchBusinessRows('offline_sale_return_items','return_id,product_id,quantity,restocked','return_id'),
+        fetchBusinessRows('branch_inventory','branch_id,product_id,quantity_on_hand','branch_id'),
+        fetchBusinessRows('inventory_cost_balances','branch_id,product_id,quantity_on_hand,inventory_value','branch_id'),
+        fetchBusinessRows('inventory_cost_movements','branch_id,product_id,movement_type,source_type,source_id,quantity_in,quantity_out,created_at','created_at',from,today)
+      ]);
+      const saleIds=new Set(sales.map(x=>String(x.id))),saleItemRows=items.filter(x=>saleIds.has(String(x.sale_id)));
+      const soldByKey=new Map(),deductedByKey=new Map(),add=(map,key,n)=>map.set(key,(map.get(key)||0)+Number(n||0));
+      const saleBranch=new Map(sales.map(x=>[String(x.id),String(x.branch_id||'')]));
+      for(const row of saleItemRows){const branch=saleBranch.get(String(row.sale_id));if(branch)add(soldByKey,branch+'|'+row.product_id,row.quantity);}
+      for(const row of costMoves){if(row.movement_type==='sale'&&row.source_type==='offline_sales'&&saleIds.has(String(row.source_id)))add(deductedByKey,String(row.branch_id)+'|'+row.product_id,row.quantity_out);}
+      const issues=[];
+      for(const [key,qty] of soldByKey){const moved=deductedByKey.get(key)||0;if(Math.abs(qty-moved)>0.001)issues.push({type:'Sale / stock deduction',reference:key,expected:qty,recorded:moved,variance:qty-moved,detail:'Cloud sale item quantity compared with recorded sale inventory-cost movement.'});}
+      const returnedIds=new Set(returns.map(x=>String(x.id))),unrestocked=returnItems.filter(x=>returnedIds.has(String(x.return_id))&&!x.restocked);
+      const returnQty=returnItems.filter(x=>returnedIds.has(String(x.return_id))).reduce((n,x)=>n+Number(x.quantity||0),0);
+      const restockedQty=returnItems.filter(x=>returnedIds.has(String(x.return_id))&&x.restocked).reduce((n,x)=>n+Number(x.quantity||0),0);
+      const balanceMap=new Map(costBalances.map(x=>[String(x.branch_id)+'|'+x.product_id,Number(x.quantity_on_hand||0)]));
+      for(const row of stock){const key=String(row.branch_id)+'|'+row.product_id;if(balanceMap.has(key)&&Math.abs(Number(row.quantity_on_hand||0)-balanceMap.get(key))>0.001)issues.push({type:'Stock / cost balance',reference:key,expected:Number(row.quantity_on_hand||0),recorded:balanceMap.get(key),variance:Number(row.quantity_on_hand||0)-balanceMap.get(key),detail:'Physical branch inventory quantity compared with weighted-average cost balance quantity.'});}
+      const localSales=await all('sales'),localPending=localSales.filter(x=>!x.cloudSyncedFor&&(!x.localBusinessId||x.localBusinessId===business.id)).length;
+      const localPurchases=await all('purchases'),pendingPurchases=localPurchases.filter(x=>!x.cloudSyncedFor&&(!x.localBusinessId||x.localBusinessId===business.id)).length;
+      const fmt=n=>Number(n||0).toLocaleString(undefined,{maximumFractionDigits:3});
+      kpis.innerHTML=[['Cloud sales',sales.length],['Sale quantity checked',fmt([...soldByKey.values()].reduce((a,b)=>a+b,0))],['Returns recorded',returns.length],['Return qty marked restocked',fmt(restockedQty)],['Discrepancies',issues.length],['Local sales awaiting sync',localPending],['Local purchases awaiting sync',pendingPurchases]].map(x=>'<div class="ops-tile">'+esc(x[0])+'<strong>'+esc(String(x[1]))+'</strong></div>').join('');
+      const rows=issues.map(x=>'<div class="ops-row"><strong>'+esc(x.type)+'</strong><div class="ops-muted">'+esc(x.detail)+'</div><div>Reference: '+esc(x.reference)+' · Expected: '+fmt(x.expected)+' · Recorded: '+fmt(x.recorded)+' · Difference: '+fmt(x.variance)+'</div></div>');
+      if(unrestocked.length)rows.unshift('<div class="ops-row"><strong>Returns not restocked: '+unrestocked.length+' line(s)</strong><div class="ops-muted">These return lines are explicitly marked not restocked. This may be intentional for damaged or non-returnable goods; review the return reason before treating it as a stock error.</div></div>');
+      if(localPending||pendingPurchases)rows.unshift('<div class="ops-row"><strong>Offline queue requires attention</strong><div class="ops-muted">'+localPending+' local sale(s) and '+pendingPurchases+' local purchase(s) are not marked synced for this business. They are excluded from cloud comparisons until sync completes.</div></div>');
+      if(!rows.length)rows.push('<div class="ops-row"><strong>No differences detected in the available cloud records.</strong><div class="ops-muted">The checks covered sale deductions and physical-versus-cost inventory quantities for the selected period.</div></div>');
+      findings.innerHTML=rows.join('');
+      lastStockReconciliation=issues.map(x=>({...x}));if(unrestocked.length)lastStockReconciliation.push({type:'Return not restocked',reference:unrestocked.length+' return lines',expected:'Review',recorded:'Not restocked',variance:'',detail:'May be intentional; inspect return reason.'});
+      if(localPending||pendingPurchases)lastStockReconciliation.push({type:'Offline queue',reference:'Local device',expected:0,recorded:localPending+' sales; '+pendingPurchases+' purchases',variance:'Pending',detail:'Not synced to cloud; excluded from cloud comparisons.'});
+      exportBtn.disabled=!lastStockReconciliation.length;
+      status.textContent='Reconciliation completed for '+business.name+'. Read-only checks; no records were changed.';
+    }catch(error){status.textContent='Reconciliation could not complete: '+(error?.message||String(error));status.style.color='#a23b32';}
+  }
+  function exportStockReconciliation(){
+    if(!lastStockReconciliation.length)return;
+    const cols=['type','reference','expected','recorded','variance','detail'],quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+    const csv='\uFEFF'+[cols.join(','),...lastStockReconciliation.map(row=>cols.map(k=>quote(row[k])).join(','))].join('\r\n');
+    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'})),a=document.createElement('a');a.href=url;a.download='koroma-leone-reconciliation-'+new Date().toISOString().slice(0,10)+'.csv';a.click();URL.revokeObjectURL(url);
   }
   async function renderConflicts(){
     const el=document.getElementById('wlOpsConflicts');if(!el)return;
