@@ -3,7 +3,7 @@
   let api,client,business,memberRole=null,scannerStream=null,products=[],branchesCache=[];
   const css=document.createElement('style');
   css.textContent=`
-    #wlOpsPanel{margin-top:16px;padding:20px;background:#fff;border:1px solid #e2ebe5;border-radius:16px;color:#203b2b;font-size:12px;box-shadow:0 8px 26px rgba(12,55,34,.055)}
+    #wlOpsPanel{scroll-margin-top:82px;margin-top:16px;padding:20px;background:#fff;border:1px solid #e2ebe5;border-radius:16px;color:#203b2b;font-size:12px;box-shadow:0 8px 26px rgba(12,55,34,.055)}
     #wlOpsPanel h3{color:#075b35;font-size:15px;font-weight:800;letter-spacing:.2px;margin:0 0 10px}
     #wlOpsPanel h4{margin:18px 0 8px;color:#075b35;font-size:12px;font-weight:800;letter-spacing:.15px}
     #wlOpsPanel summary{cursor:pointer;list-style:none;padding:13px 15px;margin:8px 0;border:1px solid #e3ebe5;border-radius:11px;background:linear-gradient(110deg,#f5faf6,#fff);color:#17432b;font-weight:800;font-size:12px}
@@ -196,7 +196,25 @@
     `;
     work.appendChild(box);
     const opsNav=document.getElementById('operationsNavLink');
-    if(opsNav){opsNav.hidden=false;opsNav.addEventListener('click',()=>{const panel=document.getElementById('wlOpsPanel');if(panel)panel.scrollIntoView({behavior:'smooth',block:'start'});});}
+    if(opsNav){
+      opsNav.hidden=false;
+      opsNav.setAttribute('aria-controls','wlOpsPanel');
+      opsNav.addEventListener('click',()=>{
+        const toolsBox=document.getElementById('wlCloudBox');
+        const toolsToggle=document.getElementById('wlWorkspaceToolsToggle');
+        if(toolsBox&&!toolsBox.classList.contains('wl-tools-open')){
+          toolsBox.classList.add('wl-tools-open');
+          if(toolsToggle)toolsToggle.setAttribute('aria-expanded','true');
+        }
+        document.getElementById('sidebar')?.classList.remove('open');
+        window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
+          const panel=document.getElementById('wlOpsPanel');
+          if(panel&&(!toolsBox||toolsBox.classList.contains('wl-tools-open'))){
+            panel.scrollIntoView({behavior:'smooth',block:'start'});
+          }
+        }));
+      });
+    }
     const bind=(id,fn)=>document.getElementById(id).addEventListener('click',fn);
     bind('wlOpsTransferCreate',createTransfer);bind('wlOwnerRefresh',renderOwnerDashboard);bind('wlReconRefresh',renderStockReconciliation);bind('wlReconExport',exportStockReconciliation);
     document.getElementById('wlOwnerPeriod').addEventListener('change',renderOwnerDashboard);bind('wlOpsAssignPending',assignPendingTransactions);bind('wlOpsCashSave',saveCashbook);
