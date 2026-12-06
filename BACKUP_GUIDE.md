@@ -1,71 +1,91 @@
-# Koroma Leone Tech SME Business OS — automated logical backup and recovery
+# Koroma Leone Tech SME Business OS — backup validation and recovery
 
-## Automated backup coverage
+## What the scheduled backup contains
 
-The workflow `.github/workflows/supabase-backup.yml` runs manually or daily at 02:30 UTC. It exports:
+The GitHub Actions workflow at .github/workflows/supabase-backup.yml runs manually or daily at 02:30 UTC. It creates an encrypted recovery package containing:
 
-- Every readable public REST resource exposed by the project's PostgREST OpenAPI document, paginated as JSON.
-- Supabase Auth user metadata returned by the Auth Admin API (not passwords, MFA secrets, active sessions, or provider secrets).
-- **Every Storage bucket**, public and private, with each bucket's identifier, public/private flag and object count recorded in `STORAGE_BUCKET_MANIFEST.json`.
+- Every readable public REST resource exposed by the Supabase PostgREST OpenAPI document, paginated as JSON.
+- Auth user metadata returned by the Auth Admin API. This is not a complete Auth backup: passwords, MFA secrets, active sessions, provider secrets and all Auth/project configuration are not included.
+- Every Supabase Storage bucket and its objects, including the bucket ID, public/private flag and object count.
 - Repository SQL migrations and this recovery guide.
+- Optional PostgreSQL logical SQL exports (roles.sql, schema.sql, data.sql) when the SUPABASE_DB_URL GitHub Actions secret is configured.
 
-The current project contains multiple buckets for business documents, school/campus branding and photos, hospital photos, business branding, league media, club website media, onboarding evidence, club photos, travel-agency documents and match evidence. The workflow now discovers buckets dynamically rather than backing up only `business-documents`.
+The package is checked before encryption. The workflow verifies the encrypted file's SHA-256 checksum and HMAC, decrypts it again in the runner, checks the archive, extracts it into a temporary directory and re-runs the package validator before artifact upload. Only the encrypted archive and its checksum/HMAC sidecars are uploaded.
 
-The complete archive is encrypted before upload. GitHub Actions artifacts are retained for **90 days**. Download successful artifacts periodically and keep encrypted copies in a separate secure location for longer-term retention.
+GitHub Actions artifacts are retained for **90 days**. Download successful artifacts periodically and keep encrypted copies in a separate secure location for longer-term retention.
 
-**Important limitation:** this is a logical JSON/data-and-migrations backup, not a PostgreSQL physical or custom-format dump. It does not automatically capture database objects absent from repository migrations, project settings, Edge Function secrets, Auth passwords/MFA/session state, or Storage bucket configuration/policies unless represented in archived migrations. A separate recovery-project restore and validation is required before calling disaster recovery complete.
+## Backup limitations
 
-## One-time GitHub configuration
+The PostgreSQL SQL export is optional. Without SUPABASE_DB_URL, the scheduled package contains REST JSON data, Auth user metadata, Storage objects and repository migrations, but not a complete PostgreSQL schema-and-data SQL export. The dashboard reports this condition instead of treating it as a fully covered database backup.
+
+Even when the PostgreSQL SQL export is included, a full project clone is not created. Auth users and login state, MFA/provider configuration, custom settings in managed auth and storage schemas, Storage access policies, Edge Functions and secrets, Realtime publications, webhooks, project settings, Vault encryption root keys and other external integrations need separate review or reconstruction. Review the current Supabase migration/restore documentation before a real recovery.
+
+## Configure backup secrets
 
 Open:
 https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/settings/secrets/actions
 
-Required Actions secrets (the workflow reads exactly these two):
-1. `SUPABASE_SERVICE_ROLE_KEY` — service-role key for this Supabase project. Used only inside the GitHub-hosted runner.
-2. `BACKUP_ENCRYPTION_PASSPHRASE` — a long, unique passphrase. Store it securely and separately; without it, artifacts cannot be decrypted.
+Required repository Actions secrets:
 
-The project URL is set in the workflow:
-`https://nclncqlgnxnijlumznnt.supabase.co`.
-No database password or `SUPABASE_DB_URL` is used.
+1. SUPABASE_SERVICE_ROLE_KEY — service-role key for the production Supabase project. It is used only by the GitHub-hosted runner.
+2. BACKUP_ENCRYPTION_PASSPHRASE — a long, unique passphrase. Store it securely and separately; without it, encrypted artifacts cannot be decrypted.
 
-Open Actions → **Supabase off-site backup** → **Run workflow**. A successful run and encrypted artifact are required before considering scheduled backups operational.
+Recommended optional secret for SQL-level database recovery:
 
-## Recovery procedure
+3. SUPABASE_DB_URL — the production PostgreSQL connection URI copied from Supabase Dashboard → Connect. Prefer the Session Pooler URI on port 5432 when direct IPv6 connectivity is unavailable. Do not paste the database password into source files, browser code, screenshots or chat.
 
-Always restore into a separate recovery Supabase project first. Never test restoration over the live production database.
+The source project URL is fixed in the workflow:
+https://nclncqlgnxnijlumznnt.supabase.co.
 
-1. Download the encrypted artifact from a successful workflow run.
-2. Verify its checksum with `sha256sum -c koroma-leone-supabase-backup.tar.gz.enc.sha256`.
-3. Verify its HMAC before decrypting:
-   ```bash
-   expected=$(awk '{print $2}' koroma-leone-supabase-backup.tar.gz.enc.hmac)
-   actual=$(openssl dgst -sha256 -hmac "$BACKUP_ENCRYPTION_PASSPHRASE" koroma-leone-supabase-backup.tar.gz.enc | awk '{print $2}')
-   test "$actual" = "$expected" || { echo "Backup authentication failed"; exit 1; }
-   ```
-4. Decrypt and extract:
-   ```bash
-   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
-     -in koroma-leone-supabase-backup.tar.gz.enc \
-     -out koroma-leone-supabase-backup.tar.gz \
-     -pass env:BACKUP_ENCRYPTION_PASSPHRASE
-   tar -xzf koroma-leone-supabase-backup.tar.gz
-   ```
-5. Apply archived SQL migrations to a fresh recovery project in their reviewed order. Reconcile known historical duplicate migration version labels against the recovery project's migration history before applying them; do not blindly execute the entire directory.
-6. Restore JSON table exports using dependency-aware ordering and primary-key upserts. Review tables without primary keys manually.
-7. Recreate Auth users using the Auth Admin API. Users may need password resets and provider/MFA reconfiguration because credentials and MFA/session secrets are not exported.
-8. Recreate each Storage bucket with its correct public/private setting and reviewed policies using `STORAGE_BUCKET_MANIFEST.json`. Then run `scripts/restore_supabase_storage.py` with the recovery project's URL and service-role key. It restores all manifest buckets and never overwrites existing object names.
-9. Verify business workspaces, memberships, RLS, roles, accounting, inventory, branch records, Auth login, and representative public/private file downloads in the recovery project. Record the date and outcome.
+After adding or changing a secret, open Actions → Supabase off-site backup → Run workflow. Choose a run whose backup, validation and encrypted-artifact steps all succeed. A run without the optional database URI can still succeed, but it is not ready for the automated database recovery drill.
 
-The JSON export and repository migrations are recovery inputs, not proof of a successful restore. Do not claim disaster recovery is complete until a separate-project restore is tested.
+## Run an isolated recovery drill
+
+The workflow .github/workflows/supabase-recovery-drill.yml is manual-only and is intentionally guarded. It never accepts the production project as its destination.
+
+First create a **new, empty Supabase recovery project**. Do not use the live project, an active pilot workspace, or a project containing records you need to keep.
+
+Add these repository Actions secrets:
+
+- SUPABASE_RECOVERY_DB_URL — PostgreSQL connection URI for the new recovery project.
+- SUPABASE_RECOVERY_URL — URL in the form https://YOUR_RECOVERY_PROJECT_REF.supabase.co.
+- SUPABASE_RECOVERY_SERVICE_ROLE_KEY — service-role key for the new recovery project only.
+
+The existing BACKUP_ENCRYPTION_PASSPHRASE secret is also required. Never reuse the production service-role key as the recovery-project key.
+
+Then open Actions → Isolated Supabase recovery drill → Run workflow and provide:
+
+- backup_run_id: the run ID of a successful Supabase off-site backup run whose validation included the PostgreSQL SQL dump.
+- recovery_project_ref: the exact project reference of the new recovery project.
+- confirm_empty_recovery_project: set to true only after confirming the destination is new and empty.
+
+The workflow checks that the selected run is a successful backup run, verifies the SHA-256 checksum and HMAC, decrypts and validates the package, confirms the SQL dump is present, verifies that the database URI and API URL identify the supplied recovery project, rejects the production project reference, and stops if application tables already exist in the destination. It then restores the SQL roles/schema/data and restores Storage buckets and objects. The Storage step never uses upsert and downloads each restored object again to compare its SHA-256 checksum with the backup copy.
+
+**Do not run this workflow against a project containing data you want to preserve.** It is intended for a fresh, isolated recovery project. The database restore is not an in-place merge or a production rollback.
+
+## What a successful drill proves — and what remains manual
+
+A successful drill proves that the selected encrypted package could be authenticated and decrypted, the PostgreSQL roles/schema/data SQL could be restored into a clean separate project, and the Storage objects restored into that project passed read-after-write checksum verification.
+
+A successful drill does **not** prove that Auth users can sign in or that the project is an exact clone. The following still need manual recovery and validation:
+
+- Recreate or invite Auth users and arrange password resets. Review MFA and identity-provider setup.
+- Recreate and verify RLS policies or customizations to Supabase-managed auth and storage schemas.
+- Recreate Storage bucket access policies and test public/private file access.
+- Reconfigure Edge Functions, secrets, webhooks, Realtime publications, integrations and project settings.
+- Review any custom roles and permissions, migration history and encryption/Vault requirements.
+- Sign in with a test user, inspect representative business workspaces, and verify inventory, accounting, memberships and business isolation.
+
+Do not describe disaster recovery as fully complete until the manual checks above have been performed and recorded.
 
 ## Security and retention
 
-- Never place a service-role key or database password in browser code, GitHub source files, screenshots or chat.
+- Never place service-role keys, database passwords or the encryption passphrase in browser code, GitHub source files, screenshots or chat.
 - Keep the encryption passphrase separate from downloaded artifacts.
 - Restrict access to repository Actions artifacts and secrets.
-- GitHub Actions artifacts expire after 90 days; retain encrypted copies outside GitHub for longer-term recovery.
+- GitHub Actions artifacts expire after 90 days; keep encrypted copies in a separate secure location for longer-term recovery.
 - Rotate any secret that has ever been exposed.
 
 ## Existing browser export limitation
 
-The app's browser JSON export covers only IndexedDB records on the current device. It does not replace this cloud logical backup.
+The app's browser JSON export covers only IndexedDB records on the current device. It does not replace the cloud backup or this recovery procedure.
