@@ -472,16 +472,17 @@
     try{
       const period=document.getElementById('wlReconPeriod')?.value||'30',today=new Date().toISOString().slice(0,10),days=period==='all'?null:Number(period);
       const from=days===null?'0000-01-01':new Date(Date.now()-Math.max(0,days-1)*86400000).toISOString().slice(0,10);
-      const [sales,items,returns,returnItems,stock,costBalances,costMoves]=await Promise.all([
+      const [sales,items,returns,returnItems,stock,costBalances,costMoves,dailyCloses]=await Promise.all([
         fetchBusinessRows('offline_sales','id,branch_id,total,transaction_date','transaction_date',from,today),
         fetchBusinessRows('offline_sale_items','sale_id,product_id,quantity','sale_id'),
         fetchBusinessRows('offline_sale_returns','id,sale_id,branch_id,refund_total,created_at','created_at',from,today),
-        fetchBusinessRows('offline_sale_return_items','return_id,product_id,quantity,restocked','return_id'),
+        fetchBusinessRows('offline_sale_return_items','return_id,product_id,quantity,restocked,refund_amount','return_id'),
         fetchBusinessRows('branch_inventory','branch_id,product_id,quantity_on_hand','branch_id'),
         fetchBusinessRows('inventory_cost_balances','branch_id,product_id,quantity_on_hand,inventory_value','branch_id'),
-        fetchBusinessRows('inventory_cost_movements','branch_id,product_id,movement_type,source_type,source_id,quantity_in,quantity_out,created_at','created_at',from,today)
+        fetchBusinessRows('inventory_cost_movements','branch_id,product_id,movement_type,source_type,source_id,quantity_in,quantity_out,created_at','created_at',from,today),
+        fetchBusinessRows('daily_cash_closings','branch_id,close_date,status,cash_variance,expected_cash,counted_cash','close_date',from,today)
       ]);
-      const saleIds=new Set(sales.map(x=>String(x.id))),saleItemRows=items.filter(x=>saleIds.has(String(x.sale_id)));
+            const saleIds=new Set(sales.map(x=>String(x.id))),saleItemRows=items.filter(x=>saleIds.has(String(x.sale_id)));
       const soldByKey=new Map(),deductedByKey=new Map(),add=(map,key,n)=>map.set(key,(map.get(key)||0)+Number(n||0));
       const saleBranch=new Map(sales.map(x=>[String(x.id),String(x.branch_id||'')]));
       for(const row of saleItemRows){const branch=saleBranch.get(String(row.sale_id));if(branch)add(soldByKey,branch+'|'+row.product_id,row.quantity);}
@@ -490,19 +491,21 @@
       for(const [key,qty] of soldByKey){const moved=deductedByKey.get(key)||0;if(Math.abs(qty-moved)>0.001)issues.push({type:'Sale / stock deduction',reference:key,expected:qty,recorded:moved,variance:qty-moved,detail:'Cloud sale item quantity compared with recorded sale inventory-cost movement.'});}
       const returnedIds=new Set(returns.map(x=>String(x.id))),unrestocked=returnItems.filter(x=>returnedIds.has(String(x.return_id))&&!x.restocked);
       const returnQty=returnItems.filter(x=>returnedIds.has(String(x.return_id))).reduce((n,x)=>n+Number(x.quantity||0),0);
+      const returnItemTotals=new Map();for(const row of returnItems){if(returnedIds.has(String(row.return_id)))add(returnItemTotals,String(row.return_id),row.refund_amount);}const refundMismatches=returns.filter(x=>Math.abs(Number(x.refund_total||0)-(returnItemTotals.get(String(x.id))||0))>0.02);
       const restockedQty=returnItems.filter(x=>returnedIds.has(String(x.return_id))&&x.restocked).reduce((n,x)=>n+Number(x.quantity||0),0);
       const balanceMap=new Map(costBalances.map(x=>[String(x.branch_id)+'|'+x.product_id,Number(x.quantity_on_hand||0)]));
       for(const row of stock){const key=String(row.branch_id)+'|'+row.product_id;if(balanceMap.has(key)&&Math.abs(Number(row.quantity_on_hand||0)-balanceMap.get(key))>0.001)issues.push({type:'Stock / cost balance',reference:key,expected:Number(row.quantity_on_hand||0),recorded:balanceMap.get(key),variance:Number(row.quantity_on_hand||0)-balanceMap.get(key),detail:'Physical branch inventory quantity compared with weighted-average cost balance quantity.'});}
       const localSales=await all('sales'),localPending=localSales.filter(x=>!x.cloudSyncedFor&&(!x.localBusinessId||x.localBusinessId===business.id)).length;
       const localPurchases=await all('purchases'),pendingPurchases=localPurchases.filter(x=>!x.cloudSyncedFor&&(!x.localBusinessId||x.localBusinessId===business.id)).length;
       const fmt=n=>Number(n||0).toLocaleString(undefined,{maximumFractionDigits:3});
-      kpis.innerHTML=[['Cloud sales',sales.length],['Sale quantity checked',fmt([...soldByKey.values()].reduce((a,b)=>a+b,0))],['Returns recorded',returns.length],['Return qty marked restocked',fmt(restockedQty)],['Discrepancies',issues.length],['Local sales awaiting sync',localPending],['Local purchases awaiting sync',pendingPurchases]].map(x=>'<div class="ops-tile">'+esc(x[0])+'<strong>'+esc(String(x[1]))+'</strong></div>').join('');
+      kpis.innerHTML=[['Cloud sales',sales.length],['Sale quantity checked',fmt([...soldByKey.values()].reduce((a,b)=>a+b,0))],['Returns recorded',returns.length],['Refund total',money(returns.reduce((n,x)=>n+Number(x.refund_total||0),0))],['Return qty marked restocked',fmt(restockedQty)],['Refund mismatches',refundMismatches.length],['Daily closes',dailyCloses.length],['Cash variance total',money(dailyCloses.reduce((n,x)=>n+Number(x.cash_variance||0),0))],['Discrepancies',issues.length],['Local sales awaiting sync',localPending],['Local purchases awaiting sync',pendingPurchases]].map(x=>'<div class="ops-tile">'+esc(x[0])+'<strong>'+esc(String(x[1]))+'</strong></div>').join('');
       const rows=issues.map(x=>'<div class="ops-row"><strong>'+esc(x.type)+'</strong><div class="ops-muted">'+esc(x.detail)+'</div><div>Reference: '+esc(x.reference)+' · Expected: '+fmt(x.expected)+' · Recorded: '+fmt(x.recorded)+' · Difference: '+fmt(x.variance)+'</div></div>');
+      if(refundMismatches.length)rows.unshift('<div class="ops-row"><strong>Refund total mismatch: '+refundMismatches.length+' return(s)</strong><div class="ops-muted">The return header refund total differs from the sum of its return-item refund amounts. Review the source records before making corrections.</div></div>');
       if(unrestocked.length)rows.unshift('<div class="ops-row"><strong>Returns not restocked: '+unrestocked.length+' line(s)</strong><div class="ops-muted">These return lines are explicitly marked not restocked. This may be intentional for damaged or non-returnable goods; review the return reason before treating it as a stock error.</div></div>');
       if(localPending||pendingPurchases)rows.unshift('<div class="ops-row"><strong>Offline queue requires attention</strong><div class="ops-muted">'+localPending+' local sale(s) and '+pendingPurchases+' local purchase(s) are not marked synced for this business. They are excluded from cloud comparisons until sync completes.</div></div>');
       if(!rows.length)rows.push('<div class="ops-row"><strong>No differences detected in the available cloud records.</strong><div class="ops-muted">The checks covered sale deductions and physical-versus-cost inventory quantities for the selected period.</div></div>');
       findings.innerHTML=rows.join('');
-      lastStockReconciliation=issues.map(x=>({...x}));if(unrestocked.length)lastStockReconciliation.push({type:'Return not restocked',reference:unrestocked.length+' return lines',expected:'Review',recorded:'Not restocked',variance:'',detail:'May be intentional; inspect return reason.'});
+      lastStockReconciliation=issues.map(x=>({...x}));if(refundMismatches.length)lastStockReconciliation.push(...refundMismatches.map(x=>({type:'Refund total mismatch',reference:x.id,expected:Number(x.refund_total||0),recorded:returnItemTotals.get(String(x.id))||0,variance:Number(x.refund_total||0)-(returnItemTotals.get(String(x.id))||0),detail:'Header refund total differs from the item refund sum.'})));\n      if(unrestocked.length)lastStockReconciliation.push({type:'Return not restocked',reference:unrestocked.length+' return lines',expected:'Review',recorded:'Not restocked',variance:'',detail:'May be intentional; inspect return reason.'});
       if(localPending||pendingPurchases)lastStockReconciliation.push({type:'Offline queue',reference:'Local device',expected:0,recorded:localPending+' sales; '+pendingPurchases+' purchases',variance:'Pending',detail:'Not synced to cloud; excluded from cloud comparisons.'});
       exportBtn.disabled=!lastStockReconciliation.length;
       status.textContent='Reconciliation completed for '+business.name+'. Read-only checks; no records were changed.';
