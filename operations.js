@@ -677,7 +677,7 @@
     if(!['owner','admin','accountant'].includes(memberRole))return say('Only the workspace owner, administrator or accountant can save payment account details.',true);
     const account_name=document.getElementById('wlPaymentAccountName').value.trim();
     const institution_name=document.getElementById('wlPaymentBankName').value.trim();
-    const account_number=document.getElementById('wlPaymentAccountNumber').value.replace(/\\s+/g,'');
+    const account_number=document.getElementById('wlPaymentAccountNumber').value.replace(/\s+/g,'');
     const currency=document.getElementById('wlPaymentCurrency').value;
     if(account_name.length<2||institution_name.length<2)return say('Enter the exact account holder name and bank name.',true);
     if(!/^[0-9]{8,20}$/.test(account_number))return say('Enter a valid account number using 8–20 digits only.',true);
