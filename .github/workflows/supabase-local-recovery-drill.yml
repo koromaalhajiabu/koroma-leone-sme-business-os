@@ -6,12 +6,22 @@ on:
       - Supabase off-site backup
     types:
       - completed
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/supabase-local-recovery-drill.yml"
+      - "scripts/prepare_local_recovery.py"
   workflow_dispatch:
     inputs:
       backup_run_id:
         description: Successful Supabase backup run ID (leave blank to select the latest successful main-branch backup)
         required: false
         type: string
+
+concurrency:
+  group: supabase-local-recovery-${{ github.repository }}
+  cancel-in-progress: false
 
 permissions:
   actions: read
@@ -39,6 +49,9 @@ jobs:
     steps:
       - name: Check out recovery scripts
         uses: actions/checkout@v4
+
+      - name: Validate local recovery helper
+        run: python3 -m py_compile scripts/prepare_local_recovery.py scripts/validate_supabase_backup.py
 
       - name: Select successful backup run
         id: select-backup
