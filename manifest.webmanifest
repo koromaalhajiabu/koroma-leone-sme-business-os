@@ -5,10 +5,7 @@
   "start_url": "./?app=koroma-leone-tech-v5",
   "scope": "./",
   "display": "standalone",
-  "display_override": [
-    "standalone",
-    "minimal-ui"
-  ],
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#f4f8f5",
   "theme_color": "#075b35",
@@ -16,18 +13,6 @@
   "icons": [
     {
       "src": "./icons/koroma-leone-tech-crest.svg?v=4",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
-    {
-      "src": "./icons/koroma-leone-tech-crest.svg?v=4",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "maskable"
-    },
-    {
-      "src": "./icons/koroma-leone-tech-crest.svg?v=3",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
