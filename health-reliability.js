@@ -215,11 +215,28 @@
       addFinding('Data integrity','Workspace-scoped scan','neutral','No active business workspace is selected.');
       return {exceptions:null};
     }
-    if (host) host.textContent = 'Reading products and branch stock (read-only)…';
+    if (host) host.textContent = 'Reading products, stock, transactions and accounting totals (read-only)…';
     try {
-      const [productsResult,stockResult] = await Promise.all([
+      const optional = async query => {
+        try {
+          const result = await query;
+          return result && result.error ? {data:null,error:result.error} : {data:result?.data || [],error:null};
+        } catch (error) { return {data:null,error}; }
+      };
+      const [
+        productsResult,stockResult,salesResult,saleItemsResult,purchasesResult,purchaseItemsResult,
+        costBalancesResult,journalsResult,journalLinesResult,bankLinesResult
+      ] = await Promise.all([
         client.from('products').select('id,name,sku,barcode,is_active').eq('business_id',business.id).limit(5000),
-        client.from('branch_inventory').select('branch_id,product_id,quantity_on_hand').eq('business_id',business.id).limit(10000)
+        client.from('branch_inventory').select('branch_id,product_id,quantity_on_hand').eq('business_id',business.id).limit(10000),
+        optional(client.from('offline_sales').select('id,client_transaction_id,total,subtotal,discount,tax').eq('business_id',business.id).limit(10000)),
+        optional(client.from('offline_sale_items').select('sale_id,line_total').eq('business_id',business.id).limit(20000)),
+        optional(client.from('offline_purchases').select('id,client_transaction_id,total').eq('business_id',business.id).limit(10000)),
+        optional(client.from('offline_purchase_items').select('purchase_id,line_total').eq('business_id',business.id).limit(20000)),
+        optional(client.from('inventory_cost_balances').select('branch_id,product_id,quantity_on_hand').eq('business_id',business.id).limit(10000)),
+        optional(client.from('journal_entries').select('id,status').eq('business_id',business.id).eq('status','posted').limit(10000)),
+        optional(client.from('journal_lines').select('journal_entry_id,debit,credit').eq('business_id',business.id).limit(30000)),
+        optional(client.from('bank_statement_lines').select('id,status,amount').eq('business_id',business.id).limit(10000))
       ]);
       if (productsResult.error) throw new Error('Product integrity query: ' + productsResult.error.message);
       if (stockResult.error) throw new Error('Branch stock integrity query: ' + stockResult.error.message);
@@ -231,13 +248,98 @@
       const unnamed = products.filter(row => !String(row.name || '').trim()).length;
       const negativeStock = stock.filter(row => Number(row.quantity_on_hand) < 0).length;
       const orphanStock = stock.filter(row => !productIds.has(String(row.product_id))).length;
-      const exceptions = duplicateSku + duplicateBarcode + unnamed + negativeStock + orphanStock;
+      let exceptions = duplicateSku + duplicateBarcode + unnamed + negativeStock + orphanStock;
+      addFinding('Data integrity','Product/stock integrity',exceptions ? 'warn' : 'pass',
+        'Products ' + products.length + '; stock rows ' + stock.length + '; duplicate SKU ' + duplicateSku + '; duplicate barcode ' + duplicateBarcode + '; unnamed products ' + unnamed + '; negative stock ' + negativeStock + '; orphan stock rows ' + orphanStock + '. Scans are limited to the first 5,000 products and 10,000 stock rows.');
+
+      const stockCostRows = costBalancesResult.data;
+      if (stockCostRows) {
+        const costMap = new Map(stockCostRows.map(row => [String(row.branch_id)+'|'+String(row.product_id),Number(row.quantity_on_hand || 0)]));
+        const stockCostVariance = stock.filter(row => {
+          const key=String(row.branch_id)+'|'+String(row.product_id);
+          return !costMap.has(key) ? Number(row.quantity_on_hand || 0) !== 0 : Math.abs(Number(row.quantity_on_hand || 0)-costMap.get(key)) > 0.001;
+        }).length;
+        const costingStatus = stockCostVariance ? 'warn' : 'pass';
+        exceptions += stockCostVariance;
+        addFinding('Data integrity','Stock vs inventory-cost balances',costingStatus,
+          stockCostVariance + ' branch stock row(s) differ from the cost-balance quantity; ' + stock.length + ' stock rows and ' + stockCostRows.length + ' cost-balance rows were compared.');
+      } else {
+        addFinding('Data integrity','Stock vs inventory-cost balances','neutral',
+          'Inventory-cost balance query unavailable: ' + (costBalancesResult.error?.message || 'No data returned.'));
+      }
+
+      const sales = salesResult.data;
+      const saleItems = saleItemsResult.data;
+      if (sales && saleItems) {
+        const saleTotals = new Map();
+        saleItems.forEach(row => saleTotals.set(String(row.sale_id),(saleTotals.get(String(row.sale_id)) || 0)+Number(row.line_total || 0)));
+        const duplicateSales = countDuplicates(sales,'client_transaction_id');
+        const missingSaleLines = sales.filter(row => Number(row.total || 0) > 0 && !saleTotals.has(String(row.id))).length;
+        const saleSubtotalMismatch = sales.filter(row => row.subtotal != null && Math.abs((saleTotals.get(String(row.id)) || 0)-Number(row.subtotal || 0)) > 0.01).length;
+        const saleHeaderMismatch = sales.filter(row => row.subtotal != null && Math.abs(Number(row.total || 0)-(Number(row.subtotal || 0)-Number(row.discount || 0)+Number(row.tax || 0))) > 0.01).length;
+        const saleExceptions = duplicateSales + missingSaleLines + saleSubtotalMismatch + saleHeaderMismatch;
+        exceptions += saleExceptions;
+        addFinding('Data integrity','Sales transaction checks',saleExceptions ? 'warn' : 'pass',
+          sales.length + ' sale(s) checked; duplicate transaction IDs ' + duplicateSales + '; sales missing item rows ' + missingSaleLines + '; item subtotal mismatches ' + saleSubtotalMismatch + '; header arithmetic mismatches ' + saleHeaderMismatch + '.');
+      } else {
+        addFinding('Data integrity','Sales transaction checks','neutral',
+          'Sales checks unavailable: ' + [salesResult.error,saleItemsResult.error].filter(Boolean).map(error=>error.message || String(error)).join('; '));
+      }
+
+      const purchases = purchasesResult.data;
+      const purchaseItems = purchaseItemsResult.data;
+      if (purchases && purchaseItems) {
+        const purchaseTotals = new Map();
+        purchaseItems.forEach(row => purchaseTotals.set(String(row.purchase_id),(purchaseTotals.get(String(row.purchase_id)) || 0)+Number(row.line_total || 0)));
+        const duplicatePurchases = countDuplicates(purchases,'client_transaction_id');
+        const missingPurchaseLines = purchases.filter(row => Number(row.total || 0) > 0 && !purchaseTotals.has(String(row.id))).length;
+        const purchaseTotalMismatch = purchases.filter(row => Math.abs((purchaseTotals.get(String(row.id)) || 0)-Number(row.total || 0)) > 0.01).length;
+        const purchaseExceptions = duplicatePurchases + missingPurchaseLines + purchaseTotalMismatch;
+        exceptions += purchaseExceptions;
+        addFinding('Data integrity','Purchase transaction checks',purchaseExceptions ? 'warn' : 'pass',
+          purchases.length + ' purchase(s) checked; duplicate transaction IDs ' + duplicatePurchases + '; purchases missing item rows ' + missingPurchaseLines + '; item/header total mismatches ' + purchaseTotalMismatch + '.');
+      } else {
+        addFinding('Data integrity','Purchase transaction checks','neutral',
+          'Purchase checks unavailable: ' + [purchasesResult.error,purchaseItemsResult.error].filter(Boolean).map(error=>error.message || String(error)).join('; '));
+      }
+
+      const journals = journalsResult.data;
+      const journalLines = journalLinesResult.data;
+      if (journals && journalLines) {
+        const postedIds = new Set(journals.map(row => String(row.id)));
+        const journalMap = new Map();
+        journalLines.filter(row => postedIds.has(String(row.journal_entry_id))).forEach(row => {
+          const value = journalMap.get(String(row.journal_entry_id)) || {debit:0,credit:0,lines:0};
+          value.debit += Number(row.debit || 0);
+          value.credit += Number(row.credit || 0);
+          value.lines++;
+          journalMap.set(String(row.journal_entry_id),value);
+        });
+        const unbalanced = journals.filter(row => {
+          const totals = journalMap.get(String(row.id));
+          return !totals || totals.lines < 2 || Math.abs(totals.debit-totals.credit) > 0.01;
+        }).length;
+        exceptions += unbalanced;
+        addFinding('Data integrity','Posted journal balance',unbalanced ? 'warn' : 'pass',
+          journals.length + ' posted journal(s) checked; ' + unbalanced + ' journal(s) have missing lines or debit/credit imbalance.');
+      } else {
+        addFinding('Data integrity','Posted journal balance','neutral',
+          'Ledger balance check unavailable: ' + [journalsResult.error,journalLinesResult.error].filter(Boolean).map(error=>error.message || String(error)).join('; '));
+      }
+
+      if (bankLinesResult.data) {
+        const unmatched = bankLinesResult.data.filter(row => row.status === 'unmatched').length;
+        addFinding('Data integrity','Unmatched bank/mobile-money lines',unmatched ? 'warn' : 'pass',
+          unmatched + ' bank/mobile-money statement line(s) are still unmatched. These may be awaiting normal reconciliation; no matches were changed.');
+      } else {
+        addFinding('Data integrity','Unmatched bank/mobile-money lines','neutral',
+          'Statement check unavailable: ' + (bankLinesResult.error?.message || 'No data returned.'));
+      }
+
       const status = exceptions ? 'warn' : 'pass';
       setCard('hrData','Workspace data integrity',status,
-        products.length + ' products and ' + stock.length + ' branch stock rows inspected. ' + exceptions + ' exception(s) found.',
-        'Duplicate SKU: ' + duplicateSku + ' · Duplicate barcode: ' + duplicateBarcode + ' · Missing product name: ' + unnamed + ' · Negative stock: ' + negativeStock + ' · Stock rows without a current product: ' + orphanStock + '.');
-      addFinding('Data integrity','Product/stock integrity',status,
-        'Products ' + products.length + '; stock rows ' + stock.length + '; duplicate SKU ' + duplicateSku + '; duplicate barcode ' + duplicateBarcode + '; unnamed products ' + unnamed + '; negative stock ' + negativeStock + '; orphan stock rows ' + orphanStock + '. The scan is limited to the first 5,000 products and 10,000 stock rows returned by Supabase.');
+        products.length + ' products, ' + stock.length + ' stock rows and available transaction/accounting records inspected. ' + exceptions + ' exception(s) found.',
+        'Duplicate SKU ' + duplicateSku + ' · Duplicate barcode ' + duplicateBarcode + ' · Missing product name ' + unnamed + ' · Negative stock ' + negativeStock + ' · Orphan stock rows ' + orphanStock + '. See detailed results below for transaction, cost-balance and ledger checks.');
       return {exceptions,products:products.length,stock:stock.length};
     } catch (error) {
       setCard('hrData','Workspace data integrity','neutral','Checks could not be completed: ' + error.message,'No business records were changed.');
