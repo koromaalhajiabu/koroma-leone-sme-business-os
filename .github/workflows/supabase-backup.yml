@@ -76,9 +76,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p backup/database
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/roles.sql --role-only
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/schema.sql
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
 
       - name: Record PostgreSQL export failure without losing other backup coverage
         if: steps.database-export.outcome == 'failure'
