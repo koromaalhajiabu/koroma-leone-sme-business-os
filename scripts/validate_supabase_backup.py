@@ -133,7 +133,14 @@ def main():
     if any(present) and not database_dump_included:
         fail("PostgreSQL SQL export is incomplete; roles.sql, schema.sql and data.sql must all be present and non-empty.", errors)
     if not database_dump_included:
-        warnings.append("PostgreSQL SQL dump is not configured. The package contains REST JSON data and migrations, not a complete SQL schema/data export.")
+        failure_marker = database_root / "DB_DUMP_FAILED.txt"
+        not_configured_marker = database_root / "DB_DUMP_NOT_CONFIGURED.txt"
+        if failure_marker.is_file():
+            warnings.append("PostgreSQL SQL export was attempted but failed. Review the GitHub Actions SUPABASE_DB_URL secret and backup-run logs.")
+        elif not_configured_marker.is_file():
+            warnings.append("PostgreSQL SQL dump is not configured. The package contains REST JSON exports and migrations, not a complete SQL schema/data export.")
+        else:
+            warnings.append("PostgreSQL SQL dump is not present. The package contains REST JSON exports and migrations, not a complete SQL schema/data export.")
     checks["postgresql_logical_dump"] = database_dump_included
 
     inventory = []
