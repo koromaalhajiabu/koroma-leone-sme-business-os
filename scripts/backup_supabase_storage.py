@@ -2,6 +2,7 @@
 """Back up every Supabase Storage bucket, including public and private objects."""
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -13,11 +14,31 @@ root = Path(os.environ.get("BACKUP_STORAGE_DIR", "backup/storage"))
 root.mkdir(parents=True, exist_ok=True)
 headers = {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
 
+def open_with_retry(request, timeout=120):
+    """Retry transient DNS, connection, timeout and service errors with a bounded backoff."""
+    retryable_statuses = {408, 425, 429, 500, 502, 503, 504}
+    last_error = None
+    for attempt in range(5):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in retryable_statuses or attempt == 4:
+                raise
+            last_error = exc
+            exc.close()
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as exc:
+            if attempt == 4:
+                raise RuntimeError(f"Supabase Storage connection failed after 5 attempts: {exc}") from exc
+            last_error = exc
+        delay = min(30, 2 ** attempt)
+        print(f"Temporary Supabase Storage network error (attempt {attempt + 1}/5); retrying in {delay}s: {last_error}")
+        time.sleep(delay)
+    raise RuntimeError(f"Supabase Storage connection failed after retries: {last_error}")
 def request_json(url, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
     req = urllib.request.Request(url, data=data, headers=headers, method="GET" if payload is None else "POST")
     try:
-        with urllib.request.urlopen(req, timeout=90) as response:
+        with open_with_retry(req, timeout=90) as response:
             return json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")
@@ -32,7 +53,7 @@ def download_object(bucket, object_path, bucket_root):
         raise RuntimeError(f"Unsafe Storage object path rejected: {object_path!r}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with urllib.request.urlopen(req, timeout=180) as response, destination.open("wb") as output:
+        with open_with_retry(req, timeout=180) as response, destination.open("wb") as output:
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
