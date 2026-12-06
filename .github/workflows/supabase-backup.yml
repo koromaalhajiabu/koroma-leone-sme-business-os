@@ -24,6 +24,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Validate Python recovery scripts
+        run: python3 -m py_compile scripts/validate_supabase_backup.py scripts/restore_supabase_storage.py
+
       - name: Verify required secrets
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -65,7 +68,9 @@ jobs:
           version: latest
 
       - name: Create PostgreSQL logical database export
+        id: database-export
         if: steps.database-config.outputs.enabled == 'true'
+        continue-on-error: true
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -74,6 +79,13 @@ jobs:
           supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/roles.sql --role-only
           supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/schema.sql
           supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+
+      - name: Record PostgreSQL export failure without losing other backup coverage
+        if: steps.database-export.outcome == 'failure'
+        run: |
+          mkdir -p backup/database
+          rm -f backup/database/roles.sql backup/database/schema.sql backup/database/data.sql
+          printf '%s\n' "The optional PostgreSQL SQL export failed. Check the Session Pooler URI and database password in the SUPABASE_DB_URL GitHub Actions secret. The REST, Auth metadata and Storage backup will still be validated and encrypted, but this run cannot be used for the automated database recovery drill." > backup/database/DB_DUMP_FAILED.txt
 
       - name: Record PostgreSQL export not configured
         if: steps.database-config.outputs.enabled != 'true'
