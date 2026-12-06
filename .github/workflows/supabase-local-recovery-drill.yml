@@ -164,7 +164,7 @@ jobs:
           migration_dir="/tmp/recovery-package/backup/schema/migrations"
           mapfile -t migration_files < <(find "$migration_dir" -type f -name '*.sql' | sort)
           test "${#migration_files[@]}" -gt 0
-          for migration in "\${migration_files[@]}"; do
+          for migration in "${migration_files[@]}"; do
             echo "Applying $(basename "$migration")"
             psql "$DB_URL" -X -v ON_ERROR_STOP=1 --file "$migration"
           done
