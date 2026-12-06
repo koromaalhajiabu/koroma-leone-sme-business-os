@@ -51,7 +51,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate local recovery helper
-        run: python3 -m py_compile scripts/prepare_local_recovery.py scripts/validate_supabase_backup.py
+        run: python3 -m py_compile scripts/prepare_local_recovery.py scripts/restore_local_api_backup.py scripts/validate_supabase_backup.py
 
       - name: Select successful backup run
         id: select-backup
@@ -122,9 +122,10 @@ jobs:
           report = json.load(open("/tmp/recovery-validation.json", encoding="utf-8"))
           if report.get("overall_status") != "pass":
               raise SystemExit("Backup package validation failed.")
-          if not report.get("summary", {}).get("postgresql_logical_dump_included"):
-              raise SystemExit("The selected backup does not contain roles.sql, schema.sql and data.sql.")
-          print("Encrypted backup and complete PostgreSQL logical dump passed validation.")
+          summary = report.get("summary", {})
+          if summary.get("rest_resource_count", 0) <= 0 or summary.get("migration_file_count", 0) <= 0:
+              raise SystemExit("Backup must contain REST data resources and archived SQL migrations.")
+          print("Encrypted backup, REST data and migration archive passed validation.")
           PY
 
       - name: Install PostgreSQL client
@@ -147,43 +148,50 @@ jobs:
           echo "Disposable PostgreSQL service did not become ready."
           exit 1
 
-      - name: Restore roles and prepare temporary Auth and Storage compatibility schemas
+      - name: Seed temporary Auth and Storage metadata
         run: |
           set -euo pipefail
           DB_URL="postgresql://supabase_admin:local-recovery-test@127.0.0.1:5432/postgres"
-          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction --file /tmp/recovery-package/backup/database/roles.sql
           python3 scripts/prepare_local_recovery.py \
             --root /tmp/recovery-package/backup \
             --output /tmp/local-recovery-bootstrap.sql
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction --file /tmp/local-recovery-bootstrap.sql
 
-      - name: Restore application schema and data into disposable PostgreSQL
+      - name: Rebuild application schema from archived migrations
         run: |
           set -euo pipefail
           DB_URL="postgresql://supabase_admin:local-recovery-test@127.0.0.1:5432/postgres"
-          psql "$DB_URL" \
-            -X \
-            -v ON_ERROR_STOP=1 \
-            --single-transaction \
-            --file /tmp/recovery-package/backup/database/schema.sql \
-            --command "SET session_replication_role = replica" \
-            --file /tmp/recovery-package/backup/database/data.sql
+          migration_dir="/tmp/recovery-package/backup/schema/migrations"
+          mapfile -t migration_files < <(find "$migration_dir" -type f -name '*.sql' | sort)
+          test "\${#migration_files[@]}" -gt 0
+          for migration in "\${migration_files[@]}"; do
+            echo "Applying $(basename "$migration")"
+            psql "$DB_URL" -X -v ON_ERROR_STOP=1 --file "$migration"
+          done
+          echo "Applied repository migrations: \${#migration_files[@]}"
 
-      - name: Validate restored database structure and referential integrity
+      - name: Restore REST-exported application rows
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://supabase_admin:local-recovery-test@127.0.0.1:5432/postgres"
+          python3 scripts/restore_local_api_backup.py \
+            --root /tmp/recovery-package/backup \
+            --database-url "$DB_URL" \
+            --report /tmp/local-api-restore.json
+
+      - name: Validate restored database structure and foreign-key integrity
         id: verify-restore
         run: |
           set -euo pipefail
           DB_URL="postgresql://supabase_admin:local-recovery-test@127.0.0.1:5432/postgres"
-
           public_tables="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';")"
-          business_rows="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.businesses;" )"
+          business_rows="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.businesses;")"
           rls_tables="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity;")"
           policies="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public';")"
-          foreign_keys="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_constraint WHERE contype='f';")"
+          foreign_keys="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace;")"
           indexes="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public';")"
           auth_users="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM auth.users;")"
           storage_buckets="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM storage.buckets;")"
-
           test "$public_tables" -gt 0
           test "$business_rows" -gt 0
           test "$rls_tables" -gt 0
@@ -191,35 +199,77 @@ jobs:
           test "$foreign_keys" -gt 0
           test "$indexes" -gt 0
 
-          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction <<'SQL'
-          DO $validate$
-          DECLARE item record;
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $check_foreign_keys$
+          DECLARE fk record; join_predicate text; null_predicate text; i integer; bad_rows bigint;
           BEGIN
-            FOR item IN
-              SELECT conrelid::regclass AS table_name, conname
-              FROM pg_constraint
-              WHERE contype = 'f'
+            FOR fk IN
+              SELECT con.conname, child_ns.nspname AS child_schema, child.relname AS child_table,
+                parent_ns.nspname AS parent_schema, parent.relname AS parent_table, con.confmatchtype,
+                array_agg(child_att.attname ORDER BY key_pair.ord) AS child_columns,
+                array_agg(parent_att.attname ORDER BY key_pair.ord) AS parent_columns
+              FROM pg_constraint con
+              JOIN pg_class child ON child.oid = con.conrelid
+              JOIN pg_namespace child_ns ON child_ns.oid = child.relnamespace
+              JOIN pg_class parent ON parent.oid = con.confrelid
+              JOIN pg_namespace parent_ns ON parent_ns.oid = parent.relnamespace
+              CROSS JOIN LATERAL unnest(con.conkey, con.confkey)
+                WITH ORDINALITY AS key_pair(child_attnum, parent_attnum, ord)
+              JOIN pg_attribute child_att ON child_att.attrelid = child.oid AND child_att.attnum = key_pair.child_attnum
+              JOIN pg_attribute parent_att ON parent_att.attrelid = parent.oid AND parent_att.attnum = key_pair.parent_attnum
+              WHERE con.contype = 'f' AND child_ns.nspname = 'public'
+              GROUP BY con.conname, child_ns.nspname, child.relname, parent_ns.nspname,
+                parent.relname, con.confmatchtype
             LOOP
-              EXECUTE format('ALTER TABLE %s VALIDATE CONSTRAINT %I', item.table_name, item.conname);
+              join_predicate := ''; null_predicate := '';
+              FOR i IN 1..array_length(fk.child_columns, 1) LOOP
+                IF i > 1 THEN
+                  join_predicate := join_predicate || ' AND ';
+                  null_predicate := null_predicate || CASE WHEN fk.confmatchtype = 'f' THEN ' OR ' ELSE ' AND ' END;
+                END IF;
+                join_predicate := join_predicate || format('p.%I = c.%I', fk.parent_columns[i], fk.child_columns[i]);
+                null_predicate := null_predicate || format('c.%I IS NOT NULL', fk.child_columns[i]);
+              END LOOP;
+              EXECUTE format('SELECT count(*) FROM %I.%I c WHERE (%s) AND NOT EXISTS (SELECT 1 FROM %I.%I p WHERE %s)',
+                fk.child_schema, fk.child_table, null_predicate, fk.parent_schema, fk.parent_table, join_predicate)
+                INTO bad_rows;
+              IF bad_rows > 0 THEN
+                RAISE EXCEPTION 'Foreign key % on %.% has % orphan row(s)', fk.conname, fk.child_schema, fk.child_table, bad_rows;
+              END IF;
             END LOOP;
           END
-          $validate$;
+          $check_foreign_keys$;
           SQL
+
+          python3 - <<'PY'
+          import json
+          report = json.load(open("/tmp/local-api-restore.json", encoding="utf-8"))
+          if report.get("overall_status") != "pass" or report.get("inserted_row_count", 0) <= 0:
+              raise SystemExit("REST restore validation report failed.")
+          PY
 
           {
             echo "## Local PostgreSQL recovery drill — passed"
             echo ""
-            echo "- Disposable target: Supabase PostgreSQL 17 container in this GitHub Actions job."
-            echo "- Public application tables restored: $public_tables"
-            echo "- Business records restored: $business_rows"
+            echo "- Disposable target: Supabase PostgreSQL 17.12 container in GitHub Actions."
+            echo "- Public application tables rebuilt from archived migrations: $public_tables"
+            echo "- Business rows restored: $business_rows"
             echo "- Public tables with RLS enabled: $rls_tables"
-            echo "- Public RLS policies restored: $policies"
-            echo "- Foreign-key constraints present and revalidated: $foreign_keys"
-            echo "- Public indexes restored: $indexes"
-            echo "- Auth user IDs seeded for FK compatibility: $auth_users"
-            echo "- Storage bucket metadata seeded: $storage_buckets"
+            echo "- Public RLS policies recreated: $policies"
+            echo "- Public foreign-key constraints checked for orphan rows: $foreign_keys"
+            echo "- Public indexes recreated: $indexes"
+            echo "- Auth user IDs seeded from metadata export: $auth_users"
+            echo "- Storage bucket metadata seeded from manifest: $storage_buckets"
+            python3 - <<'PY'
+            import json
+            report = json.load(open("/tmp/local-api-restore.json", encoding="utf-8"))
+            print(f"- REST resources and source rows: {report['source_resource_count']} / {report['source_row_count']}")
+            print(f"- Non-empty table resources imported: {report['imported_table_resource_count']}")
+            print(f"- Rows inserted: {report['inserted_row_count']}")
+            print(f"- Derived view resources skipped: {report['derived_resource_count']}")
+            PY
             echo ""
-            echo "The live Supabase project was not used as a restore target. Auth credentials, MFA, sessions, Storage object bytes and Supabase project configuration were not restored into this temporary PostgreSQL service."
+            echo "This test rebuilt the app database from repository migrations and restored public rows from the encrypted REST export. It did not restore Auth passwords/MFA/sessions, Storage object bytes, Edge Functions, secrets, Realtime settings or other Supabase project configuration."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove decrypted recovery material
