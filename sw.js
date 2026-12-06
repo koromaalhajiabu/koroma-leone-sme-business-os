@@ -1,5 +1,5 @@
 /* Koroma Leone SME OS — network-first application updates with offline fallback. */
-const CACHE_NAME='koroma-leone-sme-v400';
+const CACHE_NAME='koroma-leone-sme-v401';
 const APP_SHELL=[
   './',
   './index.html','./travel-applicant-portal.html',
@@ -43,7 +43,7 @@ const APP_SHELL=[
   './device-services.html',
   './device-services-public.js?v=1',
   './storefront-public.js?v=1',
-  './manifest.webmanifest?v=50',
+  './manifest.webmanifest?v=51',
   './shared.js?v=2',
   './affiliate-marketing.js?v=4',
   './external-affiliate-networks.js?v=2',
@@ -59,7 +59,7 @@ const APP_SHELL=[
   './icons/white-lion-192.png',
   './icons/white-lion-512.png',
   './icons/white-lion-official.webp',
-  './icons/koroma-leone-tech-crest.svg?v=3',
+  './icons/koroma-leone-tech-crest.svg?v=4',
   './league.js?v=6',
   './slfa-match-operations.js?v=4',
   './football-club-website.js?v=8',
