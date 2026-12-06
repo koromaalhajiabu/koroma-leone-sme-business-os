@@ -9,6 +9,8 @@ on:
       - "scripts/backup_supabase_api.py"
       - "scripts/backup_supabase_storage.py"
       - "scripts/validate_supabase_backup.py"
+      - "scripts/prepare_local_recovery.py"
+      - "scripts/restore_local_api_backup.py"
       - "supabase/migrations/**"
       - "BACKUP_GUIDE.md"
   schedule:
