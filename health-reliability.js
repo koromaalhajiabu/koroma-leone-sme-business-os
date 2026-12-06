@@ -173,11 +173,13 @@
 
       const latestFailure = runs.find(run => run.conclusion === 'failure') || null;
       const dbDumpStep = backupSteps.find(step => step.name.toLowerCase().includes('create postgresql logical database export')) || null;
+      const dbDumpFailureStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql export failure')) || null;
+      const dbDumpNotConfiguredStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql export not configured')) || null;
       const packageValidationStep = backupSteps.find(step => step.name.toLowerCase().includes('validate backup contents before encryption')) || null;
       const encryptedRecheckStep = backupSteps.find(step => step.name.toLowerCase().includes('encrypt, authenticate and re-open')) || null;
-      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbDumpStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,historyCount:runs.length};
+      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,historyCount:runs.length};
     } catch (error) {
-      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbDumpStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,error:error.message,historyCount:0};
+      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,error:error.message,historyCount:0};
     }
   }
   async function refreshBackupCard() {
@@ -209,13 +211,17 @@
       ? 'Backup contents passed the resource, row-count, Auth metadata, Storage object-count and migration checks. The encrypted archive passed checksum/HMAC verification, decryption and a second package validation.'
       : 'Package validation and encrypted re-open evidence are not confirmed for this run. Older backup runs predate the validation workflow.';
 
-    const databaseStatus = backup.dbDumpStep?.conclusion === 'success' ? 'pass'
-      : backup.dbDumpStep?.conclusion === 'skipped' ? 'warn' : 'neutral';
-    const databaseText = backup.dbDumpStep?.conclusion === 'success'
-      ? 'PostgreSQL roles, schema and data SQL exports were created for this backup.'
-      : backup.dbDumpStep?.conclusion === 'skipped'
-        ? 'PostgreSQL SQL export was not configured. Add the SUPABASE_DB_URL GitHub Actions secret and run a new backup. REST JSON and migrations alone are not a full SQL restore package.'
-        : 'PostgreSQL SQL export status is not available for this run.';
+    const databaseExportFailed = backup.dbDumpFailureStep?.conclusion === 'success';
+    const databaseNotConfigured = backup.dbDumpNotConfiguredStep?.conclusion === 'success' || backup.dbDumpStep?.conclusion === 'skipped';
+    const databaseStatus = databaseExportFailed || databaseNotConfigured ? 'warn'
+      : backup.dbDumpStep?.conclusion === 'success' ? 'pass' : 'neutral';
+    const databaseText = databaseExportFailed
+      ? 'The PostgreSQL export was attempted but the database connection was rejected. The REST and Storage backup can still be retained, but this run cannot be used for the database recovery drill. Check the SUPABASE_DB_URL secret; a Session Pooler URI must use the postgres.<project-ref> username.'
+      : databaseNotConfigured
+        ? 'PostgreSQL SQL export is not configured. Add the SUPABASE_DB_URL GitHub Actions secret and run a new backup. REST JSON and migrations alone are not a full SQL restore package.'
+        : backup.dbDumpStep?.conclusion === 'success'
+          ? 'PostgreSQL roles, schema and data SQL exports were created for this backup.'
+          : 'PostgreSQL SQL export status is not available for this run.';
 
     const latest = backup.restoreDrill;
     const restoreStatus = latest?.conclusion === 'success' ? 'pass'
