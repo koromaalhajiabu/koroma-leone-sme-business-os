@@ -46,7 +46,7 @@
     if (!view) return;
     view.innerHTML =
       '<section id="wlHealthPage">' +
-        '<header class="hr-hero"><div><div class="hr-eyebrow">KOROMA LEONE TECH · PLATFORM ASSURANCE</div><h1>Business Health &amp; Reliability</h1><p>Read-only checks for offline sync, data quality, backup evidence, access controls and application diagnostics.</p><div class="hr-scope" id="hrScope">Checking access and selected workspace…</div></div><div class="hr-actions"><button id="hrRefresh" type="button">Run all checks</button><button id="hrExport" type="button" class="secondary">Export health report</button></div></header>' +
+        '<header class="hr-hero"><div><div class="hr-eyebrow">KOROMA LEONE TECH · PLATFORM ASSURANCE</div><h1>Business Health &amp; Reliability</h1><p>Read-only checks for offline sync, data quality, backup validation, recovery readiness, access controls and application diagnostics.</p><div class="hr-scope" id="hrScope">Checking access and selected workspace…</div></div><div class="hr-actions"><button id="hrRefresh" type="button">Run all checks</button><button id="hrExport" type="button" class="secondary">Export health report</button></div></header>' +
         '<div class="hr-metrics" id="hrMetrics"><article><small>Overall checks</small><b>—</b><span>Run checks to calculate</span></article><article><small>Pending sync</small><b>—</b><span>Selected workspace</span></article><article><small>Data exceptions</small><b>—</b><span>Read-only scan</span></article><article><small>Latest backup</small><b>—</b><span>GitHub Actions evidence</span></article></div>' +
         '<div class="hr-grid">' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>1. Offline Sync Monitor</h2><p>Local queue, completed syncs, failures and unresolved conflicts.</p></div></div><div id="hrSync" class="hr-check">Waiting for checks.</div></section>' +
@@ -55,7 +55,7 @@
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>4. Security &amp; Access Monitor</h2><p>Owner verification, active membership and workspace-scoped access.</p></div></div><div id="hrSecurity" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>5. System Diagnostics &amp; Reports</h2><p>Application startup, loaded scripts, browser capabilities, service worker and local storage estimate.</p></div></div><div id="hrDiagnostics" class="hr-check">Waiting for checks.</div><div class="hr-findings"><h3>Check results</h3><div id="hrFindings" class="hr-table-note">Run the checks to produce a report.</div></div></section>' +
         '</div>' +
-        '<p class="hr-footnote">All checks are read-only. This dashboard does not change, approve, upload, reconcile, repair or delete business records. A successful backup run is not proof of a successful restore. Full recovery validation must be performed in a separate Supabase project.</p>' +
+        '<p class="hr-footnote">Routine dashboard checks are read-only. The separate manual recovery drill writes only to a fresh, explicitly confirmed recovery project and rejects the production project. Auth users and Supabase project settings still require manual recovery review.</p>' +
       '</section>';
     const style = document.createElement('style');
     style.id = 'wlHealthStyles';
@@ -223,7 +223,7 @@
     const restoreText = latest
       ? 'Latest isolated recovery drill: run #' + (latest.run_number || '—') + ' · ' + (latest.conclusion || latest.status || 'in progress') + ' · ' + timeLabel(latest.created_at) + '. A successful drill verifies SQL database restore and Storage object read-after-write checks. Auth accounts and project settings still require manual validation.'
       : 'No isolated recovery drill is recorded yet. Create a new empty Supabase recovery project and configure its three recovery secrets before running the manual workflow.';
-    const restoreLink = latest?.html_url || 'https://github.com/koromaalhaju/koroma-leone-sme-business-os/actions/workflows/supabase-recovery-drill.yml';
+    const restoreLink = latest?.html_url || 'https://github.com/' + API_BASE.split('/repos/')[1] + '/actions/workflows/supabase-recovery-drill.yml';
 
     const ageMs = run.created_at ? Date.now() - Date.parse(run.created_at) : NaN;
     const ageHours = Number.isFinite(ageMs) ? Math.max(0, Math.floor(ageMs / 3600000)) : null;
