@@ -140,19 +140,12 @@
         <div class="ops-muted">Create an account, import a CSV statement, then match statement rows to cashbook entries. CSV columns required: transaction_date, description, reference, amount, direction (debit/credit). This is a manual import; it does not connect directly to a provider.</div>
         <div class="ops-grid"><input id="wlOpsBankName" maxlength="100" placeholder="Account name"><input id="wlOpsBankInstitution" maxlength="120" placeholder="Bank / mobile-money provider"></div>
         <div class="ops-grid"><select id="wlOpsBankType"><option value="bank">Bank account</option><option value="mobile_money">Mobile-money account</option><option value="cash_clearing">Cash clearing account</option><option value="other">Other</option></select><select id="wlOpsBankCurrency" aria-label="Account currency"><option value="">Choose currency</option><option value="SLE">SLE · Leone</option><option value="USD">USD · US dollar</option><option value="EUR">EUR · Euro</option><option value="GBP">GBP · Pound sterling</option></select></div>
-        <div class="ops-grid"><input id="wlOpsBankNumber" inputmode="numeric" autocomplete="off" maxlength="34" placeholder="Full account number (private)"><input id="wlOpsBankLast4" inputmode="numeric" maxlength="4" placeholder="Last 4 digits (optional if full number entered)"></div>
+        <div class="ops-grid"><input id="wlOpsBankNumber" type="password" inputmode="numeric" autocomplete="off" maxlength="34" placeholder="Full account number (private)"><input id="wlOpsBankLast4" inputmode="numeric" maxlength="4" placeholder="Last 4 digits (optional if full number entered)"></div>
         <div class="ops-muted">Full account numbers are stored separately from reconciliation records. Only business owners, admins and accountants can access them. Invoice display remains off by default. Never enter a bank PIN, password or OTP.</div>
         <button id="wlOpsBankCreate">Add account & save private payment details</button>
         <div class="ops-grid"><select id="wlOpsBankImportAccount"><option value="">Select account for statement import</option></select><input id="wlOpsBankCsv" type="file" accept=".csv,text/csv"></div>
         <button id="wlOpsBankImport">Import CSV statement</button><button id="wlOpsBankRefresh">Refresh reconciliation</button>
         <div id="wlOpsBankRows" class="ops-muted">Bank accounts and statement lines will appear here after migration 017 is installed.</div>
-        <h4>Secure payment account details</h4>
-        <div class="ops-muted">Save the account customers may pay into. Full account numbers are restricted by database access rules to workspace owners, administrators and accountants. They are not shown on customer invoices or public pages. Never enter a banking password, PIN or OTP.</div>
-        <div class="ops-grid"><input id="wlPaymentAccountName" maxlength="120" value="" placeholder="Account holder name"><input id="wlPaymentBankName" maxlength="120" value="" placeholder="Bank name"></div>
-        <div class="ops-grid"><input id="wlPaymentAccountNumber" type="password" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Full bank account number"><select id="wlPaymentCurrency"><option value="SLE">SLE — Sierra Leonean leone</option><option value="USD">USD — US dollar</option></select></div>
-        <label style="display:flex;gap:8px;align-items:flex-start;margin:7px 0;color:#52675a"><input id="wlPaymentReveal" type="checkbox" style="width:auto;margin:2px 0">Show account number while entering it</label>
-        <button id="wlPaymentSave" type="button">Save secure payment details</button>
-        <div id="wlPaymentSaved" class="ops-muted" aria-live="polite">No payment account loaded yet.</div>
         <h4>General ledger & financial statements</h4>
         <div class="ops-muted">Double-entry accounting with moving weighted-average inventory costing. New stock-managed sales post Cost of Goods Sold automatically; purchases, batch receipts, approved stock adjustments and branch transfers update inventory valuation. Existing stock opens at recorded batch costs where available, otherwise product cost price. Historical sales are not rewritten.</div>
         <button id="wlLedgerInit" type="button">Prepare chart of accounts</button>
@@ -229,7 +222,7 @@
     document.getElementById('wlOwnerPeriod').addEventListener('change',renderOwnerDashboard);bind('wlOpsAssignPending',assignPendingTransactions);bind('wlOpsCashSave',saveCashbook);
     bind('wlLedgerInit',initializeLedger);bind('wlLedgerTrial',()=>loadLedgerReport('trial'));bind('wlLedgerIncome',()=>loadLedgerReport('income'));bind('wlLedgerBalance',()=>loadLedgerReport('balance'));bind('wlLedgerCash',()=>loadLedgerReport('cash'));bind('wlLedgerInventory',loadInventoryValuation);bind('wlLedgerPost',postLedgerJournal);bind('wlLedgerClosePeriod',closeAccountingPeriod);
     document.getElementById('wlLedgerClosedPeriods').addEventListener('click',handleAccountingPeriodAction);
-    bind('wlOpsObligationSave',saveObligation);bind('wlOpsCashbookExport',exportCashbook);bind('wlPaymentSave',savePaymentDetails);document.getElementById('wlPaymentReveal').addEventListener('change',e=>{document.getElementById('wlPaymentAccountNumber').type=e.target.checked?'text':'password'});bind('wlOpsBankCreate',createBankAccount);bind('wlOpsBankImport',importBankStatement);bind('wlOpsBankRefresh',renderBankReconciliation);document.getElementById('wlOpsBankRows').addEventListener('click',handleBankMatch);bind('wlOpsBarcodeFind',findBarcode);bind('wlOpsBarcodeSave',saveBarcode);
+    bind('wlOpsObligationSave',saveObligation);bind('wlOpsCashbookExport',exportCashbook);bind('wlOpsBankCreate',createBankAccount);bind('wlOpsBankImport',importBankStatement);bind('wlOpsBankRefresh',renderBankReconciliation);document.getElementById('wlOpsBankRows').addEventListener('click',handleBankMatch);bind('wlOpsBarcodeFind',findBarcode);bind('wlOpsBarcodeSave',saveBarcode);
     bind('wlOpsScanStart',startScanner);bind('wlOpsScanStop',stopScanner);
     bind('wlOpsBatchSave',receiveBatch);bind('wlOpsAdjustRequest',requestAdjustment);
     ['wlOpsCashbookPeriod','wlOpsCashbookType','wlOpsCashbookBranch'].forEach(id=>document.getElementById(id).addEventListener('change',renderCashbookRegister));
@@ -275,7 +268,7 @@
     if(ledgerFrom)ledgerFrom.value=new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10);
     if(ledgerTo)ledgerTo.value=new Date().toISOString().slice(0,10);
     await loadLedgerAccounts();
-    await Promise.all([renderBankReconciliation(),renderPaymentDetails()]);
+    await renderBankReconciliation();
     await Promise.all([renderAccountingPeriodCloses(),renderDailyCashCloses(),renderTransfers(),renderFinance(),renderCashbookRegister(),renderBatches(),renderAdjustments(),renderPendingCount(),renderConflicts(),renderOwnerDashboard()]);
     await flushDailyCashCloseDrafts();
     say('Operations controls loaded for '+business.name+'.');
@@ -661,33 +654,6 @@
     }
     if(field.length||row.length){row.push(field);rows.push(row);}
     return rows;
-  }
-  async function renderPaymentDetails(){
-    const box=document.getElementById('wlPaymentSaved');if(!box||!client||!business)return;
-    box.textContent='Loading private payment-account status…';
-    const {data,error}=await client.from('business_payment_details').select('bank_account_id,created_at').eq('business_id',business.id).order('created_at',{ascending:false});
-    if(error){box.textContent='Secure payment settings are unavailable: '+error.message;return;}
-    if(!data?.length){box.textContent='No secure payment account has been saved for this business.';return;}
-    const ids=data.map(x=>x.bank_account_id);
-    const {data:accounts,error:accountError}=await client.from('bank_accounts').select('id,account_name,institution_name,account_last4,currency').eq('business_id',business.id).in('id',ids);
-    if(accountError){box.textContent='Payment account saved; account summary could not be loaded.';return;}
-    box.innerHTML=(accounts||[]).map(x=>'<div class="ops-row"><b>'+esc(x.account_name)+'</b><div class="ops-muted">'+esc(x.institution_name)+' · '+esc(x.currency)+' · account ending '+esc(x.account_last4||'••••')+'</div><span class="ops-muted">Private to authorised finance users. Customer-document display is OFF.</span></div>').join('')||'No payment account summary available.';
-  }
-  async function savePaymentDetails(){
-    if(!['owner','admin','accountant'].includes(memberRole))return say('Only the workspace owner, administrator or accountant can save payment account details.',true);
-    const account_name=document.getElementById('wlPaymentAccountName').value.trim();
-    const institution_name=document.getElementById('wlPaymentBankName').value.trim();
-    const account_number=document.getElementById('wlPaymentAccountNumber').value.replace(/\s+/g,'');
-    const currency=document.getElementById('wlPaymentCurrency').value;
-    if(account_name.length<2||institution_name.length<2)return say('Enter the exact account holder name and bank name.',true);
-    if(!/^[0-9]{8,20}$/.test(account_number))return say('Enter a valid account number using 8–20 digits only.',true);
-    const {data:bank,error:bankError}=await client.from('bank_accounts').insert({business_id:business.id,account_name,institution_name,account_type:'bank',account_last4:account_number.slice(-4),currency}).select('id').single();
-    if(bankError)return say('Bank account could not be created: '+bankError.message,true);
-    const {error}=await client.from('business_payment_details').insert({business_id:business.id,bank_account_id:bank.id,account_number,display_on_documents:false});
-    document.getElementById('wlPaymentAccountNumber').value='';
-    if(error){return say('The bank account profile was created, but secure account-number storage failed. Contact the platform administrator before retrying. '+error.message,true);}
-    say('Secure payment details saved. The account number is not displayed publicly.');
-    await Promise.all([renderPaymentDetails(),renderBankReconciliation()]);
   }
   async function createBankAccount(){
     if(!['owner','admin','accountant'].includes(memberRole))return say('Only a business owner, admin or accountant can save bank payment details.',true);
