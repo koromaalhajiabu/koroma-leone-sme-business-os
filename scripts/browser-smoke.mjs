@@ -73,6 +73,18 @@ async function runViewport(name, viewport) {
       script: result.startup.serviceWorkerScript
     });
 
+    const financialCentreStartup = await page.evaluate(() => ({
+      moduleReady: typeof window.KoromaFinancialIntegrity?.open === 'function',
+      navigationPresent: !!document.getElementById('financialIntegrityNavLink'),
+      navigationHiddenUntilOwnerCheck: !!document.getElementById('financialIntegrityNavLink')?.hidden,
+      assetLoaded: [...document.scripts].some(script => script.src.includes('/financial-integrity.js?v=2')),
+      recordedLoadFailure: (window.__wlScriptFail || []).includes('financial-integrity.js')
+    }));
+    record(result, 'owner-only Financial Integrity Centre module loads without exposing private navigation', 
+      financialCentreStartup.moduleReady && financialCentreStartup.navigationPresent &&
+      financialCentreStartup.navigationHiddenUntilOwnerCheck && financialCentreStartup.assetLoaded &&
+      !financialCentreStartup.recordedLoadFailure, financialCentreStartup);
+
     // Verify that both language controls translate the current screen and later-added UI.
     const languageCheck = await page.evaluate(async () => {
       const top = document.querySelector('#wlLanguage');
@@ -102,6 +114,7 @@ async function runViewport(name, viewport) {
         top: top.value,
         side: side?.value || top.value,
         overview: document.querySelector('#nav [data-page="dashboard"]')?.textContent || '',
+        financialCentreLabel: window.wlTranslateText?.('Financial Integrity & Risk Centre') || '',
         visibleText: document.body.innerText || '',
         domText: (() => {
           const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -178,6 +191,7 @@ async function runViewport(name, viewport) {
       await choose(side, 'ar');
       const arabic = {
         code: document.documentElement.lang,
+        financialCentreLabel: window.wlTranslateText?.('Financial Integrity & Risk Centre') || '',
         direction: document.documentElement.dir,
         top: top.value,
         side: side?.value || top.value,
@@ -187,6 +201,7 @@ async function runViewport(name, viewport) {
       await choose(side, 'es');
       const spanish = {
         code: document.documentElement.lang,
+        financialCentreLabel: window.wlTranslateText?.('Financial Integrity & Risk Centre') || '',
         top: top.value,
         side: side?.value || top.value,
         overview: document.querySelector('#nav [data-page="dashboard"]')?.textContent || '',
@@ -195,6 +210,7 @@ async function runViewport(name, viewport) {
       await choose(top, 'hi');
       const hindi = {
         code: document.documentElement.lang,
+        financialCentreLabel: window.wlTranslateText?.('Financial Integrity & Risk Centre') || '',
         top: top.value,
         side: side?.value || top.value,
         overview: document.querySelector('#nav [data-page="dashboard"]')?.textContent || '',
@@ -203,6 +219,7 @@ async function runViewport(name, viewport) {
       await choose(side, 'zh');
       const chinese = {
         code: document.documentElement.lang,
+        financialCentreLabel: window.wlTranslateText?.('Financial Integrity & Risk Centre') || '',
         top: top.value,
         side: side?.value || top.value,
         overview: document.querySelector('#nav [data-page="dashboard"]')?.textContent || '',
@@ -211,6 +228,7 @@ async function runViewport(name, viewport) {
       await choose(top, 'en');
       const english = {
         code: document.documentElement.lang,
+        financialCentreLabel: window.wlTranslateText?.('Financial Integrity & Risk Centre') || '',
         top: top.value,
         side: side?.value || top.value,
         overview: document.querySelector('#nav [data-page="dashboard"]')?.textContent || ''
@@ -291,6 +309,26 @@ async function runViewport(name, viewport) {
     const englishPassed = languageCheck.english?.code === 'en' &&
       languageCheck.english.top === 'en' && languageCheck.english.side === 'en' &&
       languageCheck.english.overview.includes('Overview');
+    const expectedFinancialCentreLabels = {
+      fr:'Centre d’intégrité financière et des risques',
+      es:'Centro de integridad financiera y riesgos',
+      ar:'مركز النزاهة المالية والمخاطر',
+      hi:'वित्तीय अखंडता और जोखिम केंद्र',
+      zh:'财务完整性与风险中心',
+      en:'Financial Integrity & Risk Centre'
+    };
+    const actualFinancialCentreLabels = {
+      fr:languageCheck.french?.financialCentreLabel,
+      es:languageCheck.spanish?.financialCentreLabel,
+      ar:languageCheck.arabic?.financialCentreLabel,
+      hi:languageCheck.hindi?.financialCentreLabel,
+      zh:languageCheck.chinese?.financialCentreLabel,
+      en:languageCheck.english?.financialCentreLabel
+    };
+    const financialCentreTranslationsPassed = Object.entries(expectedFinancialCentreLabels)
+      .every(([code,label]) => actualFinancialCentreLabels[code] === label);
+    record(result, 'Financial Integrity Centre title translates in all supported languages',
+      financialCentreTranslationsPassed, {expected:expectedFinancialCentreLabels,actual:actualFinancialCentreLabels});
     const expectedOperations = {
       fr: { employee:'Répertoire des employés', inventory:'Recherche et scan de codes-barres', accounting:'Aperçu de la comptabilité cloud', attendance:'Registre de présence du personnel', dynamicCounts:'0 vente, 0 achat et 0 écriture de dépense.' },
       es: { employee:'Directorio de empleados', inventory:'Búsqueda y escaneo de códigos de barras', accounting:'Resumen de contabilidad en la nube', attendance:'Registro de asistencia del personal', dynamicCounts:'0 ventas, 0 compras y 0 registros de gastos.' },
