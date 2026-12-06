@@ -14,7 +14,7 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $$
   select exists (
     select 1
     from public.school_profiles sp
@@ -23,7 +23,7 @@ as $
       and coalesce(sp.portal_enabled,true) = true
       and lower(coalesce(sc.education_level::text,'')) in ('junior_secondary','senior_secondary')
   );
-$;
+$$;
 
 revoke all on function public.school_student_portal_enabled(text) from public;
 grant execute on function public.school_student_portal_enabled(text) to anon, authenticated;
