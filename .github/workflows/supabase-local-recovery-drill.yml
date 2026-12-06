@@ -41,8 +41,10 @@ jobs:
           --health-retries 12
 
     steps:
-      - name: Check out recovery scripts
+      - name: Check out current recovery scripts
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Validate local recovery helper
         run: python3 -m py_compile scripts/prepare_local_recovery.py scripts/restore_local_api_backup.py scripts/validate_supabase_backup.py
