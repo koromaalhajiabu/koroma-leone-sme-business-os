@@ -6,14 +6,6 @@ on:
       - Supabase off-site backup
     types:
       - completed
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/supabase-local-recovery-drill.yml"
-      - "scripts/prepare_local_recovery.py"
-      - "scripts/restore_local_api_backup.py"
-      - "supabase/migrations/**"
   workflow_dispatch:
     inputs:
       backup_run_id:
