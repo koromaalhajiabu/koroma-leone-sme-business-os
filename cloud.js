@@ -2660,7 +2660,30 @@
         updateBusinessProfile,
         uploadBusinessLogo,
         getBusinessLogoUrl,
-        refreshApprovalSettings
+        refreshApprovalSettings,
+        getReliabilitySnapshot: async () => {
+          if (!activeBusiness?.id) return null;
+          const businessId = activeBusiness.id;
+          const types = ['products','customers','suppliers','expenses','sales','purchases','returns'];
+          const snapshot = {businessId,counts:{},pending:0,synced:0,unassigned:0,failed:0,conflicts:0,awaitingApproval:0,lastSync:null,autoSyncEnabled:false,checkedAt:new Date().toISOString()};
+          for (const type of types) {
+            const rows = await all(type);
+            snapshot.counts[type] = rows.length;
+            for (const row of rows) {
+              const owner = syncOwner(row);
+              if (row.cloudConflictSnapshot && (owner === businessId || row.cloudSyncedFor === businessId)) snapshot.conflicts++;
+              if (row.approvalStatus && row.approvalStatus !== 'completed' && row.localBusinessId === businessId) snapshot.awaitingApproval++;
+              if (row.cloudSyncError && owner === businessId) snapshot.failed++;
+              if (row.cloudSyncedFor === businessId) { snapshot.synced++; continue; }
+              if (owner === businessId) snapshot.pending++;
+              else if (!owner) snapshot.unassigned++;
+            }
+          }
+          const history = await setting('wl_sync_history:' + businessId);
+          snapshot.lastSync = Array.isArray(history) && history.length ? history[0] : null;
+          snapshot.autoSyncEnabled = (await setting('wl_auto_sync:' + businessId)) === true;
+          return snapshot;
+        }
       };
       window.dispatchEvent(new CustomEvent('whiteLionCloudReady'));
 
