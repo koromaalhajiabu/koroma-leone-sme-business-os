@@ -9,7 +9,7 @@
     run_number: 48,
     conclusion: 'failure',
     created_at: '2026-12-06T10:42:50Z',
-    html_url: 'https://github.com/koromaalhabu/koroma-leone-sme-business-os/actions/runs/47639912711',
+    html_url: 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/runs/47639912711',
     failed_step: 'Export Supabase table data and Auth user metadata via service-role API',
     reason: 'The runner could not resolve the Supabase host (DNS name resolution error). Storage backup and artifact upload were skipped.'
   };
