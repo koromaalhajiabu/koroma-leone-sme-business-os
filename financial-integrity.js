@@ -113,7 +113,7 @@
         '<div class="fi-kpis" id="fiKpis"><article><small>High-risk flags</small><b>—</b><span>Waiting for scan</span></article><article><small>Items to review</small><b>—</b><span>Waiting for scan</span></article><article><small>Records inspected</small><b>—</b><span>Selected period</span></article><article><small>Data sources</small><b>—</b><span>Waiting for scan</span></article></div>' +
         '<section class="fi-panel"><div class="fi-panel-head"><div><h2>Risk findings</h2><p>Each item includes the reason it was flagged and the source reference where available.</p></div><select id="fiFilter" aria-label="Filter findings"><option value="all">All findings</option><option value="high">High risk</option><option value="attention">Needs review</option><option value="note">Observations</option></select></div><div id="fiFindings" class="fi-findings"><div class="fi-empty">Run the checks to inspect this workspace.</div></div></section>' +
         '<section class="fi-panel"><div class="fi-panel-head"><div><h2>Data coverage</h2><p>Failed or restricted source queries are shown as not verified, never treated as clean.</p></div></div><div id="fiCoverage" class="fi-coverage">Coverage information will appear after the scan.</div></section>' +
-        '<p class="fi-foot">These are rule-based review signals, not proof of fraud, theft, misconduct or accounting error. Unusual transactions may be legitimate. The centre does not post, edit, approve, reverse, reconcile or delete any record. All findings must be reviewed against source documents and business context.</p>' +
+        '<p class="fi-foot">These are rule-based review signals, not proof of fraud, theft, misconduct or accounting error. Unusual transactions may be legitimate. The centre does not post, edit, approve, reverse, reconcile or delete any record. Each source query is capped at 10,000 rows. All findings must be reviewed against source documents and business context.</p>' +
       '</section>';
 
     if (!$('wlFinancialIntegrityStyles')) {
@@ -255,6 +255,43 @@
     }
   }
 
+  function detectDuplicatePurchases(rows,branches) {
+    const groups=grouped(rows,row=>String(row.client_transaction_id||'').trim());
+    for (const [transactionId,group] of groups) if (transactionId && group.length>1) {
+      addFinding('high','Purchases register','Repeated purchase transaction ID',
+        group.length+' purchase rows reuse the same client transaction identifier. Verify the supplier invoice and local offline-sync receipt before treating these as separate purchases.',
+        {ref:transactionId,branch:branchName(branches,group[0].branch_id),date:rowDate(group[0],'transaction_date'),amount:group.reduce((sum,x)=>sum+Number(x.total||0),0)});
+    }
+  }
+
+  function detectStockBalanceMismatch(branchStock,costBalances,branches) {
+    if (!Array.isArray(branchStock) || !Array.isArray(costBalances)) return;
+    const map=new Map(costBalances.map(row=>[String(row.branch_id)+'|'+String(row.product_id),Number(row.quantity_on_hand||0)]));
+    let mismatches=0;
+    for (const row of branchStock) {
+      const key=String(row.branch_id)+'|'+String(row.product_id);
+      const quantity=Number(row.quantity_on_hand||0);
+      const costQuantity=map.get(key);
+      if (costQuantity===undefined || Math.abs(quantity-costQuantity)>0.001) {
+        mismatches++;
+        addFinding('attention','Inventory valuation','Stock quantity differs from cost ledger',
+          'Branch stock shows '+quantity+' unit(s); inventory-cost balance shows '+(costQuantity===undefined?'no matching balance':costQuantity+' unit(s)')+'. Compare the stock card and inventory-cost movement history.',
+          {ref:row.product_id,branch:branchName(branches,row.branch_id)});
+      }
+    }
+    for (const row of costBalances) {
+      const key=String(row.branch_id)+'|'+String(row.product_id);
+      if (!branchStock.some(stock=>String(stock.branch_id)+'|'+String(stock.product_id)===key) && Number(row.quantity_on_hand||0)!==0) {
+        mismatches++;
+        addFinding('attention','Inventory valuation','Cost ledger has stock without a branch stock row',
+          'Inventory-cost balance has '+Number(row.quantity_on_hand||0)+' unit(s), but no matching branch inventory row was returned.',
+          {ref:row.product_id,branch:branchName(branches,row.branch_id)});
+      }
+    }
+    if (!mismatches) addFinding('note','Inventory valuation','Stock and cost quantities agree',
+      'The returned branch stock and inventory-cost balance rows have matching quantities. The scan is limited to records returned by the database queries.');
+  }
+
   function detectSalesAndRefunds(sales,returns,branches) {
     const salesById=new Map(sales.map(row=>[String(row.id),row]));
     const returnsBySale=grouped(returns,row=>row.sale_id ? String(row.sale_id) : '');
@@ -386,11 +423,14 @@
 
     const specs=[
       ['Sales','offline_sales','id,branch_id,total,subtotal,transaction_date,client_transaction_id','transaction_date'],
+      ['Purchases','offline_purchases','id,branch_id,total,transaction_date,client_transaction_id','transaction_date'],
       ['Refunds','offline_sale_returns','id,sale_id,branch_id,refund_total,refund_method,created_at','created_at'],
       ['Expenses','expenses','id,branch_id,category,description,amount,payment_method,expense_date','expense_date'],
       ['Cashbook','cashbook_entries','id,branch_id,entry_type,category,description,amount,payment_method,entry_date,reference,created_at','entry_date'],
       ['Daily cash closes','daily_cash_closings','id,branch_id,close_date,status,expected_cash,counted_cash,cash_variance,flags,submitted_at','close_date'],
       ['Stock adjustments','stock_adjustments','id,branch_id,product_id,adjustment_type,quantity,reason,status,requested_by,approved_by,created_at,decided_at','created_at'],
+      ['Branch stock','branch_inventory','branch_id,product_id,quantity_on_hand',''],
+      ['Inventory-cost balances','inventory_cost_balances','branch_id,product_id,quantity_on_hand',''],
       ['Inventory-cost movements','inventory_cost_movements','id,branch_id,product_id,movement_type,source_type,source_id,quantity_in,quantity_out,unit_cost,total_cost,created_at','created_at'],
       ['Bank statement lines','bank_statement_lines','id,bank_account_id,transaction_date,description,reference,amount,direction,status','transaction_date'],
       ['Posted journals','journal_entries','id,status,journal_date','journal_date'],
@@ -413,9 +453,9 @@
     addCoverage('Branches',branches,branchResult.error);
 
     const rows=name=>resultMap[name]?.rows || [];
-    const sales=rows('Sales'),returns=rows('Refunds'),expenses=rows('Expenses'),
+    const sales=rows('Sales'),purchases=rows('Purchases'),returns=rows('Refunds'),expenses=rows('Expenses'),
       cashbook=rows('Cashbook'),closes=rows('Daily cash closes'),adjustments=rows('Stock adjustments'),
-      movements=rows('Inventory-cost movements'),bank=rows('Bank statement lines'),
+      movements=rows('Inventory-cost movements'),branchStock=rows('Branch stock'),costBalances=rows('Inventory-cost balances'),bank=rows('Bank statement lines'),
       journals=rows('Posted journals'),journalLines=rows('Journal lines');
 
     const salesByClientId=grouped(sales,row=>String(row.client_transaction_id||'').trim());
@@ -426,7 +466,9 @@
     }
 
     detectSalesAndRefunds(sales,returns,branches);
+    detectDuplicatePurchases(purchases,branches);
     detectTransactionOutliers(sales,returns,expenses,branches);
+    detectStockBalanceMismatch(branchStock,costBalances,branches);
     detectDuplicateExpenses(expenses,branches);
     detectDuplicateCashbook(cashbook,branches);
     detectCashVariance(closes,branches);
