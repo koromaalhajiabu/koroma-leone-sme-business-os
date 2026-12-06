@@ -97,3 +97,13 @@ The latest backup artifact independently inspected during the readiness review w
 The current backup workflow includes a PostgreSQL logical export stage when `SUPABASE_DB_URL` is configured. A fresh run must show the PostgreSQL export step completed successfully, package validation passed, the encrypted archive was re-opened and revalidated, and the encrypted artifact was uploaded. A run that records a PostgreSQL export failure or not-configured marker is not eligible for the automated database recovery drill.
 
 Do not start the recovery drill until a validated backup includes `roles.sql`, `schema.sql` and `data.sql`, and a separate new empty recovery project has been provisioned with its own database URI, API URL and service-role key. Never use the production project or another workspace containing records that must be preserved.
+
+## Free local PostgreSQL recovery drill
+
+The workflow `.github/workflows/supabase-local-recovery-drill.yml` automatically runs after a successful main-branch off-site backup. It can also be started manually from Actions. It uses a disposable Supabase PostgreSQL 17 container inside GitHub Actions and does not create a Supabase project or connect to the production database.
+
+The drill authenticates and decrypts the selected encrypted artifact, validates the backup package, restores the SQL roles/schema/data into the temporary database, and checks restored public tables, business records, RLS policies, indexes and foreign-key constraints. Minimal temporary Auth and Storage compatibility schemas are created first; Auth user IDs and Storage bucket metadata are seeded from the backup so application foreign keys and policies can be parsed and checked.
+
+This is a database-only restore test. It does not restore or validate Auth passwords, MFA, live sessions, provider configuration, Storage object bytes, Edge Functions, secrets, Realtime settings or project-level configuration. Storage object files remain inside the encrypted backup, and the separate Supabase recovery workflow remains available for a later project-to-project restore when a suitable destination is available.
+
+The local drill is not an exact Supabase project clone and must not be described as a full disaster-recovery certification.
