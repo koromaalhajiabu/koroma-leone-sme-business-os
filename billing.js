@@ -260,6 +260,41 @@
     if(error){toast('Could not create invoice: '+error.message);if(button){button.disabled=false;button.textContent='Request invoice'}return}
     toast('Invoice '+(data?.invoice_number||'created')+'. Submit the payment reference below.');await render();
   }
+  async function renderDeveloperPaymentSettings(sb) {
+    const panel=document.getElementById("wlPaymentSettingsEditor"); if(!panel)return;
+    panel.innerHTML="<div class='panel'><p class='panel-sub'>Loading secure payment settings…</p></div>";
+    const {data,error}=await sb.from("platform_payment_settings").select("singleton,bank_name,bank_account_name,bank_account_number,bank_branch,mobile_money_network,mobile_money_account_name,mobile_money_number,payment_instructions,show_bank_details_to_customers").eq("singleton",true).maybeSingle();
+    if(error){panel.innerHTML="<div class='panel'><h3>Payment settings</h3><p class='panel-sub'>Settings could not be loaded. Confirm that you are signed in with the platform developer account.</p></div>";return;}
+    if(!data){panel.innerHTML="<div class='panel'><h3>Payment settings</h3><p class='panel-sub'>The platform payment settings record is missing. No changes have been made.</p></div>";return;}
+    const account=String(data.bank_account_number||""),masked=account?"Saved account ending •••• "+account.slice(-4):"No bank account number saved";
+    panel.innerHTML="<div class='panel'><div class='panel-head'><div><h3>Platform payment settings</h3><div class='panel-sub'>Developer-only controls for customer subscription payments</div></div><span class='wl-billing-status active'>Private editor</span></div>"+
+      "<div class='wl-billing-note'>Full bank details are restricted to the platform developer. Customers will not see bank details unless you explicitly enable the display setting below. The saved account number is never shown in this editor.</div>"+
+      "<form id='wlPlatformPaymentForm' style='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px'>"+
+      "<label style='display:grid;gap:5px;font-size:12px'>Bank name<input name='bank_name' value='"+esc(data.bank_name||"")+"' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'></label>"+
+      "<label style='display:grid;gap:5px;font-size:12px'>Account holder name<input name='bank_account_name' value='"+esc(data.bank_account_name||"")+"' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'></label>"+
+      "<label style='display:grid;gap:5px;font-size:12px'>Bank account number<input name='bank_account_number' type='password' inputmode='numeric' autocomplete='new-password' placeholder='Leave blank to keep the saved number' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'><small style='color:#718096'>"+esc(masked)+"</small></label>"+
+      "<label style='display:grid;gap:5px;font-size:12px'>Bank branch<input name='bank_branch' value='"+esc(data.bank_branch||"")+"' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'></label>"+
+      "<label style='display:grid;gap:5px;font-size:12px'>Mobile money network<input name='mobile_money_network' value='"+esc(data.mobile_money_network||"")+"' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'></label>"+
+      "<label style='display:grid;gap:5px;font-size:12px'>Mobile money account name<input name='mobile_money_account_name' value='"+esc(data.mobile_money_account_name||"")+"' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'></label>"+
+      "<label style='display:grid;gap:5px;font-size:12px'>Mobile money number<input name='mobile_money_number' value='"+esc(data.mobile_money_number||"")+"' inputmode='tel' autocomplete='off' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'></label>"+
+      "<label style='display:flex;gap:8px;align-items:center;font-size:12px'><input type='checkbox' name='clear_bank_account_number'> Clear the saved bank account number</label>"+
+      "<label style='display:flex;gap:8px;align-items:center;font-size:12px;grid-column:1/-1'><input type='checkbox' name='show_bank_details_to_customers' "+(data.show_bank_details_to_customers?"checked":"")+"> Allow customers to see bank-transfer details on payment instructions</label>"+
+      "<label style='display:grid;gap:5px;font-size:12px;grid-column:1/-1'>Payment instructions<textarea name='payment_instructions' rows='3' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px;resize:vertical'>"+esc(data.payment_instructions||"")+"</textarea></label>"+
+      "<div style='grid-column:1/-1;display:flex;gap:9px;align-items:center;flex-wrap:wrap'><button class='btn primary' id='wlSavePlatformPayment' type='submit'>Save payment settings</button><span id='wlPlatformPaymentStatus' class='panel-sub' role='status'>Customer bank visibility is "+(data.show_bank_details_to_customers?"ON":"OFF")+".</span></div></form></div>";
+    const form=document.getElementById("wlPlatformPaymentForm");
+    form?.addEventListener("submit",async event=>{
+      event.preventDefault(); const button=document.getElementById("wlSavePlatformPayment"),status=document.getElementById("wlPlatformPaymentStatus"),fd=new FormData(form);
+      const showBank=fd.get("show_bank_details_to_customers")==="on",clearNumber=fd.get("clear_bank_account_number")==="on",newNumber=String(fd.get("bank_account_number")||"").trim();
+      const updates={bank_name:String(fd.get("bank_name")||"").trim(),bank_account_name:String(fd.get("bank_account_name")||"").trim(),bank_branch:String(fd.get("bank_branch")||"").trim(),mobile_money_network:String(fd.get("mobile_money_network")||"").trim(),mobile_money_account_name:String(fd.get("mobile_money_account_name")||"").trim(),mobile_money_number:String(fd.get("mobile_money_number")||"").trim(),payment_instructions:String(fd.get("payment_instructions")||"").trim(),show_bank_details_to_customers:showBank,updated_at:new Date().toISOString()};
+      if(clearNumber)updates.bank_account_number="";else if(newNumber)updates.bank_account_number=newNumber;
+      if(showBank&&(!updates.bank_name||!updates.bank_account_name||(!account&&!newNumber)||clearNumber)){status.textContent="Add a bank name, account holder and account number before enabling customer visibility.";return;}
+      button.disabled=true;button.textContent="Saving…";status.textContent="Saving securely…";
+      try{const {data:saved,error:saveError}=await sb.from("platform_payment_settings").update(updates).eq("singleton",true).select("singleton").maybeSingle();
+        if(saveError||!saved){status.textContent="Save failed. Check developer access and try again.";button.disabled=false;button.textContent="Save payment settings";return;}
+        toast("Platform payment settings saved.");await renderDeveloperPaymentSettings(sb);
+      }catch(_){status.textContent="Save failed. No confirmation was received.";button.disabled=false;button.textContent="Save payment settings";}
+    });
+  }
   async function renderDeveloperOverview(sb) {
     const host=document.getElementById('wlBillingDeveloper');if(!host)return;
     host.innerHTML='<div class="panel"><p class="panel-sub">Loading developer billing and customer workspace directory…</p></div>';
@@ -307,6 +342,7 @@
         <div class="wl-billing-metric"><small>Verified SLE revenue</small><strong>${money(d.paid_sle,'SLE')}</strong></div>
         <div class="wl-billing-metric"><small>Verified USD revenue</small><strong>${money(d.paid_usd,'USD')}</strong></div>
       </div>
+      <div id="wlPaymentSettingsEditor" style="margin-top:20px"></div>
       <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:18px 0 12px">
         <div style="flex:1;min-width:190px"><input id="wlCustomerSearch" type="search" placeholder="Search business, owner email or industry…" style="width:100%;padding:11px 12px;border:1px solid #dfe5ee;border-radius:9px"></div>
         <select id="wlCustomerStatus" style="padding:11px 12px;border:1px solid #dfe5ee;border-radius:9px;background:#fff">
@@ -322,6 +358,7 @@
       ${(d.pending||[]).length?(d.pending||[]).map(p=>`<div class="wl-review-row"><div><b>${esc(p.business_name)}</b><small>${esc(p.invoice_number)} · ${esc(p.plan_code)} · ${esc(p.provider)} · Ref: ${esc(p.reference)}</small><small>${money(p.amount,p.currency_code)} · submitted ${new Date(p.submitted_at).toLocaleString()}</small></div><div><button class="btn primary small" data-review-payment="${esc(p.payment_id)}" data-approve="true">Verify & activate</button> <button class="btn danger small" data-review-payment="${esc(p.payment_id)}" data-approve="false">Reject</button></div></div>`).join(''):'<div class="empty">No payment references are awaiting verification.</div>'}
       <p class="panel-sub">Revenue totals include only verified customer payments. Koroma Leone's permanently exempt owner workspace is excluded. Payment-provider APIs are not connected; payment verification remains manual.</p>
     </div>`;
+    await renderDeveloperPaymentSettings(sb);
     const filterRows=()=>{
       const q=(document.getElementById('wlCustomerSearch')?.value||'').trim().toLowerCase();
       const status=document.getElementById('wlCustomerStatus')?.value||'all';
