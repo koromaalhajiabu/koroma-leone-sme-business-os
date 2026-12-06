@@ -211,7 +211,7 @@ create or replace function public.set_platform_account_access(
   p_note text default ''
 )
 returns void language plpgsql security definer set search_path=''
-as $
+as $$
 declare v_email text;
 begin
   if not public.is_platform_developer() then raise exception 'Developer access required'; end if;
@@ -238,7 +238,7 @@ begin
     jsonb_build_object('email',lower(v_email),'is_active',p_is_active,'note',coalesce(p_note,''))
   from public.business_members m where m.user_id=p_user_id;
 end;
-$;
+$$;
 revoke all on function public.set_platform_account_access(uuid,boolean,text) from public;
 grant execute on function public.set_platform_account_access(uuid,boolean,text) to authenticated;
 
