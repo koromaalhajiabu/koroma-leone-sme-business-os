@@ -46,16 +46,17 @@
     if (!view) return;
     view.innerHTML =
       '<section id="wlHealthPage">' +
-        '<header class="hr-hero"><div><div class="hr-eyebrow">KOROMA LEONE TECH · PLATFORM ASSURANCE</div><h1>Business Health &amp; Reliability</h1><p>Read-only checks for offline sync, data quality, backup validation, recovery readiness, access controls and application diagnostics.</p><div class="hr-scope" id="hrScope">Checking access and selected workspace…</div></div><div class="hr-actions"><button id="hrRefresh" type="button">Run all checks</button><button id="hrExport" type="button" class="secondary">Export health report</button></div></header>' +
+        '<header class="hr-hero"><div><div class="hr-eyebrow">KOROMA LEONE TECH · PLATFORM ASSURANCE</div><h1>Business Health &amp; Reliability</h1><p>Read-only checks for Supabase connectivity, public availability, deployment status, offline sync, data integrity, backup evidence, access controls and diagnostics.</p><div class="hr-scope" id="hrScope">Checking access and selected workspace…</div></div><div class="hr-actions"><button id="hrRefresh" type="button">Run all checks</button><button id="hrExport" type="button" class="secondary">Export health report</button></div></header>' +
         '<div class="hr-metrics" id="hrMetrics"><article><small>Overall checks</small><b>—</b><span>Run checks to calculate</span></article><article><small>Pending sync</small><b>—</b><span>Selected workspace</span></article><article><small>Data exceptions</small><b>—</b><span>Read-only scan</span></article><article><small>Latest backup</small><b>—</b><span>GitHub Actions evidence</span></article></div>' +
         '<div class="hr-grid">' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>1. Offline Sync Monitor</h2><p>Local queue, completed syncs, failures and unresolved conflicts.</p></div></div><div id="hrSync" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>2. Data Integrity Monitor</h2><p>Duplicate product identifiers, negative stock and unmatched stock references.</p></div></div><div id="hrData" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>3. Backup &amp; Recovery Monitor</h2><p>Latest backup workflow, failed stage, artifact evidence and restore-test status.</p></div></div><div id="hrBackup" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>4. Security &amp; Access Monitor</h2><p>Owner verification, active membership and workspace-scoped access.</p></div></div><div id="hrSecurity" class="hr-check">Waiting for checks.</div></section>' +
-          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>5. System Diagnostics &amp; Reports</h2><p>Application startup, loaded scripts, browser capabilities, service worker and local storage estimate.</p></div></div><div id="hrDiagnostics" class="hr-check">Waiting for checks.</div><div class="hr-findings"><h3>Check results</h3><div id="hrFindings" class="hr-table-note">Run the checks to produce a report.</div></div></section>' +
+          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>5. Platform Infrastructure Monitor</h2><p>Live Supabase authentication/database response, public application availability and GitHub Pages deployment.</p></div></div><div id="hrInfrastructure" class="hr-check">Waiting for checks.</div></section>' +
+          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>6. System Diagnostics &amp; Reports</h2><p>Application startup, loaded scripts, browser capabilities, service worker and local storage estimate.</p></div></div><div id="hrDiagnostics" class="hr-check">Waiting for checks.</div><div class="hr-findings"><h3>Check results</h3><div id="hrFindings" class="hr-table-note">Run the checks to produce a report.</div></div></section>' +
         '</div>' +
-        '<p class="hr-footnote">Routine dashboard checks are read-only. The separate manual recovery drill writes only to a fresh, explicitly confirmed recovery project and rejects the production project. Auth users and Supabase project settings still require manual recovery review.</p>' +
+        '<p class="hr-footnote">Routine dashboard checks are read-only. The manual recovery drill is separate and restricted to a fresh recovery project. Project-level Supabase security-advisor findings and Auth/project settings still require developer review; a browser check is not a full security audit.</p>' +
       '</section>';
     const style = document.createElement('style');
     style.id = 'wlHealthStyles';
@@ -194,8 +195,8 @@
     const lastSuccessText = backup.successful ? 'Most recent successful run: ' + timeLabel(backup.successful.created_at) + '.' : 'No successful run was found in the returned recent backup history.';
     let stepText = backup.failedStep ? 'Failed step: ' + backup.failedStep + '.' : '';
     if (backup.skippedSteps && backup.skippedSteps.length) stepText += ' Skipped: ' + backup.skippedSteps.join('; ') + '.';
-    if (!backup.live) stepText += ' Live GitHub query unavailable; showing the last independently inspected run.';
-    const backupStatus = run.conclusion === 'success' ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
+    if (!backup.live) stepText += ' Live GitHub query unavailable; cached data is historical only.';
+    const backupStatus = !backup.live ? 'neutral' : run.conclusion === 'success' ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
     const artifactStatus = run.conclusion === 'success' ? (backup.artifactCount > 0 ? 'pass' : 'warn') : run.conclusion === 'failure' ? 'warn' : 'neutral';
     const artifactText = run.conclusion === 'success'
       ? (backup.artifactCount == null ? 'Artifact listing could not be verified.' : backup.artifactCount + ' active artifact(s) listed by GitHub for this run.')
@@ -206,14 +207,14 @@
         : 'The backup workflow is not complete yet. Artifact creation will be checked after the run finishes.';
 
     const validationPassed = backup.packageValidationStep?.conclusion === 'success' && backup.encryptedRecheckStep?.conclusion === 'success';
-    const validationStatus = validationPassed ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
+    const validationStatus = !backup.live ? 'neutral' : validationPassed ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
     const validationText = validationPassed
       ? 'Backup contents passed the resource, row-count, Auth metadata, Storage object-count and migration checks. The encrypted archive passed checksum/HMAC verification, decryption and a second package validation.'
       : 'Package validation and encrypted re-open evidence are not confirmed for this run. Older backup runs predate the validation workflow.';
 
     const databaseExportFailed = backup.dbDumpFailureStep?.conclusion === 'success';
     const databaseNotConfigured = backup.dbDumpNotConfiguredStep?.conclusion === 'success' || backup.dbDumpStep?.conclusion === 'skipped';
-    const databaseStatus = databaseExportFailed || databaseNotConfigured ? 'warn'
+    const databaseStatus = !backup.live ? 'neutral' : databaseExportFailed || databaseNotConfigured ? 'warn'
       : backup.dbDumpStep?.conclusion === 'success' ? 'pass' : 'neutral';
     const databaseText = databaseExportFailed
       ? 'The PostgreSQL export was attempted but the database connection was rejected. The REST and Storage backup can still be retained, but this run cannot be used for the database recovery drill. Check the SUPABASE_DB_URL secret; a Session Pooler URI must use the postgres.<project-ref> username.'
@@ -224,7 +225,7 @@
           : 'PostgreSQL SQL export status is not available for this run.';
 
     const latest = backup.restoreDrill;
-    const restoreStatus = latest?.conclusion === 'success' ? 'pass'
+    const restoreStatus = !backup.live ? 'neutral' : latest?.conclusion === 'success' ? 'pass'
       : latest?.conclusion === 'failure' ? 'warn' : 'neutral';
     const restoreText = latest
       ? 'Latest isolated recovery drill: run #' + (latest.run_number || '—') + ' · ' + (latest.conclusion || latest.status || 'in progress') + ' · ' + timeLabel(latest.created_at) + '. A successful drill verifies SQL database restore and Storage object read-after-write checks. Auth accounts and project settings still require manual validation.'
@@ -233,7 +234,7 @@
 
     const ageMs = run.created_at ? Date.now() - Date.parse(run.created_at) : NaN;
     const ageHours = Number.isFinite(ageMs) ? Math.max(0, Math.floor(ageMs / 3600000)) : null;
-    const freshnessStatus = ageHours == null ? 'neutral' : ageHours <= 36 ? 'pass' : ageHours <= 72 ? 'warn' : 'fail';
+    const freshnessStatus = !backup.live || ageHours == null ? 'neutral' : ageHours <= 36 ? 'pass' : ageHours <= 72 ? 'warn' : 'fail';
     const freshnessText = ageHours == null ? 'Backup age could not be calculated.'
       : 'Latest run is approximately ' + ageHours + ' hour(s) old. ' + (backup.artifact?.expires_at ? 'Artifact retention expiry: ' + timeLabel(backup.artifact.expires_at) + '.' : 'Artifact expiration is not currently available from GitHub.');
     const previousFailureText = backup.latestFailure
@@ -241,7 +242,7 @@
       : '';
 
     host.innerHTML =
-      '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup workflow</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + (previousFailureText ? ' ' + esc(previousFailureText) : '') + (backup.live ? '' : ' Live GitHub query unavailable; this is the last independently verified result.') + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup workflow</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + (previousFailureText ? ' ' + esc(previousFailureText) : '') + (backup.live ? '' : ' Live GitHub history unavailable; the displayed run is only a historical reference.') + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Package integrity &amp; encryption</b><span class="hr-state ' + statusClass(validationStatus) + '">' + statusLabel(validationStatus) + '</span></div><p>' + esc(validationText) + '</p><small>' + esc(artifactText) + '</small></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>PostgreSQL logical database export</b><span class="hr-state ' + statusClass(databaseStatus) + '">' + statusLabel(databaseStatus) + '</span></div><p>' + esc(databaseText) + '</p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Backup freshness &amp; retention</b><span class="hr-state ' + statusClass(freshnessStatus) + '">' + statusLabel(freshnessStatus) + '</span></div><p>' + esc(freshnessText) + '</p></article>' +
@@ -482,6 +483,101 @@
     ).join('');
     lines.forEach(item => addFinding('System diagnostics',item.name,item.status,item.detail));
   }
+  async function checkInfrastructure(access) {
+    const host = $('hrInfrastructure');
+    if (!host) return;
+    host.textContent = 'Checking Supabase, public application availability and GitHub Pages deployment…';
+
+    const databaseProbe = (async () => {
+      try {
+        if (!access.client || !access.session?.user) throw new Error('No authenticated Supabase client is available.');
+        const results = await Promise.all([
+          access.client.auth.getUser(),
+          access.client.rpc('get_my_platform_access_status')
+        ]);
+        const authResult = results[0], databaseResult = results[1];
+        if (authResult.error) throw authResult.error;
+        if (!authResult.data?.user || authResult.data.user.id !== access.session.user.id) {
+          throw new Error('Supabase Auth did not confirm the current signed-in user.');
+        }
+        if (databaseResult.error) throw databaseResult.error;
+        return {
+          name: 'Supabase Auth & database API',
+          status: 'pass',
+          detail: 'Supabase Auth confirmed the current account and a protected database RPC completed successfully. This verifies a live authenticated path; it does not certify every table or policy.'
+        };
+      } catch (error) {
+        return {
+          name: 'Supabase Auth & database API',
+          status: navigator.onLine === false ? 'neutral' : 'warn',
+          detail: 'A live authenticated check could not be completed: ' + (error.message || String(error))
+        };
+      }
+    })();
+
+    const publicAppProbe = (async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const url = new URL('./index.html', window.location.href);
+        url.searchParams.set('klt_health_probe', String(Date.now()));
+        const response = await fetch(url.toString(), {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'same-origin',
+          signal: controller.signal
+        });
+        if (!response.ok) throw new Error('Application host returned HTTP ' + response.status + '.');
+        return {
+          name: 'Public application response',
+          status: 'pass',
+          detail: 'The current application host returned HTTP ' + response.status + ' to this browser. This is a point-in-time client check, not external 24/7 uptime monitoring.'
+        };
+      } catch (error) {
+        return {
+          name: 'Public application response',
+          status: navigator.onLine === false ? 'neutral' : 'warn',
+          detail: 'The application host could not be confirmed from this browser: ' + (error.message || String(error))
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+
+    const deploymentProbe = (async () => {
+      try {
+        const payload = await fetchJson(API_BASE + '/actions/runs?per_page=100');
+        const runs = (payload.workflow_runs || [])
+          .filter(run => run.path === 'dynamic/pages/pages-build-deployment')
+          .sort((a,b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
+        if (!runs.length) throw new Error('No GitHub Pages deployment runs were returned.');
+        const latest = runs[0];
+        const outcome = latest.conclusion || latest.status || 'unknown';
+        const status = latest.conclusion === 'success' ? 'pass'
+          : latest.conclusion === 'failure' ? 'warn' : 'neutral';
+        return {
+          name: 'GitHub Pages deployment',
+          status,
+          detail: 'Latest recorded deployment: run #' + (latest.run_number || '—') + ' · ' + outcome + ' · ' + timeLabel(latest.created_at) + '. The public application response is checked separately.',
+          href: latest.html_url || ('https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions')
+        };
+      } catch (error) {
+        return {
+          name: 'GitHub Pages deployment',
+          status: 'neutral',
+          detail: 'Deployment history could not be refreshed from GitHub: ' + (error.message || String(error))
+        };
+      }
+    })();
+
+    const probes = await Promise.all([databaseProbe, publicAppProbe, deploymentProbe]);
+    host.innerHTML = probes.map(item =>
+      '<article class="hr-card"><div class="hr-card-head"><b>' + esc(item.name) + '</b><span class="hr-state ' + statusClass(item.status) + '">' + statusLabel(item.status) + '</span></div><p>' + esc(item.detail) + '</p>' +
+      (item.href ? '<small><a class="hr-link" href="' + esc(item.href) + '" target="_blank" rel="noopener noreferrer">Open deployment run in GitHub ↗</a></small>' : '') +
+      '</article>'
+    ).join('');
+    probes.forEach(item => addFinding('Platform infrastructure', item.name, item.status, item.detail));
+  }
   async function checkSync(access) {
     const api = window.whiteLionCloud;
     const host = $('hrSync');
@@ -529,7 +625,7 @@
     const count = state.findings.filter(item => item.status === 'pass').length;
     const alerts = state.findings.filter(item => item.status === 'warn' || item.status === 'fail').length;
     const notVerified = state.findings.filter(item => item.status === 'neutral').length;
-    const backupLabel = state.backup?.latest?.conclusion || 'unknown';
+    const backupLabel = state.backup?.live ? (state.backup.latest?.conclusion || 'unknown') : 'NOT VERIFIED';
     host.innerHTML =
       '<article><small>Checks passing</small><b>' + count + '</b><span>' + alerts + ' attention item(s) · ' + notVerified + ' not verified</span></article>' +
       '<article><small>Pending sync</small><b>' + (snapshot ? Number(snapshot.pending || 0) : '—') + '</b><span>Selected workspace</span></article>' +
@@ -555,9 +651,10 @@
     await checkSecurity(access);
     const syncPromise = checkSync(access);
     const dataPromise = checkDataIntegrity(access.client,access.business);
-    await checkDiagnostics();
-    await refreshBackupCard();
-    const results = await Promise.all([syncPromise,dataPromise]);
+    const infrastructurePromise = checkInfrastructure(access);
+    const diagnosticsPromise = checkDiagnostics();
+    const backupPromise = refreshBackupCard();
+    const results = await Promise.all([syncPromise,dataPromise,infrastructurePromise,diagnosticsPromise,backupPromise]);
     const snapshot = results[0], data = results[1];
     renderFindings();
     renderMetrics(snapshot,data);
