@@ -181,12 +181,14 @@
     if (backup.skippedSteps && backup.skippedSteps.length) stepText += ' Skipped: ' + backup.skippedSteps.join('; ') + '.';
     if (!backup.live) stepText += ' Live GitHub query unavailable; showing the last independently inspected run.';
     const backupStatus = run.conclusion === 'success' ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
-    const artifactStatus = run.conclusion === 'success' ? (backup.artifactCount > 0 ? 'pass' : 'warn') : 'warn';
+    const artifactStatus = run.conclusion === 'success' ? (backup.artifactCount > 0 ? 'pass' : 'warn') : run.conclusion === 'failure' ? 'warn' : 'neutral';
     const artifactText = run.conclusion === 'success'
       ? (backup.artifactCount == null ? 'Artifact listing could not be verified.' : backup.artifactCount + ' active artifact(s) listed by GitHub for this run.')
         + (backup.artifact ? ' Artifact: ' + backup.artifact.name + ' · ' + (Number(backup.artifact.size_in_bytes || 0) / 1048576).toFixed(2) + ' MB · expires ' + timeLabel(backup.artifact.expires_at) + ' · ZIP digest ' + String(backup.artifact.digest || 'not returned') + '.' : '')
         + ' The ZIP digest does not verify the encrypted archive’s internal HMAC or a separate restore.'
-      : 'No encrypted artifact is expected from this failed run because the workflow stopped before the upload stage.';
+      : run.conclusion === 'failure'
+        ? 'No encrypted artifact is expected from this failed run because the workflow stopped before the upload stage.'
+        : 'The backup workflow is not complete yet. Artifact creation will be checked after the run finishes.';
     const restoreText = 'Separate-project restore validation is not recorded by this workflow. A successful export and artifact upload do not prove recoverability.';
     const previousFailureText = backup.latestFailure
       ? 'Previous failed run #' + (backup.latestFailure.run_number || '—') + ' · ' + timeLabel(backup.latestFailure.created_at) + '.'
@@ -249,6 +251,7 @@
       const negativeStock = stock.filter(row => Number(row.quantity_on_hand) < 0).length;
       const orphanStock = stock.filter(row => !productIds.has(String(row.product_id))).length;
       let exceptions = duplicateSku + duplicateBarcode + unnamed + negativeStock + orphanStock;
+      let unknownChecks = 0;
       addFinding('Data integrity','Product/stock integrity',exceptions ? 'warn' : 'pass',
         'Products ' + products.length + '; stock rows ' + stock.length + '; duplicate SKU ' + duplicateSku + '; duplicate barcode ' + duplicateBarcode + '; unnamed products ' + unnamed + '; negative stock ' + negativeStock + '; orphan stock rows ' + orphanStock + '. Scans are limited to the first 5,000 products and 10,000 stock rows.');
 
@@ -264,6 +267,7 @@
         addFinding('Data integrity','Stock vs inventory-cost balances',costingStatus,
           stockCostVariance + ' branch stock row(s) differ from the cost-balance quantity; ' + stock.length + ' stock rows and ' + stockCostRows.length + ' cost-balance rows were compared.');
       } else {
+        unknownChecks++;
         addFinding('Data integrity','Stock vs inventory-cost balances','neutral',
           'Inventory-cost balance query unavailable: ' + (costBalancesResult.error?.message || 'No data returned.'));
       }
@@ -282,6 +286,7 @@
         addFinding('Data integrity','Sales transaction checks',saleExceptions ? 'warn' : 'pass',
           sales.length + ' sale(s) checked; duplicate transaction IDs ' + duplicateSales + '; sales missing item rows ' + missingSaleLines + '; item subtotal mismatches ' + saleSubtotalMismatch + '; header arithmetic mismatches ' + saleHeaderMismatch + '.');
       } else {
+        unknownChecks++;
         addFinding('Data integrity','Sales transaction checks','neutral',
           'Sales checks unavailable: ' + [salesResult.error,saleItemsResult.error].filter(Boolean).map(error=>error.message || String(error)).join('; '));
       }
@@ -299,6 +304,7 @@
         addFinding('Data integrity','Purchase transaction checks',purchaseExceptions ? 'warn' : 'pass',
           purchases.length + ' purchase(s) checked; duplicate transaction IDs ' + duplicatePurchases + '; purchases missing item rows ' + missingPurchaseLines + '; item/header total mismatches ' + purchaseTotalMismatch + '.');
       } else {
+        unknownChecks++;
         addFinding('Data integrity','Purchase transaction checks','neutral',
           'Purchase checks unavailable: ' + [purchasesResult.error,purchaseItemsResult.error].filter(Boolean).map(error=>error.message || String(error)).join('; '));
       }
@@ -323,6 +329,7 @@
         addFinding('Data integrity','Posted journal balance',unbalanced ? 'warn' : 'pass',
           journals.length + ' posted journal(s) checked; ' + unbalanced + ' journal(s) have missing lines or debit/credit imbalance.');
       } else {
+        unknownChecks++;
         addFinding('Data integrity','Posted journal balance','neutral',
           'Ledger balance check unavailable: ' + [journalsResult.error,journalLinesResult.error].filter(Boolean).map(error=>error.message || String(error)).join('; '));
       }
@@ -332,11 +339,12 @@
         addFinding('Data integrity','Unmatched bank/mobile-money lines',unmatched ? 'warn' : 'pass',
           unmatched + ' bank/mobile-money statement line(s) are still unmatched. These may be awaiting normal reconciliation; no matches were changed.');
       } else {
+        unknownChecks++;
         addFinding('Data integrity','Unmatched bank/mobile-money lines','neutral',
           'Statement check unavailable: ' + (bankLinesResult.error?.message || 'No data returned.'));
       }
 
-      const status = exceptions ? 'warn' : 'pass';
+      const status = exceptions ? 'warn' : unknownChecks ? 'neutral' : 'pass';
       setCard('hrData','Workspace data integrity',status,
         products.length + ' products, ' + stock.length + ' stock rows and available transaction/accounting records inspected. ' + exceptions + ' exception(s) found.',
         'Duplicate SKU ' + duplicateSku + ' · Duplicate barcode ' + duplicateBarcode + ' · Missing product name ' + unnamed + ' · Negative stock ' + negativeStock + ' · Orphan stock rows ' + orphanStock + '. See detailed results below for transaction, cost-balance and ledger checks.');
@@ -468,9 +476,10 @@
     if (!host) return;
     const count = state.findings.filter(item => item.status === 'pass').length;
     const alerts = state.findings.filter(item => item.status === 'warn' || item.status === 'fail').length;
+    const notVerified = state.findings.filter(item => item.status === 'neutral').length;
     const backupLabel = state.backup?.latest?.conclusion || 'unknown';
     host.innerHTML =
-      '<article><small>Checks passing</small><b>' + count + '</b><span>' + alerts + ' item(s) need attention or verification</span></article>' +
+      '<article><small>Checks passing</small><b>' + count + '</b><span>' + alerts + ' attention item(s) · ' + notVerified + ' not verified</span></article>' +
       '<article><small>Pending sync</small><b>' + (snapshot ? Number(snapshot.pending || 0) : '—') + '</b><span>Selected workspace</span></article>' +
       '<article><small>Data exceptions</small><b>' + (data && data.exceptions != null ? data.exceptions : '—') + '</b><span>Product and branch-stock scan</span></article>' +
       '<article><small>Latest backup</small><b style="font-size:16px;text-transform:uppercase">' + esc(backupLabel) + '</b><span>' + esc(state.backup?.latest?.run_number ? 'Run #' + state.backup.latest.run_number : 'GitHub evidence') + '</span></article>';
