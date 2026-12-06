@@ -139,8 +139,10 @@
         <h4>Bank & mobile-money reconciliation</h4>
         <div class="ops-muted">Create an account, import a CSV statement, then match statement rows to cashbook entries. CSV columns required: transaction_date, description, reference, amount, direction (debit/credit). This is a manual import; it does not connect directly to a provider.</div>
         <div class="ops-grid"><input id="wlOpsBankName" maxlength="100" placeholder="Account name"><input id="wlOpsBankInstitution" maxlength="120" placeholder="Bank / mobile-money provider"></div>
-        <div class="ops-grid"><select id="wlOpsBankType"><option value="bank">Bank account</option><option value="mobile_money">Mobile-money account</option><option value="cash_clearing">Cash clearing account</option><option value="other">Other</option></select><input id="wlOpsBankLast4" inputmode="numeric" maxlength="4" placeholder="Last 4 digits (optional)"></div>
-        <button id="wlOpsBankCreate">Add account</button>
+        <div class="ops-grid"><select id="wlOpsBankType"><option value="bank">Bank account</option><option value="mobile_money">Mobile-money account</option><option value="cash_clearing">Cash clearing account</option><option value="other">Other</option></select><select id="wlOpsBankCurrency" aria-label="Account currency"><option value="">Choose currency</option><option value="SLE">SLE · Leone</option><option value="USD">USD · US dollar</option><option value="EUR">EUR · Euro</option><option value="GBP">GBP · Pound sterling</option></select></div>
+        <div class="ops-grid"><input id="wlOpsBankNumber" inputmode="numeric" autocomplete="off" maxlength="34" placeholder="Full account number (private)"><input id="wlOpsBankLast4" inputmode="numeric" maxlength="4" placeholder="Last 4 digits (optional if full number entered)"></div>
+        <div class="ops-muted">Full account numbers are stored separately from reconciliation records. Only business owners, admins and accountants can access them. Invoice display remains off by default. Never enter a bank PIN, password or OTP.</div>
+        <button id="wlOpsBankCreate">Add account & save private payment details</button>
         <div class="ops-grid"><select id="wlOpsBankImportAccount"><option value="">Select account for statement import</option></select><input id="wlOpsBankCsv" type="file" accept=".csv,text/csv"></div>
         <button id="wlOpsBankImport">Import CSV statement</button><button id="wlOpsBankRefresh">Refresh reconciliation</button>
         <div id="wlOpsBankRows" class="ops-muted">Bank accounts and statement lines will appear here after migration 017 is installed.</div>
@@ -654,13 +656,21 @@
     return rows;
   }
   async function createBankAccount(){
-    const account_name=document.getElementById('wlOpsBankName').value.trim(),institution_name=document.getElementById('wlOpsBankInstitution').value.trim(),account_type=document.getElementById('wlOpsBankType').value,account_last4=document.getElementById('wlOpsBankLast4').value.trim()||null;
-    if(account_name.length<2||institution_name.length<2)return say('Enter an account name and institution/provider.',true);
-    if(account_last4&&!/^[0-9]{4}$/.test(account_last4))return say('Last four digits must contain exactly four numbers.',true);
-    const {error}=await client.from('bank_accounts').insert({business_id:business.id,account_name,institution_name,account_type,account_last4,currency:business.currency_code||'SLE'});
+    if(!['owner','admin','accountant'].includes(memberRole))return say('Only a business owner, admin or accountant can save bank payment details.',true);
+    const account_name=document.getElementById('wlOpsBankName').value.trim(),institution_name=document.getElementById('wlOpsBankInstitution').value.trim(),account_type=document.getElementById('wlOpsBankType').value,fullNumber=document.getElementById('wlOpsBankNumber').value.trim().replace(/[\\s-]/g,''),currency=document.getElementById('wlOpsBankCurrency').value,typedLast4=document.getElementById('wlOpsBankLast4').value.trim(),account_last4=fullNumber?fullNumber.slice(-4):(typedLast4||null);
+    if(account_name.length<2||institution_name.length<2)return say('Enter the exact account holder name and bank/provider.',true);
+    if(fullNumber&&!/^[0-9]{5,34}$/.test(fullNumber))return say('Enter a valid account number using 5–34 digits.',true);
+    if(fullNumber&&!currency)return say('Choose the account currency before saving private payment details.',true);
+    if(typedLast4&&!/^[0-9]{4}$/.test(typedLast4))return say('Last four digits must contain exactly four numbers.',true);
+    if(!client||!business)return say('Connect to the selected business workspace first.',true);
+    const {data:created,error}=await client.from('bank_accounts').insert({business_id:business.id,account_name,institution_name,account_type,account_last4,currency:currency||business.currency_code||'SLE'}).select('id').single();
     if(error)return say(error.message,true);
-    document.getElementById('wlOpsBankName').value='';document.getElementById('wlOpsBankInstitution').value='';document.getElementById('wlOpsBankLast4').value='';
-    say('Bank / mobile-money account added.');await renderBankReconciliation();
+    if(fullNumber){
+      const {error:detailError}=await client.from('bank_payment_details').insert({business_id:business.id,bank_account_id:created.id,account_number:fullNumber,currency,show_on_invoices:false});
+      if(detailError){say('Bank account was created for reconciliation, but private payment details were not saved. '+detailError.message,true);await renderBankReconciliation();return;}
+    }
+    document.getElementById('wlOpsBankName').value='';document.getElementById('wlOpsBankInstitution').value='';document.getElementById('wlOpsBankNumber').value='';document.getElementById('wlOpsBankCurrency').value='';document.getElementById('wlOpsBankLast4').value='';
+    say(fullNumber?'Bank account and private payment details saved. Invoice display is off.':'Bank / mobile-money reconciliation account added.');await renderBankReconciliation();
   }
   async function importBankStatement(){
     const account=document.getElementById('wlOpsBankImportAccount').value,file=document.getElementById('wlOpsBankCsv').files?.[0];
