@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/supabase-backup.yml"
+      - ".github/workflows/supabase-local-recovery-drill.yml"
       - "scripts/backup_supabase_api.py"
       - "scripts/backup_supabase_storage.py"
       - "scripts/validate_supabase_backup.py"
