@@ -269,7 +269,7 @@
     const account=String(data.bank_account_number||""),masked=account?"Saved account ending •••• "+account.slice(-4):"No bank account number saved";
     panel.innerHTML="<div class='panel'><div class='panel-head'><div><h3>Platform payment settings</h3><div class='panel-sub'>Developer-only controls for customer subscription payments</div></div><span class='wl-billing-status active'>Private editor</span></div>"+
       "<div class='wl-billing-note'>Full bank details are restricted to the platform developer. Customers will not see bank details unless you explicitly enable the display setting below. The saved account number is never shown in this editor.</div>"+
-      "<form id='wlPlatformPaymentForm' style='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px'>"+
+      "<form id='wlPlatformPaymentForm' style='display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px'>"+
       "<label style='display:grid;gap:5px;font-size:12px'>Bank name<input name='bank_name' value='"+esc(data.bank_name||"")+"' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'></label>"+
       "<label style='display:grid;gap:5px;font-size:12px'>Account holder name<input name='bank_account_name' value='"+esc(data.bank_account_name||"")+"' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'></label>"+
       "<label style='display:grid;gap:5px;font-size:12px'>Bank account number<input name='bank_account_number' type='password' inputmode='numeric' autocomplete='new-password' placeholder='Leave blank to keep the saved number' style='padding:10px;border:1px solid #dfe5ee;border-radius:8px'><small style='color:#718096'>"+esc(masked)+"</small></label>"+
