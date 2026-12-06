@@ -26,8 +26,8 @@ jobs:
 
       - name: Verify required secrets
         env:
-          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          BACKUP_ENCRYPTION_PASSPHRASE: \${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
           set -euo pipefail
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY secret" && exit 1)
@@ -36,27 +36,38 @@ jobs:
       - name: Export Supabase table data and Auth user metadata via service-role API
         env:
           SUPABASE_URL: https://nclncqlgnxnijlumznnt.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BACKUP_DATA_DIR: backup/data
         run: python3 scripts/backup_supabase_api.py
 
       - name: Back up every Supabase Storage bucket
         env:
           SUPABASE_URL: https://nclncqlgnxnijlumznnt.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BACKUP_STORAGE_DIR: backup/storage
         run: python3 scripts/backup_supabase_storage.py
 
+      - name: Detect optional PostgreSQL connection
+        id: database-config
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -n "$SUPABASE_DB_URL" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Supabase CLI for optional PostgreSQL export
-        if: \${{ secrets.SUPABASE_DB_URL != '' }}
+        if: steps.database-config.outputs.enabled == 'true'
         uses: supabase/setup-cli@v1
         with:
           version: latest
 
       - name: Create PostgreSQL logical database export
-        if: \${{ secrets.SUPABASE_DB_URL != '' }}
+        if: steps.database-config.outputs.enabled == 'true'
         env:
-          SUPABASE_DB_URL: \${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -euo pipefail
           mkdir -p backup/database
@@ -65,7 +76,7 @@ jobs:
           supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/database/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
 
       - name: Record PostgreSQL export not configured
-        if: \${{ secrets.SUPABASE_DB_URL == '' }}
+        if: steps.database-config.outputs.enabled != 'true'
         run: |
           mkdir -p backup/database
           printf '%s\n' "SUPABASE_DB_URL is not configured. This run contains REST JSON exports and repository migrations only. Add the optional GitHub Actions secret and run the backup again to include SQL roles, schema and data." > backup/database/DB_DUMP_NOT_CONFIGURED.txt
@@ -83,7 +94,7 @@ jobs:
 
       - name: Encrypt, authenticate and re-open the complete backup
         env:
-          BACKUP_ENCRYPTION_PASSPHRASE: \${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
           set -euo pipefail
           tar -czf /tmp/koroma-leone-backup.tar.gz backup/
@@ -107,7 +118,7 @@ jobs:
       - name: Upload authenticated encrypted backup artifact only
         uses: actions/upload-artifact@v4
         with:
-          name: koroma-leone-supabase-backup-\${{ github.run_id }}
+          name: koroma-leone-supabase-backup-${{ github.run_id }}
           path: |
             koroma-leone-supabase-backup.tar.gz.enc
             koroma-leone-supabase-backup.tar.gz.enc.sha256
