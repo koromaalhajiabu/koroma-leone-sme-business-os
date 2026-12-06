@@ -209,6 +209,25 @@
     if (exportButton) exportButton.disabled=!state.findings.length;
   }
 
+  function detectTransactionOutliers(sales,returns,expenses,branches) {
+    const rules=[
+      {label:'Sales register',kind:'sale',rows:sales,value:row=>Number(row.total||0),date:row=>row.transaction_date,ref:row=>row.client_transaction_id||row.id},
+      {label:'Returns & refunds',kind:'refund',rows:returns,value:row=>Number(row.refund_total||0),date:row=>validDate(row.created_at),ref:row=>row.id},
+      {label:'Expense register',kind:'expense',rows:expenses,value:row=>Number(row.amount||0),date:row=>row.expense_date,ref:row=>row.id}
+    ];
+    for (const rule of rules) {
+      const threshold=robustThreshold(rule.rows.map(rule.value),5);
+      if (threshold===null) continue;
+      for (const row of rule.rows) {
+        const amount=rule.value(row);
+        if (amount < threshold) continue;
+        addFinding('attention',rule.label,'Unusually large '+rule.kind+' amount',
+          'Recorded amount '+money(amount)+' is above the data-derived review threshold of '+money(threshold)+' for this source and period. This statistical flag is not evidence of wrongdoing; compare the original invoice, receipt and business context.',
+          {ref:rule.ref(row),branch:branchName(branches,row.branch_id),date:rule.date(row),amount});
+      }
+    }
+  }
+
   function detectDuplicateExpenses(rows,branches) {
     const groups=grouped(rows,row=>[
       row.branch_id||'',rowDate(row,'expense_date'),Number(row.amount||0).toFixed(2),
@@ -407,6 +426,7 @@
     }
 
     detectSalesAndRefunds(sales,returns,branches);
+    detectTransactionOutliers(sales,returns,expenses,branches);
     detectDuplicateExpenses(expenses,branches);
     detectDuplicateCashbook(cashbook,branches);
     detectCashVariance(closes,branches);
