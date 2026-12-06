@@ -1,0 +1,432 @@
+/* Koroma Leone Tech — owner-only, read-only Business Health & Reliability Centre. */
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const BACKUP_PATH = '.github/workflows/supabase-backup.yml';
+  const API_BASE = 'https://api.github.com/repos/koromaalhajiabu/koroma-leone-sme-business-os';
+  const LAST_CONFIRMED_BACKUP = {
+    id: 47639912711,
+    run_number: 48,
+    conclusion: 'failure',
+    created_at: '2026-12-06T10:42:50Z',
+    html_url: 'https://github.com/koromaalhabu/koroma-leone-sme-business-os/actions/runs/47639912711',
+    failed_step: 'Export Supabase table data and Auth user metadata via service-role API',
+    reason: 'The runner could not resolve the Supabase host (DNS name resolution error). Storage backup and artifact upload were skipped.'
+  };
+  const state = {allowed:false,developer:false,owner:false,business:null,client:null,session:null,findings:[],busy:false,backup:null};
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const timeLabel = value => {
+    if (!value) return 'Not recorded';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString();
+  };
+  const statusLabel = status => status === 'pass' ? 'PASS' : status === 'warn' ? 'ATTENTION' : status === 'fail' ? 'FAILED' : 'NOT VERIFIED';
+  const statusClass = status => status === 'pass' ? 'ok' : status === 'warn' ? 'warn' : status === 'fail' ? 'bad' : 'neutral';
+  function addFinding(section, label, status, detail) {
+    state.findings.push({section,label,status,detail:String(detail || '')});
+  }
+  function setCard(id, title, status, detail, meta) {
+    const host = $(id);
+    if (!host) return;
+    host.innerHTML = '<div class="hr-card-head"><b>' + esc(title) + '</b><span class="hr-state ' + statusClass(status) + '">' + statusLabel(status) + '</span></div><p>' + esc(detail) + '</p>' + (meta ? '<small>' + esc(meta) + '</small>' : '');
+  }
+  function renderShell() {
+    const view = $('view');
+    if (!view) return;
+    view.innerHTML =
+      '<section id="wlHealthPage">' +
+        '<header class="hr-hero"><div><div class="hr-eyebrow">KOROMA LEONE TECH · PLATFORM ASSURANCE</div><h1>Business Health &amp; Reliability</h1><p>Read-only checks for offline sync, data quality, backup evidence, access controls and application diagnostics.</p><div class="hr-scope" id="hrScope">Checking access and selected workspace…</div></div><div class="hr-actions"><button id="hrRefresh" type="button">Run all checks</button><button id="hrExport" type="button" class="secondary">Export health report</button></div></header>' +
+        '<div class="hr-metrics" id="hrMetrics"><article><small>Overall checks</small><b>—</b><span>Run checks to calculate</span></article><article><small>Pending sync</small><b>—</b><span>Selected workspace</span></article><article><small>Data exceptions</small><b>—</b><span>Read-only scan</span></article><article><small>Latest backup</small><b>—</b><span>GitHub Actions evidence</span></article></div>' +
+        '<div class="hr-grid">' +
+          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>1. Offline Sync Monitor</h2><p>Local queue, completed syncs, failures and unresolved conflicts.</p></div></div><div id="hrSync" class="hr-check">Waiting for checks.</div></section>' +
+          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>2. Data Integrity Monitor</h2><p>Duplicate product identifiers, negative stock and unmatched stock references.</p></div></div><div id="hrData" class="hr-check">Waiting for checks.</div></section>' +
+          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>3. Backup &amp; Recovery Monitor</h2><p>Latest backup workflow, failed stage, artifact evidence and restore-test status.</p></div></div><div id="hrBackup" class="hr-check">Waiting for checks.</div></section>' +
+          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>4. Security &amp; Access Monitor</h2><p>Owner verification, active membership and workspace-scoped access.</p></div></div><div id="hrSecurity" class="hr-check">Waiting for checks.</div></section>' +
+          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>5. System Diagnostics &amp; Reports</h2><p>Application startup, loaded scripts, browser capabilities, service worker and local storage estimate.</p></div></div><div id="hrDiagnostics" class="hr-check">Waiting for checks.</div><div class="hr-findings"><h3>Check results</h3><div id="hrFindings" class="hr-table-note">Run the checks to produce a report.</div></div></section>' +
+        '</div>' +
+        '<p class="hr-footnote">All checks are read-only. This dashboard does not change, approve, upload, reconcile, repair or delete business records. A successful backup run is not proof of a successful restore. Full recovery validation must be performed in a separate Supabase project.</p>' +
+      '</section>';
+    const style = document.createElement('style');
+    style.id = 'wlHealthStyles';
+    style.textContent =
+      '#wlHealthPage{display:grid;gap:15px;color:var(--ink,#17243a)}' +
+      '#wlHealthPage .hr-hero{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;flex-wrap:wrap;padding:20px;border:1px solid var(--line,#e6eaf1);border-radius:16px;background:linear-gradient(135deg,#fff,#f2f8f4);box-shadow:var(--shadow,0 8px 26px rgba(18,34,57,.055))}' +
+      '#wlHealthPage .hr-eyebrow{font-size:9px;letter-spacing:1.6px;font-weight:850;color:#087a43}' +
+      '#wlHealthPage h1{font-size:clamp(22px,3vw,29px);margin:6px 0;color:#17243a;letter-spacing:-.7px}' +
+      '#wlHealthPage .hr-hero p,#wlHealthPage .hr-panel-title p{font-size:11px;line-height:1.6;color:#748197;margin:4px 0}' +
+      '#wlHealthPage .hr-scope{font-size:10px;color:#486253;margin-top:10px;font-weight:700;overflow-wrap:anywhere}' +
+      '#wlHealthPage .hr-actions{display:flex;gap:7px;flex-wrap:wrap}' +
+      '#wlHealthPage .hr-actions button{border:1px solid #125c3a;border-radius:9px;padding:9px 12px;background:#125c3a;color:#fff;font-size:11px;font-weight:800}' +
+      '#wlHealthPage .hr-actions button.secondary{background:#fff;color:#254334;border-color:#d5e2d9}' +
+      '#wlHealthPage .hr-actions button:disabled{opacity:.55;cursor:wait}' +
+      '#wlHealthPage .hr-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}' +
+      '#wlHealthPage .hr-metrics article{border:1px solid var(--line,#e6eaf1);border-radius:13px;padding:13px;background:#fff;box-shadow:var(--shadow,0 8px 26px rgba(18,34,57,.055));min-width:0}' +
+      '#wlHealthPage .hr-metrics small,#wlHealthPage .hr-metrics span{display:block;color:#748197;font-size:9px;line-height:1.5}' +
+      '#wlHealthPage .hr-metrics b{display:block;font-size:23px;margin:4px 0;color:#17243a}' +
+      '#wlHealthPage .hr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}' +
+      '#wlHealthPage .hr-panel{min-width:0;border:1px solid var(--line,#e6eaf1);border-radius:14px;padding:16px;background:#fff;box-shadow:var(--shadow,0 8px 26px rgba(18,34,57,.055))}' +
+      '#wlHealthPage .hr-wide{grid-column:1/-1}' +
+      '#wlHealthPage .hr-panel-title{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px}' +
+      '#wlHealthPage h2{margin:0;font-size:14px;color:#203b2b}' +
+      '#wlHealthPage .hr-check{display:grid;gap:8px}' +
+      '#wlHealthPage .hr-card{padding:10px;border:1px solid #e6ece8;border-radius:10px;background:#fbfdfb;min-width:0}' +
+      '#wlHealthPage .hr-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}' +
+      '#wlHealthPage .hr-card b{font-size:11px;color:#233c2e}' +
+      '#wlHealthPage .hr-card p{font-size:10px;line-height:1.6;color:#53675b;margin:6px 0 3px;overflow-wrap:anywhere}' +
+      '#wlHealthPage .hr-card small{display:block;font-size:9px;line-height:1.5;color:#7b8b80;overflow-wrap:anywhere}' +
+      '#wlHealthPage .hr-state{font-size:8px;font-weight:900;letter-spacing:.5px;border-radius:30px;padding:4px 7px;white-space:nowrap}' +
+      '#wlHealthPage .hr-state.ok{background:#e7f6ed;color:#176b43}#wlHealthPage .hr-state.warn{background:#fff3dc;color:#8b5b08}#wlHealthPage .hr-state.bad{background:#fdebed;color:#a22e39}#wlHealthPage .hr-state.neutral{background:#edf1f7;color:#607087}' +
+      '#wlHealthPage .hr-findings{margin-top:17px;border-top:1px solid #e8edf2;padding-top:12px}' +
+      '#wlHealthPage .hr-findings h3{font-size:12px;margin:0 0 8px}' +
+      '#wlHealthPage .hr-findings table{width:100%;border-collapse:collapse;white-space:normal;font-size:10px}' +
+      '#wlHealthPage .hr-findings th,#wlHealthPage .hr-findings td{text-align:left;padding:8px;border-bottom:1px solid #edf0f5;vertical-align:top;overflow-wrap:anywhere}' +
+      '#wlHealthPage .hr-findings th{background:#f7f9fb;color:#68778b;font-size:9px}' +
+      '#wlHealthPage .hr-table-note{font-size:10px;color:#748197;line-height:1.6}' +
+      '#wlHealthPage .hr-link{color:#075b35;font-weight:800;text-decoration:underline;overflow-wrap:anywhere}' +
+      '#wlHealthPage .hr-footnote{font-size:9px;line-height:1.7;color:#7b8798;margin:0;padding:3px 2px}' +
+      '@media(max-width:760px){#wlHealthPage .hr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#wlHealthPage .hr-grid{grid-template-columns:1fr}#wlHealthPage .hr-wide{grid-column:auto}#wlHealthPage .hr-hero{padding:15px}#wlHealthPage .hr-panel{padding:13px}}';
+    if (!$('wlHealthStyles')) document.head.appendChild(style);
+  }
+  async function verifyAccess() {
+    const api = window.whiteLionCloud;
+    const client = api && api.getClient ? api.getClient() : null;
+    const session = api && api.getSession ? api.getSession() : null;
+    const business = api && api.getActiveBusiness ? api.getActiveBusiness() : null;
+    if (!client || !session || !session.user) return {allowed:false,client,business,session,reason:'Sign in to a verified account first.'};
+    let developer = false;
+    try {
+      const result = await client.rpc('get_my_platform_access_status');
+      developer = !result.error && result.data && result.data.is_developer === true;
+    } catch (_) {}
+    let owner = false, membership = null, membershipError = null;
+    if (business && business.id) {
+      const result = await client.from('business_members')
+        .select('role,is_active')
+        .eq('business_id',business.id)
+        .eq('user_id',session.user.id)
+        .eq('is_active',true)
+        .maybeSingle();
+      membership = result.data || null;
+      membershipError = result.error || null;
+      owner = !membershipError && membership && membership.is_active === true && String(membership.role).toLowerCase() === 'owner';
+    }
+    return {allowed:developer || owner,developer,owner,client,business,session,membership,membershipError,reason:'This centre is restricted to the selected business owner or the verified platform developer.'};
+  }
+  async function fetchJson(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    try {
+      const response = await fetch(url,{cache:'no-store',headers:{Accept:'application/vnd.github+json'},signal:controller.signal});
+      if (!response.ok) throw new Error('GitHub API returned HTTP ' + response.status + '.');
+      return await response.json();
+    } finally { clearTimeout(timer); }
+  }
+  async function inspectBackup() {
+    const listUrl = API_BASE + '/actions/runs?per_page=100';
+    try {
+      const payload = await fetchJson(listUrl);
+      const runs = (payload.workflow_runs || []).filter(run => run.path === BACKUP_PATH);
+      if (!runs.length) throw new Error('No backup workflow runs were returned by GitHub.');
+      runs.sort((a,b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
+      const latest = runs[0];
+      const successful = runs.find(run => run.conclusion === 'success') || null;
+      let failedStep = '';
+      let skippedSteps = [];
+      let artifactCount = null;
+      try {
+        const jobs = await fetchJson(API_BASE + '/actions/runs/' + latest.id + '/jobs?per_page=20');
+        const steps = (jobs.jobs || []).flatMap(job => (job.steps || []).map(step => ({name:step.name,conclusion:step.conclusion,status:step.status})));
+        failedStep = (steps.find(step => step.conclusion === 'failure') || {}).name || '';
+        skippedSteps = steps.filter(step => step.conclusion === 'skipped').map(step => step.name);
+      } catch (_) {}
+      if (latest.conclusion === 'success') {
+        try {
+          const artifacts = await fetchJson(API_BASE + '/actions/runs/' + latest.id + '/artifacts?per_page=100');
+          artifactCount = (artifacts.artifacts || []).filter(item => !item.expired).length;
+        } catch (_) {}
+      } else {
+        artifactCount = 0;
+      }
+      return {live:true,latest,successful,failedStep,skippedSteps,artifactCount,historyCount:runs.length};
+    } catch (error) {
+      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:null,failedStep:LAST_CONFIRMED_BACKUP.failed_step,skippedSteps:['Back up every Supabase Storage bucket','Archive database schema migrations and backup manifest','Encrypt complete backup before artifact upload','Upload encrypted backup artifact only'],artifactCount:0,error:error.message,historyCount:0};
+    }
+  }
+  async function refreshBackupCard() {
+    const host = $('hrBackup');
+    if (host) host.textContent = 'Checking GitHub Actions backup history…';
+    const backup = await inspectBackup();
+    state.backup = backup;
+    const run = backup.latest;
+    const date = timeLabel(run.created_at);
+    const outcome = run.conclusion || run.status || 'unknown';
+    const link = run.html_url || 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/workflows/supabase-backup.yml';
+    const lastSuccessText = backup.successful ? 'Most recent successful run: ' + timeLabel(backup.successful.created_at) + '.' : 'No successful run was found in the returned recent backup history.';
+    let stepText = backup.failedStep ? 'Failed step: ' + backup.failedStep + '.' : '';
+    if (backup.skippedSteps && backup.skippedSteps.length) stepText += ' Skipped: ' + backup.skippedSteps.join('; ') + '.';
+    if (!backup.live) stepText += ' Live GitHub query unavailable; showing the last independently inspected run.';
+    const backupStatus = run.conclusion === 'success' ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
+    const artifactStatus = run.conclusion === 'success' ? (backup.artifactCount > 0 ? 'pass' : 'warn') : 'warn';
+    const artifactText = run.conclusion === 'success'
+      ? (backup.artifactCount == null ? 'Artifact listing could not be verified.' : backup.artifactCount + ' active artifact(s) listed by GitHub for this run.')
+      : 'No encrypted artifact is expected from this failed run because the workflow stopped before the upload stage.';
+    const restoreText = 'Separate-project restore validation is not recorded by this workflow. A successful export alone does not prove recoverability.';
+    host.innerHTML =
+      '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup workflow</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Encrypted artifact evidence</b><span class="hr-state ' + statusClass(artifactStatus) + '">' + statusLabel(artifactStatus) + '</span></div><p>' + esc(artifactText) + '</p></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Recovery / restore test</b><span class="hr-state neutral">NOT VERIFIED</span></div><p>' + esc(restoreText) + '</p><small>Recovery guide: <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Open backup and recovery guide ↗</a></small></article>';
+    addFinding('Backup & recovery','Latest backup run',backupStatus,'Run #' + (run.run_number || '—') + ' · ' + outcome + ' · ' + date + (backup.failedStep ? ' · Failed at ' + backup.failedStep : '') + (backup.live ? '' : ' · Live status not refreshed.'));
+    addFinding('Backup & recovery','Encrypted artifact',run.conclusion === 'success' && backup.artifactCount > 0 ? 'pass' : 'warn',artifactText);
+    addFinding('Backup & recovery','Separate restore validation','neutral',restoreText);
+  }
+  function countDuplicates(rows, field) {
+    const values = new Map();
+    rows.forEach(row => {
+      const key = String(row[field] || '').trim().toLowerCase();
+      if (!key) return;
+      values.set(key,(values.get(key)||0)+1);
+    });
+    return [...values.values()].filter(count => count > 1).length;
+  }
+  async function checkDataIntegrity(client,business) {
+    const host = $('hrData');
+    if (!business || !business.id) {
+      setCard('hrData','Workspace data integrity','neutral','Select a business workspace to run business-scoped checks.');
+      addFinding('Data integrity','Workspace-scoped scan','neutral','No active business workspace is selected.');
+      return {exceptions:null};
+    }
+    if (host) host.textContent = 'Reading products and branch stock (read-only)…';
+    try {
+      const [productsResult,stockResult] = await Promise.all([
+        client.from('products').select('id,name,sku,barcode,is_active').eq('business_id',business.id).limit(5000),
+        client.from('branch_inventory').select('branch_id,product_id,quantity_on_hand').eq('business_id',business.id).limit(10000)
+      ]);
+      if (productsResult.error) throw new Error('Product integrity query: ' + productsResult.error.message);
+      if (stockResult.error) throw new Error('Branch stock integrity query: ' + stockResult.error.message);
+      const products = productsResult.data || [];
+      const stock = stockResult.data || [];
+      const productIds = new Set(products.map(row => String(row.id)));
+      const duplicateSku = countDuplicates(products,'sku');
+      const duplicateBarcode = countDuplicates(products,'barcode');
+      const unnamed = products.filter(row => !String(row.name || '').trim()).length;
+      const negativeStock = stock.filter(row => Number(row.quantity_on_hand) < 0).length;
+      const orphanStock = stock.filter(row => !productIds.has(String(row.product_id))).length;
+      const exceptions = duplicateSku + duplicateBarcode + unnamed + negativeStock + orphanStock;
+      const status = exceptions ? 'warn' : 'pass';
+      setCard('hrData','Workspace data integrity',status,
+        products.length + ' products and ' + stock.length + ' branch stock rows inspected. ' + exceptions + ' exception(s) found.',
+        'Duplicate SKU: ' + duplicateSku + ' · Duplicate barcode: ' + duplicateBarcode + ' · Missing product name: ' + unnamed + ' · Negative stock: ' + negativeStock + ' · Stock rows without a current product: ' + orphanStock + '.');
+      addFinding('Data integrity','Product/stock integrity',status,
+        'Products ' + products.length + '; stock rows ' + stock.length + '; duplicate SKU ' + duplicateSku + '; duplicate barcode ' + duplicateBarcode + '; unnamed products ' + unnamed + '; negative stock ' + negativeStock + '; orphan stock rows ' + orphanStock + '. The scan is limited to the first 5,000 products and 10,000 stock rows returned by Supabase.');
+      return {exceptions,products:products.length,stock:stock.length};
+    } catch (error) {
+      setCard('hrData','Workspace data integrity','neutral','Checks could not be completed: ' + error.message,'No business records were changed.');
+      addFinding('Data integrity','Product/stock integrity','neutral','Query unavailable: ' + error.message);
+      return {exceptions:null,error:error.message};
+    }
+  }
+  async function checkSecurity(access) {
+    const host = $('hrSecurity');
+    if (!access.business || !access.business.id) {
+      setCard('hrSecurity','Security and access','neutral','No active business workspace is selected. Platform developer access is verified separately.');
+      addFinding('Security & access','Business membership scan','neutral','No active business workspace selected.');
+      return;
+    }
+    if (access.membershipError) {
+      setCard('hrSecurity','Security and access','neutral','Could not independently verify your active owner membership: ' + access.membershipError.message,'No changes were made.');
+      addFinding('Security & access','Owner membership','neutral','Membership check failed: ' + access.membershipError.message);
+      return;
+    }
+    if (!access.owner && access.developer) {
+      setCard('hrSecurity','Security and access','pass','Verified platform developer access. The current account is not being reported as the business owner of this selected workspace.','Business membership details are not inferred from platform-developer access.');
+      addFinding('Security & access','Platform access','pass','Supabase confirmed platform developer access.');
+      addFinding('Security & access','Business owner membership','neutral','The selected account did not verify as owner for this workspace.');
+      return;
+    }
+    try {
+      const result = await access.client.from('business_members')
+        .select('user_id,role,is_active')
+        .eq('business_id',access.business.id)
+        .limit(500);
+      if (result.error) throw result.error;
+      const members = result.data || [];
+      const active = members.filter(row => row.is_active === true);
+      const inactive = members.filter(row => row.is_active !== true);
+      const ownerRows = active.filter(row => String(row.role).toLowerCase() === 'owner');
+      const ownerStatus = access.owner && ownerRows.length === 1 ? 'pass' : 'warn';
+      setCard('hrSecurity','Security and access',ownerStatus,
+        'Current user verified as active owner. Membership query returned ' + active.length + ' active and ' + inactive.length + ' inactive member row(s).',
+        'Active owner records visible: ' + ownerRows.length + '. Result is subject to the current account’s Supabase row-level security policies.');
+      addFinding('Security & access','Active owner membership',ownerStatus,'Active owner membership verified; active member rows ' + active.length + '; inactive member rows ' + inactive.length + '; active owners visible ' + ownerRows.length + '.');
+    } catch (error) {
+      setCard('hrSecurity','Security and access','neutral','Owner role was verified, but the membership review query is unavailable: ' + (error.message || String(error)),'No account permissions or records were changed.');
+      addFinding('Security & access','Membership review','neutral','Membership list unavailable: ' + (error.message || String(error)));
+    }
+  }
+  async function checkDiagnostics() {
+    const host = $('hrDiagnostics');
+    if (!host) return;
+    const lines = [];
+    const failures = Array.isArray(window.__wlScriptFail) ? window.__wlScriptFail : [];
+    const startupError = window.__wlStartupError || '';
+    const startupComplete = window.__wlStartupComplete === true;
+    const scripts = Array.from(document.scripts).map(script => script.src || '').filter(Boolean);
+    const essential = ['cloud.js','operations.js','audit-trail.js','health-reliability.js'];
+    const missing = essential.filter(name => !scripts.some(src => src.includes('/' + name)));
+    lines.push({name:'Application startup',status:startupComplete && !startupError ? 'pass' : 'warn',detail:startupError || (startupComplete ? 'The main application startup flag is complete.' : 'Main startup completion has not been confirmed.')});
+    lines.push({name:'Core application scripts',status:missing.length ? 'warn' : 'pass',detail:missing.length ? 'Missing from the document: ' + missing.join(', ') : 'Cloud, operations, audit and health scripts are referenced by the page.'});
+    lines.push({name:'Script load errors',status:failures.length ? 'warn' : 'pass',detail:failures.length ? failures.join(', ') : 'No script load failures were recorded by the startup monitor.'});
+    lines.push({name:'Network state',status:navigator.onLine === false ? 'warn' : 'pass',detail:navigator.onLine === false ? 'Browser reports offline. Cloud checks may be unavailable.' : 'Browser reports an online connection.'});
+    lines.push({name:'IndexedDB support',status:window.indexedDB ? 'pass' : 'fail',detail:window.indexedDB ? 'Browser provides IndexedDB for local application data.' : 'IndexedDB is unavailable in this browser context.'});
+    let swCount = 0;
+    if ('serviceWorker' in navigator) {
+      try { swCount = (await navigator.serviceWorker.getRegistrations()).length; } catch (_) {}
+    }
+    lines.push({name:'Service worker',status:swCount > 0 ? 'pass' : 'warn',detail:swCount > 0 ? swCount + ' service-worker registration(s) found.' : 'No active service-worker registration was found in this browser context.'});
+    let storageText = 'Storage estimate not available in this browser.';
+    let storageStatus = 'neutral';
+    if (navigator.storage && navigator.storage.estimate) {
+      try {
+        const estimate = await navigator.storage.estimate();
+        const used = Number(estimate.usage || 0);
+        const quota = Number(estimate.quota || 0);
+        storageText = 'Estimated browser storage: ' + (used / 1048576).toFixed(1) + ' MB used of ' + (quota ? (quota / 1048576).toFixed(1) + ' MB' : 'unknown quota') + '. This is an estimate, not a backup.';
+        storageStatus = quota && used / quota > 0.85 ? 'warn' : 'pass';
+      } catch (error) { storageText = 'Storage estimate failed: ' + error.message; }
+    }
+    lines.push({name:'Local storage estimate',status:storageStatus,detail:storageText});
+    host.innerHTML = lines.map(item =>
+      '<article class="hr-card"><div class="hr-card-head"><b>' + esc(item.name) + '</b><span class="hr-state ' + statusClass(item.status) + '">' + statusLabel(item.status) + '</span></div><p>' + esc(item.detail) + '</p></article>'
+    ).join('');
+    lines.forEach(item => addFinding('System diagnostics',item.name,item.status,item.detail));
+  }
+  async function checkSync(access) {
+    const api = window.whiteLionCloud;
+    const host = $('hrSync');
+    if (!access.business || !api || typeof api.getReliabilitySnapshot !== 'function') {
+      setCard('hrSync','Offline sync monitor','neutral','Select a business workspace with the updated cloud module to read the local sync queue.');
+      addFinding('Offline sync','Local queue','neutral','No active workspace or reliability snapshot method available.');
+      return null;
+    }
+    try {
+      const snapshot = await api.getReliabilitySnapshot();
+      if (!snapshot) throw new Error('The local sync snapshot returned no data.');
+      const pending = Number(snapshot.pending || 0);
+      const failed = Number(snapshot.failed || 0);
+      const conflicts = Number(snapshot.conflicts || 0);
+      const unassigned = Number(snapshot.unassigned || 0);
+      const status = failed || conflicts ? 'warn' : pending ? 'warn' : 'pass';
+      const history = snapshot.lastSync
+        ? String(snapshot.lastSync.status || 'event').toUpperCase() + ' · ' + timeLabel(snapshot.lastSync.at) + ' · ' + (snapshot.lastSync.message || 'Sync event')
+        : 'No sync history has been recorded on this device for this workspace.';
+      host.innerHTML =
+        '<article class="hr-card"><div class="hr-card-head"><b>Local queue for selected business</b><span class="hr-state ' + statusClass(status) + '">' + statusLabel(status) + '</span></div><p>Pending: ' + pending + ' · Synced: ' + Number(snapshot.synced || 0) + ' · Failed: ' + failed + ' · Conflicts: ' + conflicts + ' · Unassigned local records: ' + unassigned + '</p><small>Awaiting approval: ' + Number(snapshot.awaitingApproval || 0) + ' · Auto-sync: ' + (snapshot.autoSyncEnabled ? 'enabled' : 'disabled') + ' · Network: ' + (navigator.onLine === false ? 'offline' : 'online') + '</small></article>' +
+        '<article class="hr-card"><div class="hr-card-head"><b>Last device sync event</b><span class="hr-state neutral">DEVICE HISTORY</span></div><p>' + esc(history) + '</p></article>';
+      addFinding('Offline sync','Local queue',status,'Pending ' + pending + '; synced ' + Number(snapshot.synced || 0) + '; failed ' + failed + '; conflicts ' + conflicts + '; unassigned ' + unassigned + '; awaiting approval ' + Number(snapshot.awaitingApproval || 0) + '.');
+      addFinding('Offline sync','Automatic retry state',snapshot.autoSyncEnabled ? 'pass' : 'neutral','Automatic sync preference is ' + (snapshot.autoSyncEnabled ? 'enabled' : 'disabled') + '. This does not guarantee that a sync is currently running.');
+      addFinding('Offline sync','Latest local sync history',snapshot.lastSync ? 'pass' : 'neutral',history);
+      return snapshot;
+    } catch (error) {
+      setCard('hrSync','Offline sync monitor','neutral','Sync snapshot could not be read: ' + (error.message || String(error)),'No local or cloud records were changed.');
+      addFinding('Offline sync','Local queue','neutral','Snapshot unavailable: ' + (error.message || String(error)));
+      return null;
+    }
+  }
+  function renderFindings() {
+    const host = $('hrFindings');
+    if (!host) return;
+    const rows = state.findings;
+    if (!rows.length) { host.textContent = 'No checks have been run.'; return; }
+    host.innerHTML = '<table><thead><tr><th>Area</th><th>Check</th><th>Status</th><th>Finding</th></tr></thead><tbody>' +
+      rows.map(row => '<tr><td>' + esc(row.section) + '</td><td>' + esc(row.label) + '</td><td><span class="hr-state ' + statusClass(row.status) + '">' + statusLabel(row.status) + '</span></td><td>' + esc(row.detail) + '</td></tr>').join('') +
+      '</tbody></table>';
+  }
+  function renderMetrics(snapshot,data) {
+    const host = $('hrMetrics');
+    if (!host) return;
+    const count = state.findings.filter(item => item.status === 'pass').length;
+    const alerts = state.findings.filter(item => item.status === 'warn' || item.status === 'fail').length;
+    const backupLabel = state.backup?.latest?.conclusion || 'unknown';
+    host.innerHTML =
+      '<article><small>Checks passing</small><b>' + count + '</b><span>' + alerts + ' item(s) need attention or verification</span></article>' +
+      '<article><small>Pending sync</small><b>' + (snapshot ? Number(snapshot.pending || 0) : '—') + '</b><span>Selected workspace</span></article>' +
+      '<article><small>Data exceptions</small><b>' + (data && data.exceptions != null ? data.exceptions : '—') + '</b><span>Product and branch-stock scan</span></article>' +
+      '<article><small>Latest backup</small><b style="font-size:16px;text-transform:uppercase">' + esc(backupLabel) + '</b><span>' + esc(state.backup?.latest?.run_number ? 'Run #' + state.backup.latest.run_number : 'GitHub evidence') + '</span></article>';
+  }
+  async function runAll() {
+    if (state.busy) return;
+    state.busy = true;
+    const refresh = $('hrRefresh');
+    if (refresh) {refresh.disabled = true;refresh.textContent = 'Checking…';}
+    state.findings = [];
+    const access = await verifyAccess();
+    if (!access.allowed) {
+      const view = $('view');
+      if (view) view.innerHTML = '<div class="panel"><h2>Business Health &amp; Reliability access restricted</h2><p class="panel-sub">' + esc(access.reason) + '</p></div>';
+      state.busy = false;
+      return;
+    }
+    state.client = access.client; state.business = access.business; state.session = access.session;
+    const scope = access.business ? access.business.name + ' · ' + access.business.id : 'No active business selected';
+    if ($('hrScope')) $('hrScope').textContent = 'Access verified · ' + (access.owner ? 'Business owner' : 'Platform developer') + ' · ' + scope + ' · Report time ' + new Date().toLocaleString();
+    await checkSecurity(access);
+    const syncPromise = checkSync(access);
+    const dataPromise = checkDataIntegrity(access.client,access.business);
+    await checkDiagnostics();
+    await refreshBackupCard();
+    const results = await Promise.all([syncPromise,dataPromise]);
+    const snapshot = results[0], data = results[1];
+    renderFindings();
+    renderMetrics(snapshot,data);
+    if (refresh) {refresh.disabled = false;refresh.textContent = 'Run all checks';}
+    state.busy = false;
+  }
+  function exportReport() {
+    if (!state.findings.length) return;
+    const cell = value => {
+      let text = String(value == null ? '' : value);
+      if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g,'""') + '"';
+    };
+    const rows = [['Generated at',new Date().toISOString()],['Workspace',state.business?.name || 'Not selected'],['Business ID',state.business?.id || 'Not selected'],[],['Area','Check','Status','Finding']];
+    state.findings.forEach(item => rows.push([item.section,item.label,statusLabel(item.status),item.detail]));
+    const csv = rows.map(row => row.map(cell).join(',')).join('\r\n');
+    const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'koroma-leone-business-health-' + new Date().toISOString().slice(0,10) + '.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+  async function refreshVisibility() {
+    const button = $('healthReliabilityNavLink');
+    if (!button) return;
+    const access = await verifyAccess();
+    state.allowed = access.allowed;
+    button.hidden = !access.allowed;
+  }
+  async function open() {
+    const access = await verifyAccess();
+    if (!access.allowed) return;
+    const button = $('healthReliabilityNavLink');
+    document.querySelectorAll('[data-page]').forEach(item => item.classList.remove('active'));
+    if (button) button.classList.add('active');
+    $('sidebar')?.classList.remove('open');
+    renderShell();
+    $('hrRefresh')?.addEventListener('click',runAll);
+    $('hrExport')?.addEventListener('click',exportReport);
+    await runAll();
+  }
+  function bind() {
+    const button = $('healthReliabilityNavLink');
+    if (button) button.addEventListener('click',event => {event.preventDefault();event.stopPropagation();open();});
+    window.addEventListener('whiteLionCloudReady',()=>setTimeout(refreshVisibility,0));
+    window.addEventListener('whiteLionWorkspaceChanged',()=>setTimeout(refreshVisibility,0));
+    window.addEventListener('whiteLionBranchChanged',()=>{if($('wlHealthPage'))runAll();});
+    window.addEventListener('whiteLionCloudSignedOut',refreshVisibility);
+    window.addEventListener('load',()=>setTimeout(refreshVisibility,350));
+  }
+  bind();
+  window.KoromaBusinessHealth = {open,refresh:runAll,refreshVisibility};
+})();
