@@ -126,7 +126,7 @@
         sb.from('subscription_plans').select('*').eq('is_active',true).order('display_order'),
         sb.from('business_subscriptions').select('*').eq('business_id',active.id).maybeSingle(),
         sb.from('subscription_invoices').select('*').eq('business_id',active.id).order('created_at',{ascending:false}).limit(12),
-        sb.from('platform_payment_settings').select('*').maybeSingle()
+        sb.rpc('get_public_platform_payment_instructions')
       ]);
       if(planResult.error)throw planResult.error;
       if(subResult.error)throw subResult.error;
