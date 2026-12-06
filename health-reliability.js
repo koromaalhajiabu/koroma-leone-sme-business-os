@@ -5,13 +5,24 @@
   const BACKUP_PATH = '.github/workflows/supabase-backup.yml';
   const API_BASE = 'https://api.github.com/repos/koromaalhajiabu/koroma-leone-sme-business-os';
   const LAST_CONFIRMED_BACKUP = {
-    id: 47639912711,
-    run_number: 48,
-    conclusion: 'failure',
-    created_at: '2026-12-06T10:42:50Z',
-    html_url: 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/runs/47639912711',
-    failed_step: 'Export Supabase table data and Auth user metadata via service-role API',
-    reason: 'The runner could not resolve the Supabase host (DNS name resolution error). Storage backup and artifact upload were skipped.'
+    id: 47679828240,
+    run_number: 50,
+    conclusion: 'success',
+    created_at: '2026-12-06T17:33:27Z',
+    html_url: 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/runs/47679828240',
+    artifact: {
+      id: 16000755743,
+      name: 'koroma-leone-supabase-backup-47679828240',
+      size_in_bytes: 2163052,
+      expires_at: '2027-03-06T17:33:28Z',
+      digest: 'sha256:512e8153c1c3e3706df517500f968beab38a74860e097da82b659b69ee37449b'
+    },
+    previousFailure: {
+      run_number: 48,
+      created_at: '2026-12-06T10:42:50Z',
+      reason: 'A temporary DNS resolution failure stopped the export before Storage backup and artifact creation. The later run #50 completed successfully.'
+    },
+    exportSummary: 'REST data export and Auth metadata completed; 13 Storage buckets and 8 Storage objects were included.'
   };
   const state = {allowed:false,developer:false,owner:false,business:null,client:null,session:null,findings:[],busy:false,backup:null};
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -133,6 +144,7 @@
       let failedStep = '';
       let skippedSteps = [];
       let artifactCount = null;
+      let artifact = null;
       try {
         const jobs = await fetchJson(API_BASE + '/actions/runs/' + latest.id + '/jobs?per_page=20');
         const steps = (jobs.jobs || []).flatMap(job => (job.steps || []).map(step => ({name:step.name,conclusion:step.conclusion,status:step.status})));
@@ -142,14 +154,17 @@
       if (latest.conclusion === 'success') {
         try {
           const artifacts = await fetchJson(API_BASE + '/actions/runs/' + latest.id + '/artifacts?per_page=100');
-          artifactCount = (artifacts.artifacts || []).filter(item => !item.expired).length;
+          const activeArtifacts = (artifacts.artifacts || []).filter(item => !item.expired);
+          artifactCount = activeArtifacts.length;
+          artifact = activeArtifacts[0] || null;
         } catch (_) {}
       } else {
         artifactCount = 0;
       }
-      return {live:true,latest,successful,failedStep,skippedSteps,artifactCount,historyCount:runs.length};
+      const latestFailure = runs.find(run => run.conclusion === 'failure') || null;
+      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,artifactCount,artifact,historyCount:runs.length};
     } catch (error) {
-      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:null,failedStep:LAST_CONFIRMED_BACKUP.failed_step,skippedSteps:['Back up every Supabase Storage bucket','Archive database schema migrations and backup manifest','Encrypt complete backup before artifact upload','Upload encrypted backup artifact only'],artifactCount:0,error:error.message,historyCount:0};
+      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,error:error.message,historyCount:0};
     }
   }
   async function refreshBackupCard() {
@@ -169,10 +184,15 @@
     const artifactStatus = run.conclusion === 'success' ? (backup.artifactCount > 0 ? 'pass' : 'warn') : 'warn';
     const artifactText = run.conclusion === 'success'
       ? (backup.artifactCount == null ? 'Artifact listing could not be verified.' : backup.artifactCount + ' active artifact(s) listed by GitHub for this run.')
+        + (backup.artifact ? ' Artifact: ' + backup.artifact.name + ' · ' + (Number(backup.artifact.size_in_bytes || 0) / 1048576).toFixed(2) + ' MB · expires ' + timeLabel(backup.artifact.expires_at) + ' · ZIP digest ' + String(backup.artifact.digest || 'not returned') + '.' : '')
+        + ' The ZIP digest does not verify the encrypted archive’s internal HMAC or a separate restore.'
       : 'No encrypted artifact is expected from this failed run because the workflow stopped before the upload stage.';
-    const restoreText = 'Separate-project restore validation is not recorded by this workflow. A successful export alone does not prove recoverability.';
+    const restoreText = 'Separate-project restore validation is not recorded by this workflow. A successful export and artifact upload do not prove recoverability.';
+    const previousFailureText = backup.latestFailure
+      ? 'Previous failed run #' + (backup.latestFailure.run_number || '—') + ' · ' + timeLabel(backup.latestFailure.created_at) + '.'
+      : '';
     host.innerHTML =
-      '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup workflow</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup workflow</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + (previousFailureText ? ' ' + esc(previousFailureText) : '') + (backup.live ? '' : ' Live GitHub query unavailable; this is the last independently verified result.') + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Encrypted artifact evidence</b><span class="hr-state ' + statusClass(artifactStatus) + '">' + statusLabel(artifactStatus) + '</span></div><p>' + esc(artifactText) + '</p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Recovery / restore test</b><span class="hr-state neutral">NOT VERIFIED</span></div><p>' + esc(restoreText) + '</p><small>Recovery guide: <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Open backup and recovery guide ↗</a></small></article>';
     addFinding('Backup & recovery','Latest backup run',backupStatus,'Run #' + (run.run_number || '—') + ' · ' + outcome + ' · ' + date + (backup.failedStep ? ' · Failed at ' + backup.failedStep : '') + (backup.live ? '' : ' · Live status not refreshed.'));
