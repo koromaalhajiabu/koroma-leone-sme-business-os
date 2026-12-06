@@ -32,7 +32,7 @@ Required repository Actions secrets:
 
 Recommended optional secret for SQL-level database recovery:
 
-3. SUPABASE_DB_URL — the production PostgreSQL connection URI copied from Supabase Dashboard → Connect. Prefer the Session Pooler URI on port 5432 when direct IPv6 connectivity is unavailable. Do not paste the database password into source files, browser code, screenshots or chat.
+3. SUPABASE_DB_URL — the production PostgreSQL connection URI copied from Supabase Dashboard → Connect. For the Session Pooler on port 5432, the username must be `postgres.nclncqlgnxnijlumznnt` (the literal `postgres.` followed by this project's reference), not plain `postgres`. The currently configured secret was rejected with password authentication failure for user `postgres`, so correct the username and confirm the current database password in Supabase Database Settings. Do not paste the database password into source files, browser code, screenshots or chat.
 
 The source project URL is fixed in the workflow:
 https://nclncqlgnxnijlumznnt.supabase.co.
