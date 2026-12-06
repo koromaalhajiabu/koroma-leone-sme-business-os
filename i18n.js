@@ -1232,6 +1232,110 @@ const originals=new WeakMap(),lastRendered=new WeakMap();
 const translationMaps={};
 const translationKeys={};
 function normalizeKey(value){return String(value??'').replace(/\s+/g,' ').trim();}
+const WL_FINANCIAL_INTEGRITY_TRANSLATIONS = {
+ fr:{
+  'Financial Integrity & Risk':'Intégrité financière et risques',
+  'Financial Integrity & Risk Centre':'Centre d’intégrité financière et des risques',
+  'KOROMA LEONE TECH · OWNER CONTROLS':'KOROMA LEONE TECH · CONTRÔLES DU PROPRIÉTAIRE',
+  'Read-only monitoring for unusual transactions, refunds, expenses, cash variances, stock adjustments and accounting exceptions.':'Surveillance en lecture seule des transactions inhabituelles, remboursements, dépenses, écarts de caisse, ajustements de stock et anomalies comptables.',
+  'Reporting period':'Période de rapport','Last 7 days':'7 derniers jours','Last 30 days':'30 derniers jours','Last 90 days':'90 derniers jours','Last 12 months':'12 derniers mois','All available records':'Tous les enregistrements disponibles',
+  'Run risk checks':'Lancer les contrôles de risque','Export findings CSV':'Exporter les anomalies en CSV',
+  'High-risk flags':'Alertes à risque élevé','Items to review':'Éléments à examiner','Records inspected':'Enregistrements inspectés','Data sources':'Sources de données',
+  'Waiting for scan':'En attente de l’analyse','Require priority review':'À examiner en priorité','Check source documents':'Vérifier les pièces justificatives','Selected period':'Période sélectionnée','Successfully queried':'Interrogées avec succès',
+  'Risk findings':'Résultats de l’analyse des risques','Each item includes the reason it was flagged and the source reference where available.':'Chaque élément indique la raison du signalement et, si disponible, sa référence source.',
+  'All findings':'Tous les résultats','High risk':'Risque élevé','Needs review':'À examiner','Observations':'Observations',
+  'Data coverage':'Couverture des données','Failed or restricted source queries are shown as not verified, never treated as clean.':'Les requêtes sources échouées ou restreintes sont indiquées comme non vérifiées et jamais comme conformes.',
+  'Coverage information will appear after the scan.':'Les informations de couverture apparaîtront après l’analyse.',
+  'Run the checks to inspect this workspace.':'Lancez les contrôles pour examiner cet espace de travail.',
+  'Financial Integrity Centre restricted':'Accès au centre d’intégrité financière restreint',
+  'This centre is available only to the active owner of the selected business.':'Ce centre est réservé au propriétaire actif de l’entreprise sélectionnée.',
+  'Sign in and select a business workspace owned by your account.':'Connectez-vous et sélectionnez un espace de travail dont vous êtes propriétaire.',
+  'No findings match this filter. This does not mean every financial risk is excluded.':'Aucun résultat ne correspond à ce filtre. Cela ne signifie pas que tous les risques financiers sont exclus.',
+  'These are rule-based review signals, not proof of fraud, theft, misconduct or accounting error. Unusual transactions may be legitimate. The centre does not post, edit, approve, reverse, reconcile or delete any record. Each source query is capped at 10,000 rows. All findings must be reviewed against source documents and business context.':'Il s’agit de signaux de contrôle fondés sur des règles, et non d’une preuve de fraude, de vol, de faute ou d’erreur comptable. Les transactions inhabituelles peuvent être légitimes. Le centre ne comptabilise, ne modifie, n’approuve, n’annule, ne rapproche et ne supprime aucun enregistrement. Chaque requête source est limitée à 10 000 lignes. Tous les résultats doivent être vérifiés à l’aide des pièces justificatives et du contexte commercial.'
+ },
+ es:{
+  'Financial Integrity & Risk':'Integridad financiera y riesgos',
+  'Financial Integrity & Risk Centre':'Centro de integridad financiera y riesgos',
+  'KOROMA LEONE TECH · OWNER CONTROLS':'KOROMA LEONE TECH · CONTROLES DEL PROPIETARIO',
+  'Read-only monitoring for unusual transactions, refunds, expenses, cash variances, stock adjustments and accounting exceptions.':'Supervisión de solo lectura de transacciones inusuales, reembolsos, gastos, diferencias de caja, ajustes de inventario y excepciones contables.',
+  'Reporting period':'Período del informe','Last 7 days':'Últimos 7 días','Last 30 days':'Últimos 30 días','Last 90 days':'Últimos 90 días','Last 12 months':'Últimos 12 meses','All available records':'Todos los registros disponibles',
+  'Run risk checks':'Ejecutar controles de riesgo','Export findings CSV':'Exportar hallazgos CSV',
+  'High-risk flags':'Alertas de alto riesgo','Items to review':'Elementos por revisar','Records inspected':'Registros inspeccionados','Data sources':'Fuentes de datos',
+  'Waiting for scan':'Esperando el análisis','Require priority review':'Requieren revisión prioritaria','Check source documents':'Comprobar documentos originales','Selected period':'Período seleccionado','Successfully queried':'Consultadas correctamente',
+  'Risk findings':'Hallazgos de riesgo','Each item includes the reason it was flagged and the source reference where available.':'Cada elemento incluye el motivo de la alerta y la referencia de origen cuando está disponible.',
+  'All findings':'Todos los hallazgos','High risk':'Alto riesgo','Needs review':'Requiere revisión','Observations':'Observaciones',
+  'Data coverage':'Cobertura de datos','Failed or restricted source queries are shown as not verified, never treated as clean.':'Las consultas de origen fallidas o restringidas aparecen como no verificadas, nunca como correctas.',
+  'Coverage information will appear after the scan.':'La información de cobertura aparecerá después del análisis.',
+  'Run the checks to inspect this workspace.':'Ejecute los controles para revisar este espacio de trabajo.',
+  'Financial Integrity Centre restricted':'Acceso al centro de integridad financiera restringido',
+  'This centre is available only to the active owner of the selected business.':'Este centro está disponible solo para el propietario activo de la empresa seleccionada.',
+  'Sign in and select a business workspace owned by your account.':'Inicie sesión y seleccione un espacio de trabajo empresarial del que sea propietario.',
+  'No findings match this filter. This does not mean every financial risk is excluded.':'No hay hallazgos que coincidan con este filtro. Esto no significa que se hayan descartado todos los riesgos financieros.',
+  'These are rule-based review signals, not proof of fraud, theft, misconduct or accounting error. Unusual transactions may be legitimate. The centre does not post, edit, approve, reverse, reconcile or delete any record. Each source query is capped at 10,000 rows. All findings must be reviewed against source documents and business context.':'Son señales de revisión basadas en reglas, no pruebas de fraude, robo, conducta indebida o errores contables. Las transacciones inusuales pueden ser legítimas. El centro no registra, edita, aprueba, revierte, concilia ni elimina datos. Cada consulta de origen está limitada a 10.000 filas. Todos los hallazgos deben revisarse con los documentos originales y el contexto del negocio.'
+ },
+ ar:{
+  'Financial Integrity & Risk':'النزاهة المالية والمخاطر',
+  'Financial Integrity & Risk Centre':'مركز النزاهة المالية والمخاطر',
+  'KOROMA LEONE TECH · OWNER CONTROLS':'كورما ليون تيك · ضوابط المالك',
+  'Read-only monitoring for unusual transactions, refunds, expenses, cash variances, stock adjustments and accounting exceptions.':'مراقبة للقراءة فقط للمعاملات غير المعتادة والمبالغ المستردة والمصروفات وفروقات النقد وتسويات المخزون والاستثناءات المحاسبية.',
+  'Reporting period':'الفترة المشمولة','Last 7 days':'آخر 7 أيام','Last 30 days':'آخر 30 يوماً','Last 90 days':'آخر 90 يوماً','Last 12 months':'آخر 12 شهراً','All available records':'كل السجلات المتاحة',
+  'Run risk checks':'تشغيل فحوصات المخاطر','Export findings CSV':'تصدير النتائج بصيغة CSV',
+  'High-risk flags':'تنبيهات المخاطر العالية','Items to review':'عناصر تحتاج إلى مراجعة','Records inspected':'السجلات التي تم فحصها','Data sources':'مصادر البيانات',
+  'Waiting for scan':'بانتظار الفحص','Require priority review':'تتطلب مراجعة ذات أولوية','Check source documents':'تحقق من المستندات الأصلية','Selected period':'الفترة المحددة','Successfully queried':'تم الاستعلام عنها بنجاح',
+  'Risk findings':'نتائج المخاطر','Each item includes the reason it was flagged and the source reference where available.':'يتضمن كل عنصر سبب الإشارة إليه ومرجع المصدر عند توفره.',
+  'All findings':'كل النتائج','High risk':'مخاطر عالية','Needs review':'تحتاج إلى مراجعة','Observations':'ملاحظات',
+  'Data coverage':'تغطية البيانات','Failed or restricted source queries are shown as not verified, never treated as clean.':'تُعرض استعلامات المصادر الفاشلة أو المقيدة على أنها غير متحقق منها، ولا تُعد سليمة.',
+  'Coverage information will appear after the scan.':'ستظهر معلومات التغطية بعد الفحص.',
+  'Run the checks to inspect this workspace.':'شغّل الفحوصات لمراجعة مساحة العمل هذه.',
+  'Financial Integrity Centre restricted':'الوصول إلى مركز النزاهة المالية مقيد',
+  'This centre is available only to the active owner of the selected business.':'هذا المركز متاح فقط للمالك النشط للنشاط التجاري المحدد.',
+  'Sign in and select a business workspace owned by your account.':'سجّل الدخول وحدد مساحة عمل تجارية مملوكة لحسابك.',
+  'No findings match this filter. This does not mean every financial risk is excluded.':'لا توجد نتائج تطابق هذا التصفية. هذا لا يعني استبعاد جميع المخاطر المالية.',
+  'These are rule-based review signals, not proof of fraud, theft, misconduct or accounting error. Unusual transactions may be legitimate. The centre does not post, edit, approve, reverse, reconcile or delete any record. Each source query is capped at 10,000 rows. All findings must be reviewed against source documents and business context.':'هذه مؤشرات مراجعة قائمة على قواعد وليست دليلاً على الاحتيال أو السرقة أو سوء السلوك أو الخطأ المحاسبي. قد تكون المعاملات غير المعتادة مشروعة. لا يقوم المركز بترحيل أو تعديل أو اعتماد أو عكس أو تسوية أو حذف أي سجل. يقتصر كل استعلام مصدر على ١٠٬٠٠٠ صف. يجب مراجعة النتائج مع المستندات الأصلية وسياق العمل.'
+ },
+ hi:{
+  'Financial Integrity & Risk':'वित्तीय अखंडता और जोखिम',
+  'Financial Integrity & Risk Centre':'वित्तीय अखंडता और जोखिम केंद्र',
+  'KOROMA LEONE TECH · OWNER CONTROLS':'KOROMA LEONE TECH · मालिक नियंत्रण',
+  'Read-only monitoring for unusual transactions, refunds, expenses, cash variances, stock adjustments and accounting exceptions.':'असामान्य लेनदेन, रिफंड, खर्च, नकद अंतर, स्टॉक समायोजन और लेखांकन अपवादों की केवल-पढ़ने योग्य निगरानी।',
+  'Reporting period':'रिपोर्ट अवधि','Last 7 days':'पिछले 7 दिन','Last 30 days':'पिछले 30 दिन','Last 90 days':'पिछले 90 दिन','Last 12 months':'पिछले 12 महीने','All available records':'सभी उपलब्ध रिकॉर्ड',
+  'Run risk checks':'जोखिम जाँच चलाएँ','Export findings CSV':'निष्कर्ष CSV निर्यात करें',
+  'High-risk flags':'उच्च जोखिम चेतावनियाँ','Items to review':'समीक्षा के लिए मदें','Records inspected':'जाँचे गए रिकॉर्ड','Data sources':'डेटा स्रोत',
+  'Waiting for scan':'जाँच की प्रतीक्षा','Require priority review':'प्राथमिक समीक्षा आवश्यक','Check source documents':'मूल दस्तावेज़ जाँचें','Selected period':'चयनित अवधि','Successfully queried':'सफलतापूर्वक क्वेरी किए गए',
+  'Risk findings':'जोखिम निष्कर्ष','Each item includes the reason it was flagged and the source reference where available.':'हर मद में चेतावनी का कारण और उपलब्ध होने पर स्रोत संदर्भ शामिल है।',
+  'All findings':'सभी निष्कर्ष','High risk':'उच्च जोखिम','Needs review':'समीक्षा आवश्यक','Observations':'टिप्पणियाँ',
+  'Data coverage':'डेटा कवरेज','Failed or restricted source queries are shown as not verified, never treated as clean.':'विफल या प्रतिबंधित स्रोत क्वेरी को सत्यापित नहीं दिखाया जाएगा, उन्हें सही नहीं माना जाएगा।',
+  'Coverage information will appear after the scan.':'जाँच के बाद कवरेज जानकारी दिखाई देगी।',
+  'Run the checks to inspect this workspace.':'इस कार्यक्षेत्र की जाँच के लिए नियंत्रण चलाएँ।',
+  'Financial Integrity Centre restricted':'वित्तीय अखंडता केंद्र तक पहुँच प्रतिबंधित',
+  'This centre is available only to the active owner of the selected business.':'यह केंद्र केवल चयनित व्यवसाय के सक्रिय मालिक के लिए उपलब्ध है।',
+  'Sign in and select a business workspace owned by your account.':'साइन इन करें और अपने खाते के स्वामित्व वाला व्यवसाय कार्यक्षेत्र चुनें।',
+  'No findings match this filter. This does not mean every financial risk is excluded.':'इस फ़िल्टर से कोई निष्कर्ष मेल नहीं खाता। इसका अर्थ यह नहीं कि सभी वित्तीय जोखिम समाप्त हो गए हैं।',
+  'These are rule-based review signals, not proof of fraud, theft, misconduct or accounting error. Unusual transactions may be legitimate. The centre does not post, edit, approve, reverse, reconcile or delete any record. Each source query is capped at 10,000 rows. All findings must be reviewed against source documents and business context.':'ये नियम-आधारित समीक्षा संकेत हैं, धोखाधड़ी, चोरी, कदाचार या लेखांकन त्रुटि का प्रमाण नहीं। असामान्य लेनदेन वैध हो सकते हैं। केंद्र किसी रिकॉर्ड को पोस्ट, संपादित, स्वीकृत, उलट, मिलान या हटाता नहीं है। प्रत्येक स्रोत क्वेरी अधिकतम 10,000 पंक्तियाँ पढ़ती है। सभी निष्कर्षों को मूल दस्तावेज़ों और व्यावसायिक संदर्भ के साथ जाँचना चाहिए।'
+ },
+ zh:{
+  'Financial Integrity & Risk':'财务完整性与风险',
+  'Financial Integrity & Risk Centre':'财务完整性与风险中心',
+  'KOROMA LEONE TECH · OWNER CONTROLS':'KOROMA LEONE TECH · 所有者控制',
+  'Read-only monitoring for unusual transactions, refunds, expenses, cash variances, stock adjustments and accounting exceptions.':'只读监控异常交易、退款、费用、现金差异、库存调整和会计异常。',
+  'Reporting period':'报告期间','Last 7 days':'最近 7 天','Last 30 days':'最近 30 天','Last 90 days':'最近 90 天','Last 12 months':'最近 12 个月','All available records':'所有可用记录',
+  'Run risk checks':'运行风险检查','Export findings CSV':'导出 CSV 结果',
+  'High-risk flags':'高风险标记','Items to review':'待审查项目','Records inspected':'已检查记录','Data sources':'数据来源',
+  'Waiting for scan':'等待扫描','Require priority review':'需要优先审查','Check source documents':'检查原始凭证','Selected period':'所选期间','Successfully queried':'查询成功',
+  'Risk findings':'风险发现','Each item includes the reason it was flagged and the source reference where available.':'每项均说明被标记的原因，并在可用时提供来源参考。',
+  'All findings':'所有结果','High risk':'高风险','Needs review':'需要审查','Observations':'观察事项',
+  'Data coverage':'数据覆盖','Failed or restricted source queries are shown as not verified, never treated as clean.':'失败或受限的来源查询将显示为未验证，不会被视为正常。',
+  'Coverage information will appear after the scan.':'扫描后将显示覆盖信息。',
+  'Run the checks to inspect this workspace.':'运行检查以审查此工作区。',
+  'Financial Integrity Centre restricted':'财务完整性中心访问受限',
+  'This centre is available only to the active owner of the selected business.':'此中心仅供所选企业的有效所有者使用。',
+  'Sign in and select a business workspace owned by your account.':'登录并选择由您的账户拥有的企业工作区。',
+  'No findings match this filter. This does not mean every financial risk is excluded.':'没有结果符合此筛选条件。这并不意味着所有财务风险都已排除。',
+  'These are rule-based review signals, not proof of fraud, theft, misconduct or accounting error. Unusual transactions may be legitimate. The centre does not post, edit, approve, reverse, reconcile or delete any record. Each source query is capped at 10,000 rows. All findings must be reviewed against source documents and business context.':'这些是基于规则的审查信号，并非欺诈、盗窃、不当行为或会计错误的证据。异常交易可能是合理的。该中心不会过账、编辑、批准、冲销、对账或删除任何记录。每个来源查询最多读取 10,000 行。所有发现都应结合原始凭证和业务背景进行审查。'
+ }
+};
+Object.keys(WL_FINANCIAL_INTEGRITY_TRANSLATIONS).forEach(code=>Object.assign(LANGS[code].t,WL_FINANCIAL_INTEGRITY_TRANSLATIONS[code]));
+
 function buildTranslationMaps(){
  Object.keys(LANGS).forEach(code=>{
   const map=new Map();
