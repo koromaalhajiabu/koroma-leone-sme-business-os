@@ -136,7 +136,7 @@ jobs:
           print("Recovery project URL and database connection identity match.")
           PY
           psql "$SUPABASE_RECOVERY_DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT current_database(), current_user;"
-          existing="$(psql "$SUPABASE_RECOVERY_DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name NOT IN ('spatial_ref_sys','geography_columns','geometry_columns','raster_columns','raster_overviews');")"
+          existing="$(psql "$SUPABASE_RECOVERY_DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema','auth','storage','extensions','graphql','graphql_public','realtime','vault','cron','net','pgbouncer','supabase_migrations','_realtime') AND table_type = 'BASE TABLE' AND table_name NOT IN ('spatial_ref_sys','geography_columns','geometry_columns','raster_columns','raster_overviews');")"
           test "$existing" = "0" || (echo "Recovery database is not empty (public application table count: $existing). No restore was started." && exit 1)
 
       - name: Restore logical database schema, roles and data into recovery project
