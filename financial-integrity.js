@@ -267,6 +267,7 @@
   function detectStockBalanceMismatch(branchStock,costBalances,branches) {
     if (!Array.isArray(branchStock) || !Array.isArray(costBalances)) return;
     const map=new Map(costBalances.map(row=>[String(row.branch_id)+'|'+String(row.product_id),Number(row.quantity_on_hand||0)]));
+    const stockKeys=new Set(branchStock.map(row=>String(row.branch_id)+'|'+String(row.product_id)));
     let mismatches=0;
     for (const row of branchStock) {
       const key=String(row.branch_id)+'|'+String(row.product_id);
@@ -281,7 +282,7 @@
     }
     for (const row of costBalances) {
       const key=String(row.branch_id)+'|'+String(row.product_id);
-      if (!branchStock.some(stock=>String(stock.branch_id)+'|'+String(stock.product_id)===key) && Number(row.quantity_on_hand||0)!==0) {
+      if (!stockKeys.has(key) && Number(row.quantity_on_hand||0)!==0) {
         mismatches++;
         addFinding('attention','Inventory valuation','Cost ledger has stock without a branch stock row',
           'Inventory-cost balance has '+Number(row.quantity_on_hand||0)+' unit(s), but no matching branch inventory row was returned.',
@@ -468,7 +469,12 @@
     detectSalesAndRefunds(sales,returns,branches);
     detectDuplicatePurchases(purchases,branches);
     detectTransactionOutliers(sales,returns,expenses,branches);
-    detectStockBalanceMismatch(branchStock,costBalances,branches);
+    if (resultMap['Branch stock']?.rows && resultMap['Inventory-cost balances']?.rows) {
+      detectStockBalanceMismatch(branchStock,costBalances,branches);
+    } else {
+      addFinding('note','Inventory valuation','Stock-to-cost comparison not verified',
+        'One or both stock quantity sources were unavailable. Review the data coverage panel; unavailable data is not treated as a clean reconciliation.');
+    }
     detectDuplicateExpenses(expenses,branches);
     detectDuplicateCashbook(cashbook,branches);
     detectCashVariance(closes,branches);
