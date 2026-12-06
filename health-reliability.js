@@ -143,13 +143,14 @@
       const successful = runs.find(run => run.conclusion === 'success') || null;
       let failedStep = '';
       let skippedSteps = [];
+      let backupSteps = [];
       let artifactCount = null;
       let artifact = null;
       try {
         const jobs = await fetchJson(API_BASE + '/actions/runs/' + latest.id + '/jobs?per_page=20');
-        const steps = (jobs.jobs || []).flatMap(job => (job.steps || []).map(step => ({name:step.name,conclusion:step.conclusion,status:step.status})));
-        failedStep = (steps.find(step => step.conclusion === 'failure') || {}).name || '';
-        skippedSteps = steps.filter(step => step.conclusion === 'skipped').map(step => step.name);
+        backupSteps = (jobs.jobs || []).flatMap(job => (job.steps || []).map(step => ({name:step.name,conclusion:step.conclusion,status:step.status})));
+        failedStep = (backupSteps.find(step => step.conclusion === 'failure') || {}).name || '';
+        skippedSteps = backupSteps.filter(step => step.conclusion === 'skipped').map(step => step.name);
       } catch (_) {}
       if (latest.conclusion === 'success') {
         try {
@@ -161,15 +162,27 @@
       } else {
         artifactCount = 0;
       }
+
+      let restoreDrill = null;
+      try {
+        const recoveryPayload = await fetchJson(API_BASE + '/actions/runs?per_page=100');
+        const recoveryRuns = (recoveryPayload.workflow_runs || []).filter(run => run.path === '.github/workflows/supabase-recovery-drill.yml');
+        recoveryRuns.sort((a,b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
+        restoreDrill = recoveryRuns[0] || null;
+      } catch (_) {}
+
       const latestFailure = runs.find(run => run.conclusion === 'failure') || null;
-      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,artifactCount,artifact,historyCount:runs.length};
+      const dbDumpStep = backupSteps.find(step => step.name.toLowerCase().includes('create postgresql logical database export')) || null;
+      const packageValidationStep = backupSteps.find(step => step.name.toLowerCase().includes('validate backup contents before encryption')) || null;
+      const encryptedRecheckStep = backupSteps.find(step => step.name.toLowerCase().includes('encrypt, authenticate and re-open')) || null;
+      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbDumpStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,historyCount:runs.length};
     } catch (error) {
-      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,error:error.message,historyCount:0};
+      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbDumpStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,error:error.message,historyCount:0};
     }
   }
   async function refreshBackupCard() {
     const host = $('hrBackup');
-    if (host) host.textContent = 'Checking GitHub Actions backup history…';
+    if (host) host.textContent = 'Checking backup, validation and recovery history…';
     const backup = await inspectBackup();
     state.backup = backup;
     const run = backup.latest;
@@ -184,22 +197,55 @@
     const artifactStatus = run.conclusion === 'success' ? (backup.artifactCount > 0 ? 'pass' : 'warn') : run.conclusion === 'failure' ? 'warn' : 'neutral';
     const artifactText = run.conclusion === 'success'
       ? (backup.artifactCount == null ? 'Artifact listing could not be verified.' : backup.artifactCount + ' active artifact(s) listed by GitHub for this run.')
-        + (backup.artifact ? ' Artifact: ' + backup.artifact.name + ' · ' + (Number(backup.artifact.size_in_bytes || 0) / 1048576).toFixed(2) + ' MB · expires ' + timeLabel(backup.artifact.expires_at) + ' · ZIP digest ' + String(backup.artifact.digest || 'not returned') + '.' : '')
-        + ' The ZIP digest does not verify the encrypted archive’s internal HMAC or a separate restore.'
+        + (backup.artifact ? ' Artifact: ' + backup.artifact.name + ' · ' + (Number(backup.artifact.size_in_bytes || 0) / 1048576).toFixed(2) + ' MB · expires ' + timeLabel(backup.artifact.expires_at) + '.' : '')
+        + ' The updated workflow also checks SHA-256, HMAC, decryption and archive contents before upload.'
       : run.conclusion === 'failure'
-        ? 'No encrypted artifact is expected from this failed run because the workflow stopped before the upload stage.'
+        ? 'The backup workflow failed. Inspect its GitHub run before relying on this package.'
         : 'The backup workflow is not complete yet. Artifact creation will be checked after the run finishes.';
-    const restoreText = 'Separate-project restore validation is not recorded by this workflow. A successful export and artifact upload do not prove recoverability.';
+
+    const validationPassed = backup.packageValidationStep?.conclusion === 'success' && backup.encryptedRecheckStep?.conclusion === 'success';
+    const validationStatus = validationPassed ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
+    const validationText = validationPassed
+      ? 'Backup contents passed the resource, row-count, Auth metadata, Storage object-count and migration checks. The encrypted archive passed checksum/HMAC verification, decryption and a second package validation.'
+      : 'Package validation and encrypted re-open evidence are not confirmed for this run. Older backup runs predate the validation workflow.';
+
+    const databaseStatus = backup.dbDumpStep?.conclusion === 'success' ? 'pass'
+      : backup.dbDumpStep?.conclusion === 'skipped' ? 'warn' : 'neutral';
+    const databaseText = backup.dbDumpStep?.conclusion === 'success'
+      ? 'PostgreSQL roles, schema and data SQL exports were created for this backup.'
+      : backup.dbDumpStep?.conclusion === 'skipped'
+        ? 'PostgreSQL SQL export was not configured. Add the SUPABASE_DB_URL GitHub Actions secret and run a new backup. REST JSON and migrations alone are not a full SQL restore package.'
+        : 'PostgreSQL SQL export status is not available for this run.';
+
+    const latest = backup.restoreDrill;
+    const restoreStatus = latest?.conclusion === 'success' ? 'pass'
+      : latest?.conclusion === 'failure' ? 'warn' : 'neutral';
+    const restoreText = latest
+      ? 'Latest isolated recovery drill: run #' + (latest.run_number || '—') + ' · ' + (latest.conclusion || latest.status || 'in progress') + ' · ' + timeLabel(latest.created_at) + '. A successful drill verifies SQL database restore and Storage object read-after-write checks. Auth accounts and project settings still require manual validation.'
+      : 'No isolated recovery drill is recorded yet. Create a new empty Supabase recovery project and configure its three recovery secrets before running the manual workflow.';
+    const restoreLink = latest?.html_url || 'https://github.com/koromaalhaju/koroma-leone-sme-business-os/actions/workflows/supabase-recovery-drill.yml';
+
+    const ageMs = run.created_at ? Date.now() - Date.parse(run.created_at) : NaN;
+    const ageHours = Number.isFinite(ageMs) ? Math.max(0, Math.floor(ageMs / 3600000)) : null;
+    const freshnessStatus = ageHours == null ? 'neutral' : ageHours <= 36 ? 'pass' : ageHours <= 72 ? 'warn' : 'fail';
+    const freshnessText = ageHours == null ? 'Backup age could not be calculated.'
+      : 'Latest run is approximately ' + ageHours + ' hour(s) old. ' + (backup.artifact?.expires_at ? 'Artifact retention expiry: ' + timeLabel(backup.artifact.expires_at) + '.' : 'Artifact expiration is not currently available from GitHub.');
     const previousFailureText = backup.latestFailure
       ? 'Previous failed run #' + (backup.latestFailure.run_number || '—') + ' · ' + timeLabel(backup.latestFailure.created_at) + '.'
       : '';
+
     host.innerHTML =
       '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup workflow</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + (previousFailureText ? ' ' + esc(previousFailureText) : '') + (backup.live ? '' : ' Live GitHub query unavailable; this is the last independently verified result.') + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
-      '<article class="hr-card"><div class="hr-card-head"><b>Encrypted artifact evidence</b><span class="hr-state ' + statusClass(artifactStatus) + '">' + statusLabel(artifactStatus) + '</span></div><p>' + esc(artifactText) + '</p></article>' +
-      '<article class="hr-card"><div class="hr-card-head"><b>Recovery / restore test</b><span class="hr-state neutral">NOT VERIFIED</span></div><p>' + esc(restoreText) + '</p><small>Recovery guide: <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Open backup and recovery guide ↗</a></small></article>';
+      '<article class="hr-card"><div class="hr-card-head"><b>Package integrity &amp; encryption</b><span class="hr-state ' + statusClass(validationStatus) + '">' + statusLabel(validationStatus) + '</span></div><p>' + esc(validationText) + '</p><small>' + esc(artifactText) + '</small></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>PostgreSQL logical database export</b><span class="hr-state ' + statusClass(databaseStatus) + '">' + statusLabel(databaseStatus) + '</span></div><p>' + esc(databaseText) + '</p></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Backup freshness &amp; retention</b><span class="hr-state ' + statusClass(freshnessStatus) + '">' + statusLabel(freshnessStatus) + '</span></div><p>' + esc(freshnessText) + '</p></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Isolated database &amp; Storage recovery drill</b><span class="hr-state ' + statusClass(restoreStatus) + '">' + statusLabel(restoreStatus) + '</span></div><p>' + esc(restoreText) + '</p><small><a class="hr-link" href="' + esc(restoreLink) + '" target="_blank" rel="noopener noreferrer">Open recovery drill in GitHub ↗</a> · <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Read recovery guide ↗</a></small></article>';
+
     addFinding('Backup & recovery','Latest backup run',backupStatus,'Run #' + (run.run_number || '—') + ' · ' + outcome + ' · ' + date + (backup.failedStep ? ' · Failed at ' + backup.failedStep : '') + (backup.live ? '' : ' · Live status not refreshed.'));
-    addFinding('Backup & recovery','Encrypted artifact',run.conclusion === 'success' && backup.artifactCount > 0 ? 'pass' : 'warn',artifactText);
-    addFinding('Backup & recovery','Separate restore validation','neutral',restoreText);
+    addFinding('Backup & recovery','Package integrity and encryption',validationStatus,validationText);
+    addFinding('Backup & recovery','PostgreSQL SQL export',databaseStatus,databaseText);
+    addFinding('Backup & recovery','Backup freshness and retention',freshnessStatus,freshnessText);
+    addFinding('Backup & recovery','Isolated database and Storage recovery drill',restoreStatus,restoreText);
   }
   function countDuplicates(rows, field) {
     const values = new Map();
