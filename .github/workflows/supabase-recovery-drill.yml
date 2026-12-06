@@ -31,12 +31,12 @@ jobs:
 
       - name: Verify explicit confirmation and required recovery secrets
         env:
-          CONFIRM_EMPTY: \${{ inputs.confirm_empty_recovery_project }}
-          RECOVERY_REF: \${{ inputs.recovery_project_ref }}
-          SUPABASE_RECOVERY_DB_URL: \${{ secrets.SUPABASE_RECOVERY_DB_URL }}
-          SUPABASE_RECOVERY_URL: \${{ secrets.SUPABASE_RECOVERY_URL }}
-          SUPABASE_RECOVERY_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_RECOVERY_SERVICE_ROLE_KEY }}
-          BACKUP_ENCRYPTION_PASSPHRASE: \${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          CONFIRM_EMPTY: ${{ inputs.confirm_empty_recovery_project }}
+          RECOVERY_REF: ${{ inputs.recovery_project_ref }}
+          SUPABASE_RECOVERY_DB_URL: ${{ secrets.SUPABASE_RECOVERY_DB_URL }}
+          SUPABASE_RECOVERY_URL: ${{ secrets.SUPABASE_RECOVERY_URL }}
+          SUPABASE_RECOVERY_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_RECOVERY_SERVICE_ROLE_KEY }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
           set -euo pipefail
           test "$CONFIRM_EMPTY" = "true" || (echo "Recovery stopped: explicitly confirm a new, empty recovery project." && exit 1)
@@ -49,8 +49,8 @@ jobs:
 
       - name: Verify selected run is a successful Supabase backup
         env:
-          GH_TOKEN: \${{ github.token }}
-          BACKUP_RUN_ID: \${{ inputs.backup_run_id }}
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
         run: |
           set -euo pipefail
           run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BACKUP_RUN_ID")"
@@ -70,15 +70,15 @@ jobs:
       - name: Download the selected encrypted backup artifact
         uses: actions/download-artifact@v4
         with:
-          name: koroma-leone-supabase-backup-\${{ inputs.backup_run_id }}
+          name: koroma-leone-supabase-backup-${{ inputs.backup_run_id }}
           path: recovery-artifact
-          repository: \${{ github.repository }}
-          run-id: \${{ inputs.backup_run_id }}
-          github-token: \${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.backup_run_id }}
+          github-token: ${{ github.token }}
 
       - name: Verify encryption, authenticate and validate package
         env:
-          BACKUP_ENCRYPTION_PASSPHRASE: \${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
           set -euo pipefail
           cd recovery-artifact
@@ -109,9 +109,9 @@ jobs:
 
       - name: Verify recovery project identity and empty database
         env:
-          SUPABASE_RECOVERY_DB_URL: \${{ secrets.SUPABASE_RECOVERY_DB_URL }}
-          SUPABASE_RECOVERY_URL: \${{ secrets.SUPABASE_RECOVERY_URL }}
-          RECOVERY_PROJECT_REF: \${{ inputs.recovery_project_ref }}
+          SUPABASE_RECOVERY_DB_URL: ${{ secrets.SUPABASE_RECOVERY_DB_URL }}
+          SUPABASE_RECOVERY_URL: ${{ secrets.SUPABASE_RECOVERY_URL }}
+          RECOVERY_PROJECT_REF: ${{ inputs.recovery_project_ref }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -141,7 +141,7 @@ jobs:
 
       - name: Restore logical database schema, roles and data into recovery project
         env:
-          SUPABASE_RECOVERY_DB_URL: \${{ secrets.SUPABASE_RECOVERY_DB_URL }}
+          SUPABASE_RECOVERY_DB_URL: ${{ secrets.SUPABASE_RECOVERY_DB_URL }}
         run: |
           set -euo pipefail
           psql \
@@ -158,13 +158,13 @@ jobs:
 
       - name: Restore Storage buckets and objects with SHA-256 read-after-write checks
         env:
-          SUPABASE_URL: \${{ secrets.SUPABASE_RECOVERY_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_RECOVERY_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_RECOVERY_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_RECOVERY_SERVICE_ROLE_KEY }}
           BACKUP_STORAGE_DIR: /tmp/recovery-package/backup/storage
         run: |
           set -euo pipefail
           python3 scripts/restore_supabase_storage.py \
-            --target-project-ref "\${{ inputs.recovery_project_ref }}" \
+            --target-project-ref "${{ inputs.recovery_project_ref }}" \
             --source-project-ref "nclncqlgnxnijlumznnt" \
             --create-missing-buckets \
             --verify-downloads
@@ -174,7 +174,7 @@ jobs:
           {
             echo "## Isolated Supabase recovery drill"
             echo ""
-            echo "- **Destination:** \${{ inputs.recovery_project_ref }} (separate project; production reference rejected)."
+            echo "- **Destination:** ${{ inputs.recovery_project_ref }} (separate project; production reference rejected)."
             echo "- **Database:** roles, schema and data SQL restored; public application tables verified."
             echo "- **Storage:** buckets and objects restored; each uploaded object passed SHA-256 read-after-write verification."
             echo "- **Auth:** user accounts, passwords, MFA, sessions and provider settings are not restored by this drill and require a separate manual recovery procedure."
