@@ -89,3 +89,11 @@ Do not describe disaster recovery as fully complete until the manual checks abov
 ## Existing browser export limitation
 
 The app's browser JSON export covers only IndexedDB records on the current device. It does not replace the cloud backup or this recovery procedure.
+
+## Readiness checkpoint — 6 December 2026
+
+The latest backup artifact independently inspected during the readiness review was workflow run #50, created on 6 December 2026. GitHub listed an encrypted artifact of approximately 2.16 MB, with 90-day retention. The inspected job steps confirmed REST data, Auth user metadata, Storage objects and encrypted artifact creation, but did not include a PostgreSQL logical SQL export. Treat that artifact as an off-site data package, not as a complete database restore point.
+
+The current backup workflow includes a PostgreSQL logical export stage when `SUPABASE_DB_URL` is configured. A fresh run must show the PostgreSQL export step completed successfully, package validation passed, the encrypted archive was re-opened and revalidated, and the encrypted artifact was uploaded. A run that records a PostgreSQL export failure or not-configured marker is not eligible for the automated database recovery drill.
+
+Do not start the recovery drill until a validated backup includes `roles.sql`, `schema.sql` and `data.sql`, and a separate new empty recovery project has been provisioned with its own database URI, API URL and service-role key. Never use the production project or another workspace containing records that must be preserved.
