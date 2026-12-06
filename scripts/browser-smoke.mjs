@@ -85,6 +85,18 @@ async function runViewport(name, viewport) {
       financialCentreStartup.navigationHiddenUntilOwnerCheck && financialCentreStartup.assetLoaded &&
       !financialCentreStartup.recordedLoadFailure, financialCentreStartup);
 
+    const healthCentreStartup = await page.evaluate(() => ({
+      moduleReady: typeof window.KoromaBusinessHealth?.open === 'function',
+      navigationPresent: !!document.getElementById('healthReliabilityNavLink'),
+      navigationHiddenUntilOwnerCheck: !!document.getElementById('healthReliabilityNavLink')?.hidden,
+      assetLoaded: [...document.scripts].some(script => script.src.includes('/health-reliability.js?v=7')),
+      recordedLoadFailure: (window.__wlScriptFail || []).includes('health-reliability.js')
+    }));
+    record(result, 'owner-only Business Health & Reliability Centre loads without exposing private navigation',
+      healthCentreStartup.moduleReady && healthCentreStartup.navigationPresent &&
+      healthCentreStartup.navigationHiddenUntilOwnerCheck && healthCentreStartup.assetLoaded &&
+      !healthCentreStartup.recordedLoadFailure, healthCentreStartup);
+
     // Verify that both language controls translate the current screen and later-added UI.
     const languageCheck = await page.evaluate(async () => {
       const top = document.querySelector('#wlLanguage');
