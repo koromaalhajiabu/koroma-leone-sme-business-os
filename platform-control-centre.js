@@ -50,6 +50,7 @@
       card('🛡️','Security & audit','Read business and platform audit history','audit')+
       card('🔔','Notification centre','Subscription, payment, approval and system alerts','notifications','action')+
       card('⚙️','System settings','Open the current workspace settings','settings')+
+      card('🏦','Payment settings','Bank and mobile money account shown to customers on invoices','payment-settings','action')+
       '</div></div>'+
       '<div class="panel"><div class="panel-head"><div><h3>Applications</h3><div class="panel-sub">One directory for existing platform applications.</div></div></div><div class="quick-grid">'+
       card('⚽','Football club & player platform','Clubs, player profiles and scouting','football-platform-hub')+
@@ -74,7 +75,7 @@
       '</div></div>';
     shell('Koroma Leone Tech Control Centre','Manage the platform from one location without duplicating application panels.',html);
     var buttons=view.querySelectorAll('[data-cc-page]');buttons.forEach(function(b){b.addEventListener('click',function(){route(b.getAttribute('data-cc-page'));});});
-    view.querySelectorAll('[data-cc-action]').forEach(function(b){b.addEventListener('click',function(){var action=b.getAttribute('data-cc-action');if(action==='workspace'){var select=$('wlBusinessSelect');if(select){select.focus();select.scrollIntoView({behavior:'smooth',block:'center'});}else alert('The workspace selector is not available yet.');}else if(action==='create'){var create=$('wlCreateBusiness');if(create&&!create.hidden)create.click();else alert('Business creation is available only to the verified platform developer.');}else if(action==='developer'){var box=$('wlDeveloperBox');if(box){box.scrollIntoView({behavior:'smooth',block:'start'});}else alert('The protected Developer Console has not loaded yet. Refresh the page and try again.');}else if(action==='slfa-licensing'){openSlfaLicensing();}else if(action==='notifications'){var bell=$('klNotificationButton');if(bell)bell.click();else alert('The notification centre is still loading. Refresh the page and try again.');}else if(action==='operations'){var ops=$('operationsNavLink');if(ops&&!ops.hidden)ops.click();else alert('Business Operations is not available until a workspace is selected and its access checks finish.');}else if(action==='health'){var health=$('healthReliabilityNavLink');if(health&&!health.hidden)health.click();else if(window.KoromaBusinessHealth&&typeof window.KoromaBusinessHealth.open==='function')window.KoromaBusinessHealth.open();else alert('Business Health & Reliability has not finished loading. Refresh the page and try again.');}else if(action==='storefront'){var store=$('storefrontNavLink');if(store)store.click();else alert('Storefront administration is not available in this workspace.');}});});
+    view.querySelectorAll('[data-cc-action]').forEach(function(b){b.addEventListener('click',function(){var action=b.getAttribute('data-cc-action');if(action==='workspace'){var select=$('wlBusinessSelect');if(select){select.focus();select.scrollIntoView({behavior:'smooth',block:'center'});}else alert('The workspace selector is not available yet.');}else if(action==='create'){var create=$('wlCreateBusiness');if(create&&!create.hidden)create.click();else alert('Business creation is available only to the verified platform developer.');}else if(action==='developer'){var box=$('wlDeveloperBox');if(box){box.scrollIntoView({behavior:'smooth',block:'start'});}else alert('The protected Developer Console has not loaded yet. Refresh the page and try again.');}else if(action==='slfa-licensing'){openSlfaLicensing();}else if(action==='payment-settings'){openPaymentSettings();}else if(action==='notifications'){var bell=$('klNotificationButton');if(bell)bell.click();else alert('The notification centre is still loading. Refresh the page and try again.');}else if(action==='operations'){var ops=$('operationsNavLink');if(ops&&!ops.hidden)ops.click();else alert('Business Operations is not available until a workspace is selected and its access checks finish.');}else if(action==='health'){var health=$('healthReliabilityNavLink');if(health&&!health.hidden)health.click();else if(window.KoromaBusinessHealth&&typeof window.KoromaBusinessHealth.open==='function')window.KoromaBusinessHealth.open();else alert('Business Health & Reliability has not finished loading. Refresh the page and try again.');}else if(action==='storefront'){var store=$('storefrontNavLink');if(store)store.click();else alert('Storefront administration is not available in this workspace.');}});});
   }
   async function openSlfaLicensing(){
     var allowed=await checkAccess(),c=context(),view=$('view');
@@ -90,6 +91,50 @@
       view=$('view');view.innerHTML='<div class="page-title"><div><div class="eyebrow">KOROMA LEONE TECH · PRODUCT LICENSING</div><h1>SLFA Match Operations licences</h1><p>Manage activation, packages, agreement references and validity periods.</p></div></div>'+html;
       view.querySelectorAll('.slfa-license-form').forEach(function(form){form.addEventListener('submit',async function(e){e.preventDefault();var fd=new FormData(form),btn=form.querySelector('button[type="submit"]');btn.disabled=true;try{var response=await c.client.rpc('slfa_match_ops_set_license',{p_business_id:form.dataset.businessId,p_status:fd.get('status'),p_starts_on:fd.get('starts_on')||null,p_valid_until:fd.get('valid_until')||null,p_package_name:fd.get('package_name'),p_seat_limit:Number(fd.get('seat_limit')),p_agreement_reference:fd.get('agreement_reference'),p_notes:fd.get('notes')});if(response.error)throw response.error;await openSlfaLicensing();}catch(error){alert(error.message||'Licence update failed.');btn.disabled=false;}});});
     }catch(error){shell('SLFA Match Operations licensing','The licence manager could not load.','<div class="notice">'+esc(error.message||error)+'</div>');}
+  }
+  async function openPaymentSettings(){
+    var allowed=await checkAccess(),c=context(),view=$('view');
+    if(!allowed||!c.client){shell('Payment settings','Developer access required.','<div class="notice">This screen is restricted to Koroma Leone Tech Developer access.</div>');return;}
+    shell('Payment settings','Loading the account details shown to customers on invoices…','<div class="panel"><h3>Loading…</h3></div>');
+    try{
+      var result=await c.client.from('platform_payment_settings').select('*').maybeSingle();
+      if(result.error)throw result.error;
+      var r=result.data||{};
+      var html='<div class="notice">These are the bank and mobile money account details shown to every customer on their subscription invoice. They are stored only in the database, never in the app\'s source code, and are editable only from this verified developer screen.</div>'+
+        '<div class="panel"><div class="panel-head"><div><h3>Mobile money</h3></div></div>'+
+        '<form id="wlPaymentMobileForm"><div class="form-grid">'+
+        '<div class="field"><label>Network</label><input name="mobile_money_network" maxlength="80" value="'+esc(r.mobile_money_network||'Orange Money')+'" required></div>'+
+        '<div class="field"><label>Account name</label><input name="mobile_money_account_name" maxlength="120" value="'+esc(r.mobile_money_account_name||'Koroma Leone Tech')+'" required></div>'+
+        '<div class="field"><label>Number</label><input name="mobile_money_number" maxlength="80" value="'+esc(r.mobile_money_number||'')+'" required></div>'+
+        '</div><div class="toolbar" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" type="submit">Save mobile money details</button></div></form></div>'+
+        '<div class="panel"><div class="panel-head"><div><h3>Bank transfer</h3><div class="panel-sub">Leave blank to hide bank transfer as a payment option on invoices.</div></div></div>'+
+        '<form id="wlPaymentBankForm"><div class="form-grid">'+
+        '<div class="field"><label>Bank name</label><input name="bank_name" maxlength="100" value="'+esc(r.bank_name||'')+'"></div>'+
+        '<div class="field"><label>Branch</label><input name="bank_branch" maxlength="120" value="'+esc(r.bank_branch||'')+'"></div>'+
+        '<div class="field"><label>Account name</label><input name="bank_account_name" maxlength="120" value="'+esc(r.bank_account_name||'')+'"></div>'+
+        '<div class="field"><label>Account number</label><input name="bank_account_number" maxlength="80" value="'+esc(r.bank_account_number||'')+'"></div>'+
+        '<div class="field full"><label>Extra payment instructions (shown to customers)</label><textarea name="payment_instructions" maxlength="1000">'+esc(r.payment_instructions||'')+'</textarea></div>'+
+        '</div><div class="toolbar" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" type="submit">Save bank details</button></div></form>'+
+        '<p class="panel-sub" style="margin-top:9px">Last updated: '+esc(r.updated_at?new Date(r.updated_at).toLocaleString():'Not recorded')+'</p></div>';
+      view=$('view');view.innerHTML='<div class="page-title"><div><div class="eyebrow">KOROMA LEONE TECH · PAYMENT SETTINGS</div><h1>Payment settings</h1><p>Shown to every customer on their subscription invoice. Stored only in the database.</p></div></div>'+html;
+      function bindSave(formId){
+        var form=$(formId);
+        if(!form)return;
+        form.addEventListener('submit',async function(e){
+          e.preventDefault();
+          var fd=new FormData(form),btn=form.querySelector('button[type="submit"]'),payload={};
+          fd.forEach(function(value,key){payload[key]=value;});
+          btn.disabled=true;
+          try{
+            var response=await c.client.from('platform_payment_settings').update(payload).eq('singleton',true);
+            if(response.error)throw response.error;
+            await openPaymentSettings();
+          }catch(error){alert(error.message||'Could not save payment settings.');btn.disabled=false;}
+        });
+      }
+      bindSave('wlPaymentMobileForm');
+      bindSave('wlPaymentBankForm');
+    }catch(error){shell('Payment settings','This screen could not load.','<div class="notice">'+esc(error.message||error)+'</div>');}
   }
   function openReports(){
     var html='<div class="notice">These are existing reporting modules. This directory groups them in one place; it does not combine their underlying calculations or change their data scope.</div><div class="panel"><div class="panel-head"><div><h3>Reports & analytics</h3><div class="panel-sub">Choose the level of reporting you need.</div></div></div><div class="quick-grid">'+

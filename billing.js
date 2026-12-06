@@ -12,7 +12,24 @@
   let selectedCurrency = 'SLE';
   let selectedCycle = 'monthly';
   let lastWorkspaceId = null;
-  const orangeMoneyNumber = '075075818';
+  // Defaults shown until the platform developer sets public.platform_payment_settings
+  // in the database (System settings → Payment settings). No bank account number
+  // is ever hardcoded here or committed to the public repository; see migration
+  // 20261206220000_platform_payment_settings.sql.
+  const paymentFallback = { mobile_money_network:'Orange Money', mobile_money_account_name:'Koroma Leone Tech', mobile_money_number:'075075818', bank_name:'', bank_account_name:'', bank_account_number:'', bank_branch:'', payment_instructions:'' };
+  function mergePaymentSettings(row) {
+    const r = row || {};
+    return {
+      mobile_money_network: r.mobile_money_network || paymentFallback.mobile_money_network,
+      mobile_money_account_name: r.mobile_money_account_name || paymentFallback.mobile_money_account_name,
+      mobile_money_number: r.mobile_money_number || paymentFallback.mobile_money_number,
+      bank_name: r.bank_name || '',
+      bank_account_name: r.bank_account_name || '',
+      bank_account_number: r.bank_account_number || '',
+      bank_branch: r.bank_branch || '',
+      payment_instructions: r.payment_instructions || ''
+    };
+  }
 
   const style = document.createElement('style');
   style.textContent = `
@@ -83,7 +100,7 @@
           return `<article class="wl-plan ${p.code==='professional'?'featured':''}"><h3>${esc(p.name)}</h3><p>${esc(p.description)}</p><div class="wl-plan-price">${money(amount,currency)} <small>/ ${cycle==='annual'?'year':'month'}</small></div><div class="panel-sub">${p.max_users} employees · ${p.max_branches} branch(es)</div><ul>${p.features.map(f=>'<li>'+esc(f)+'</li>').join('')}</ul><button class="btn primary" type="button" disabled>Set up business to subscribe</button></article>`;
         }).join('')}</div>
         <div class="wl-billing-note">Eligible accounts receive one free 7-day Professional trial for their first business workspace. Each account can claim the trial only once; additional workspaces require a paid subscription. No payment details are required to start the trial.</div>
-        <div class="wl-orange-money"><strong>How to pay by Orange Money</strong><br>1. Sign in and create or select your business workspace.<br>2. Choose a plan and request an invoice before sending money.<br>3. Pay the exact invoice amount to <strong>${orangeMoneyNumber}</strong> through Orange Money.<br>4. Return to the invoice and submit your transaction reference and exact amount.<br>5. Your subscription is activated only after manual payment verification. Do not send money without an invoice.</div>
+        <div class="wl-orange-money"><strong>How to pay</strong><br>1. Sign in and create or select your business workspace.<br>2. Choose a plan and request an invoice before sending money.<br>3. Pay the exact invoice amount using the mobile money or bank details shown on your invoice (sign in to see the current account details).<br>4. Return to the invoice and submit your transaction reference and exact amount.<br>5. Your subscription is activated only after manual payment verification. Do not send money without an invoice.</div>
       </div>`;
     document.getElementById('wlBillCurrency').onchange=e=>{selectedCurrency=e.target.value;renderCataloguePreview(view,message)};
     document.getElementById('wlBillCycle').onchange=e=>{selectedCycle=e.target.value;renderCataloguePreview(view,message)};
@@ -105,16 +122,21 @@
       const accessResult=await sb.rpc('get_business_subscription_access',{p_business_id:active.id});
       if(accessResult.error)throw accessResult.error;
       const access=accessResult.data||{};
-      const [planResult,subResult,invoiceResult]=await Promise.all([
+      const [planResult,subResult,invoiceResult,paymentSettingsResult]=await Promise.all([
         sb.from('subscription_plans').select('*').eq('is_active',true).order('display_order'),
         sb.from('business_subscriptions').select('*').eq('business_id',active.id).maybeSingle(),
-        sb.from('subscription_invoices').select('*').eq('business_id',active.id).order('created_at',{ascending:false}).limit(12)
+        sb.from('subscription_invoices').select('*').eq('business_id',active.id).order('created_at',{ascending:false}).limit(12),
+        sb.from('platform_payment_settings').select('*').maybeSingle()
       ]);
       if(planResult.error)throw planResult.error;
       if(subResult.error)throw subResult.error;
       if(invoiceResult.error)throw invoiceResult.error;
+      // Payment settings are not critical-path: if the table/migration isn't
+      // applied yet, fall back to the defaults rather than blocking billing.
       const plans=planResult.data?.length?planResult.data:plansFallback;
       const sub=subResult.data, invoices=invoiceResult.data||[];
+      const payment=mergePaymentSettings(paymentSettingsResult?.error?null:paymentSettingsResult?.data);
+      const hasBankDetails=Boolean(payment.bank_account_number&&payment.bank_name);
       // The permanent owner exemption is recognized only for the designated
       // platform workspace AND its verified database exemption flag.
       const ownerExempt = active.id === '50b69fb6-688c-4f28-8755-12cb5c34dc77' && sub?.subscription_exempt === true;
@@ -189,20 +211,22 @@
         </div>
         <section class="wl-payment-guide" aria-labelledby="wlPaymentGuideTitle">
           <h3 id="wlPaymentGuideTitle">How to pay for your Koroma Leone subscription</h3>
-          <p>Use Orange Money to pay an invoice for this business workspace. Follow these steps carefully:</p>
+          <p>Pay an invoice for this business workspace using ${esc(payment.mobile_money_network)}${hasBankDetails?' or bank transfer':''}. Follow these steps carefully:</p>
           <ol>
             <li>Choose your subscription plan above and tap <strong>Request invoice</strong>.</li>
             <li>Open the invoice below and confirm its currency and exact amount due.</li>
-            <li>Send that exact amount through Orange Money to the number shown here.</li>
-            <li>Keep the Orange Money transaction ID/reference from your successful transfer.</li>
-            <li>Return to the invoice, select <strong>Orange Money</strong>, enter the transaction reference and exact amount, then tap <strong>Submit reference</strong>.</li>
+            <li>Send that exact amount to the account shown here.</li>
+            <li>Keep the transaction ID/reference or bank slip from your successful transfer.</li>
+            <li>Return to the invoice, select your payment method, enter the transaction reference and exact amount, then tap <strong>Submit reference</strong>.</li>
             <li>Koroma Leone will check the payment. Your subscription becomes active only after the payment is verified by the platform developer.</li>
           </ol>
-          <div class="wl-payment-number">075075818</div>
+          <div class="wl-payment-number">${esc(payment.mobile_money_network)} · ${esc(payment.mobile_money_number)} (${esc(payment.mobile_money_account_name)})</div>
+          ${hasBankDetails?`<div class="wl-payment-number" style="margin-top:8px">Bank transfer · ${esc(payment.bank_name)}${payment.bank_branch?' ('+esc(payment.bank_branch)+')':''}<br>Account name: ${esc(payment.bank_account_name)}<br>Account number: ${esc(payment.bank_account_number)}</div>`:''}
+          ${payment.payment_instructions?`<div class="panel-sub" style="margin-top:8px">${esc(payment.payment_instructions)}</div>`:''}
           <div class="wl-payment-warning"><strong>Important:</strong> Submit a reference only after you have completed the transfer. Do not send money without an invoice. A submitted reference is not proof of receipt, and it does not activate your subscription automatically.</div>
         </section>
         <div class="panel"><div class="panel-head"><div><h3>Invoices and payment records</h3><div class="panel-sub">Your workspace's subscription invoices and submitted payment references</div></div></div>
-          ${invoices.length?invoices.map(inv=>`<div class="panel" style="box-shadow:none;border:1px solid #e9edf3;margin:10px 0;padding:14px"><div class="panel-head"><div><b>${esc(inv.invoice_number)}</b><div class="panel-sub">${esc(inv.plan_code)} · ${esc(inv.billing_cycle)} · due ${new Date(inv.due_at).toLocaleDateString()}</div></div><div style="text-align:right"><b>${money(inv.amount_due,inv.currency_code)}</b><div>${statusPill(inv.status)}</div></div></div>${['pending','awaiting_verification'].includes(inv.status)?`<div class="wl-orange-money"><strong>Orange Money payment instructions</strong><br>1. Send <strong>${money(inv.amount_due,inv.currency_code)}</strong> to <strong>${orangeMoneyNumber}</strong> using Orange Money.<br>2. Enter the transaction reference and exact amount below.<br>3. Submit the reference. Koroma Leone will verify it manually before activating your subscription.</div><form class="wl-pay-form" data-pay-invoice="${esc(inv.id)}"><label>Payment method<select name="provider" required><option value="Orange Money">Orange Money · 075075818</option><option>Afrimoney</option><option>Bank transfer</option><option>Cash / manual</option></select></label><label>Transaction reference<input name="reference" required minlength="3" placeholder="Enter Orange Money transaction ID"></label><label>Exact amount<input name="amount" required type="number" min="0.01" step="0.01" value="${esc(inv.amount_due)}"></label><button class="btn primary" type="submit">Submit reference</button></form>`:'<div class="panel-sub">No payment action is required for this invoice.</div>'}</div>`).join(''):'<div class="empty">No subscription invoices have been created for this business.</div>'}
+          ${invoices.length?invoices.map(inv=>`<div class="panel" style="box-shadow:none;border:1px solid #e9edf3;margin:10px 0;padding:14px"><div class="panel-head"><div><b>${esc(inv.invoice_number)}</b><div class="panel-sub">${esc(inv.plan_code)} · ${esc(inv.billing_cycle)} · due ${new Date(inv.due_at).toLocaleDateString()}</div></div><div style="text-align:right"><b>${money(inv.amount_due,inv.currency_code)}</b><div>${statusPill(inv.status)}</div></div></div>${['pending','awaiting_verification'].includes(inv.status)?`<div class="wl-orange-money"><strong>Payment instructions</strong><br>1. Send <strong>${money(inv.amount_due,inv.currency_code)}</strong> to <strong>${esc(payment.mobile_money_number)}</strong> using ${esc(payment.mobile_money_network)}${hasBankDetails?`, or transfer it to ${esc(payment.bank_name)} account ${esc(payment.bank_account_number)} (${esc(payment.bank_account_name)})`:''}.<br>2. Enter the transaction reference and exact amount below.<br>3. Submit the reference. Koroma Leone will verify it manually before activating your subscription.</div><form class="wl-pay-form" data-pay-invoice="${esc(inv.id)}"><label>Payment method<select name="provider" required><option value="${esc(payment.mobile_money_network)}">${esc(payment.mobile_money_network)} · ${esc(payment.mobile_money_number)}</option><option>Afrimoney</option>${hasBankDetails?`<option value="Bank transfer">Bank transfer · ${esc(payment.bank_name)}</option>`:'<option>Bank transfer</option>'}<option>Cash / manual</option></select></label><label>Transaction reference<input name="reference" required minlength="3" placeholder="Enter transaction ID or bank slip reference"></label><label>Exact amount<input name="amount" required type="number" min="0.01" step="0.01" value="${esc(inv.amount_due)}"></label><button class="btn primary" type="submit">Submit reference</button></form>`:'<div class="panel-sub">No payment action is required for this invoice.</div>'}</div>`).join(''):'<div class="empty">No subscription invoices have been created for this business.</div>'}
         </div>
         <div id="wlBillingDeveloper"></div>`;
       document.getElementById('wlBillCurrency').onchange=e=>{selectedCurrency=e.target.value;render()};
