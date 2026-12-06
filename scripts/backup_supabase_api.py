@@ -20,10 +20,30 @@ OUT = Path(os.environ.get("BACKUP_DATA_DIR", "backup/data"))
 OUT.mkdir(parents=True, exist_ok=True)
 HEADERS = {"apikey": KEY, "Authorization": f"Bearer {KEY}", "Accept": "application/json"}
 
+def open_with_retry(request, timeout=120):
+    """Retry transient DNS, connection, timeout and service errors with a bounded backoff."""
+    retryable_statuses = {408, 425, 429, 500, 502, 503, 504}
+    last_error = None
+    for attempt in range(5):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in retryable_statuses or attempt == 4:
+                raise
+            last_error = exc
+            exc.close()
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as exc:
+            if attempt == 4:
+                raise RuntimeError(f"Supabase connection failed after 5 attempts: {exc}") from exc
+            last_error = exc
+        delay = min(30, 2 ** attempt)
+        print(f"Temporary Supabase network error (attempt {attempt + 1}/5); retrying in {delay}s: {last_error}", file=sys.stderr)
+        time.sleep(delay)
+    raise RuntimeError(f"Supabase connection failed after retries: {last_error}")
 def get_json(url, headers=None):
     req = urllib.request.Request(url, headers={**HEADERS, **(headers or {})})
     try:
-        with urllib.request.urlopen(req, timeout=120) as response:
+        with open_with_retry(req, timeout=120) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read(2000).decode(errors="replace")
