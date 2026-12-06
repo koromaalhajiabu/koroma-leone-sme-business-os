@@ -440,10 +440,20 @@
         <div class="wl-dev-health-foot">Database resource metrics and infrastructure uptime remain available in Supabase Dashboard Observability.</div>
         <a href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/observability" target="_blank" rel="noopener">Open Supabase Observability ↗</a>
       </div>
-      <div class="wl-dev-tool-card wl-dev-audit-card">
-        <div class="wl-dev-health-head"><div><span class="wl-dev-tool-kicker">SECURITY &amp; ACCOUNTABILITY</span><h3>Recent administrator activity</h3><p>Latest recorded platform-level actions.</p></div><button id="wlDevAuditRefresh" type="button">Refresh activity</button></div>
-        <div id="wlDevAuditResults">Loading recent audit activity…</div>
-      </div>`;
+      <details class="wl-dev-tool-card wl-dev-audit-card" id="wlDevAuditDetails">
+        <summary class="wl-dev-audit-summary">
+          <span class="wl-dev-audit-summary-copy">
+            <span class="wl-dev-tool-kicker">SECURITY &amp; ACCOUNTABILITY</span>
+            <strong>Recent administrator activity</strong>
+            <small>Latest recorded platform-level actions · Open to review</small>
+          </span>
+          <span class="wl-dev-audit-summary-side"><span>VIEW ACTIVITY</span><span class="wl-dev-audit-chevron" aria-hidden="true">⌄</span></span>
+        </summary>
+        <div class="wl-dev-audit-content">
+          <div class="wl-dev-audit-toolbar"><span>Platform audit history</span><button id="wlDevAuditRefresh" type="button">Refresh activity</button></div>
+          <div id="wlDevAuditResults" aria-live="polite">Open this section to load recent audit activity.</div>
+        </div>
+      </details>`;
     const commandStyle = document.createElement('style');
     commandStyle.textContent = `
       #wlDeveloperBox .wl-dev-command-tools{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 16px}
@@ -466,7 +476,20 @@
       #wlDeveloperBox .wl-dev-health-item[data-state="error"] strong{color:#ffb3b8}
       #wlDeveloperBox .wl-dev-health-foot{margin:9px 0 5px;color:#aebdd0;font-size:9px;line-height:1.4}
       #wlDeveloperBox .wl-dev-tool-card>a{color:#f0d28b;font-size:10px;font-weight:800}
-      #wlDeveloperBox .wl-dev-audit-card{grid-column:1/-1}
+      #wlDeveloperBox .wl-dev-audit-card{grid-column:1/-1;padding:0;overflow:hidden}
+      #wlDeveloperBox .wl-dev-audit-summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;cursor:pointer;min-height:62px}
+      #wlDeveloperBox .wl-dev-audit-summary::-webkit-details-marker{display:none}
+      #wlDeveloperBox .wl-dev-audit-summary::marker{content:""}
+      #wlDeveloperBox .wl-dev-audit-summary-copy{display:grid;gap:3px;min-width:0}
+      #wlDeveloperBox .wl-dev-audit-summary-copy strong{font-size:12px;color:#f2d99e}
+      #wlDeveloperBox .wl-dev-audit-summary-copy small{font-size:10px;color:#b9c7d8;line-height:1.4}
+      #wlDeveloperBox .wl-dev-audit-summary-side{display:flex;align-items:center;gap:9px;color:#d6b66f;font-size:8px;font-weight:900;letter-spacing:.6px;white-space:nowrap}
+      #wlDeveloperBox .wl-dev-audit-chevron{display:grid;place-items:center;width:25px;height:25px;border:1px solid #536980;border-radius:8px;color:#f2d99e;font-size:16px;transition:transform .18s ease}
+      #wlDeveloperBox .wl-dev-audit-card[open] .wl-dev-audit-chevron{transform:rotate(180deg)}
+      #wlDeveloperBox .wl-dev-audit-summary:hover{background:rgba(255,255,255,.035)}
+      #wlDeveloperBox .wl-dev-audit-content{padding:0 15px 14px;border-top:1px solid #40536a}
+      #wlDeveloperBox .wl-dev-audit-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;color:#d5deea;font-size:10px;font-weight:800}
+      #wlDeveloperBox .wl-dev-audit-toolbar button{margin:0;min-height:30px;padding:6px 10px;font-size:10px}
       #wlDeveloperBox .wl-dev-audit-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:9px 0;border-top:1px solid #40536a}
       #wlDeveloperBox .wl-dev-audit-row:first-child{border-top:0}
       #wlDeveloperBox .wl-dev-audit-row strong{display:block;color:#fff;font-size:11px;overflow-wrap:anywhere}
@@ -523,8 +546,14 @@
     globalSearchInput?.addEventListener('input', renderDeveloperGlobalSearch);
     $('wlDevHealthRefresh').onclick = runDeveloperHealthChecks;
     $('wlDevAuditRefresh').onclick = loadDeveloperAuditActivity;
+    const developerAuditDetails = $('wlDevAuditDetails');
+    developerAuditDetails?.addEventListener('toggle', () => {
+      if (developerAuditDetails.open && developerAuditDetails.dataset.loaded !== 'true') {
+        developerAuditDetails.dataset.loaded = 'true';
+        loadDeveloperAuditActivity();
+      }
+    });
     runDeveloperHealthChecks();
-    loadDeveloperAuditActivity();
     $('wlDevApprovalRefresh').onclick = loadDeveloperApprovals;
     $('wlDevQuickRefresh').onclick = loadDeveloperDashboard;
     dev.addEventListener('click', event => {
@@ -1243,7 +1272,7 @@
     await loadDeveloperLeagueAdmins();
     renderDeveloperGlobalSearch();
     runDeveloperHealthChecks();
-    loadDeveloperAuditActivity();
+    // Administrator activity stays collapsed and is loaded only when opened.
   }
   async function loadDeveloperLeagues() {
     const host = $('wlDevLeagues');
