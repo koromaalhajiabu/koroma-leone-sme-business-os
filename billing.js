@@ -54,6 +54,8 @@
     .wl-pay-form{display:grid;grid-template-columns:1fr 1.2fr 1fr auto;gap:7px;align-items:end;min-width:520px}
     .wl-pay-form label{display:grid;gap:4px;font-size:10px;color:#657187;font-weight:700}
     .wl-pay-form input,.wl-pay-form select{width:100%;min-width:0;padding:9px;border:1px solid #dfe5ee;border-radius:8px;background:#fff;color:#24334a}
+    .wl-pay-form input[type=file]{font-size:11px;background:#f8fafc}
+    .wl-receipt-hint{display:block;color:#718096;font-size:10px;align-self:center}
     .wl-billing-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:13px 0}
     .wl-billing-metric{background:#f7f9fc;border:1px solid #e8edf4;border-radius:12px;padding:13px}
     .wl-billing-metric small{display:block;color:#718096;font-size:10px}.wl-billing-metric strong{display:block;margin-top:6px;font-size:19px;color:#17243a}
@@ -122,19 +124,21 @@
       const accessResult=await sb.rpc('get_business_subscription_access',{p_business_id:active.id});
       if(accessResult.error)throw accessResult.error;
       const access=accessResult.data||{};
-      const [planResult,subResult,invoiceResult,paymentSettingsResult]=await Promise.all([
+      const [planResult,subResult,invoiceResult,paymentSettingsResult,paymentHistoryResult]=await Promise.all([
         sb.from('subscription_plans').select('*').eq('is_active',true).order('display_order'),
         sb.from('business_subscriptions').select('*').eq('business_id',active.id).maybeSingle(),
         sb.from('subscription_invoices').select('*').eq('business_id',active.id).order('created_at',{ascending:false}).limit(12),
-        sb.rpc('get_public_platform_payment_instructions')
+        sb.rpc('get_public_platform_payment_instructions'),
+        sb.from('subscription_payments').select('invoice_id,provider,payment_reference,amount,currency_code,status,review_notes,submitted_at,reviewed_at').eq('business_id',active.id).order('submitted_at',{ascending:false}).limit(20)
       ]);
       if(planResult.error)throw planResult.error;
       if(subResult.error)throw subResult.error;
       if(invoiceResult.error)throw invoiceResult.error;
+      if(paymentHistoryResult.error)throw paymentHistoryResult.error;
       // Payment settings are not critical-path: if the table/migration isn't
       // applied yet, fall back to the defaults rather than blocking billing.
       const plans=planResult.data?.length?planResult.data:plansFallback;
-      const sub=subResult.data, invoices=invoiceResult.data||[];
+      const sub=subResult.data, invoices=invoiceResult.data||[], paymentHistory=paymentHistoryResult.data||[];
       const payment=mergePaymentSettings(paymentSettingsResult?.error?null:paymentSettingsResult?.data);
       const hasBankDetails=Boolean(payment.bank_account_number&&payment.bank_name);
       // The permanent owner exemption is recognized only for the designated
@@ -225,20 +229,50 @@
           ${payment.payment_instructions?`<div class="panel-sub" style="margin-top:8px">${esc(payment.payment_instructions)}</div>`:''}
           <div class="wl-payment-warning"><strong>Important:</strong> Submit a reference only after you have completed the transfer. Do not send money without an invoice. A submitted reference is not proof of receipt, and it does not activate your subscription automatically.</div>
         </section>
-        <div class="panel"><div class="panel-head"><div><h3>Invoices and payment records</h3><div class="panel-sub">Your workspace's subscription invoices and submitted payment references</div></div></div>
-          ${invoices.length?invoices.map(inv=>`<div class="panel" style="box-shadow:none;border:1px solid #e9edf3;margin:10px 0;padding:14px"><div class="panel-head"><div><b>${esc(inv.invoice_number)}</b><div class="panel-sub">${esc(inv.plan_code)} · ${esc(inv.billing_cycle)} · due ${new Date(inv.due_at).toLocaleDateString()}</div></div><div style="text-align:right"><b>${money(inv.amount_due,inv.currency_code)}</b><div>${statusPill(inv.status)}</div></div></div>${['pending','awaiting_verification'].includes(inv.status)?`<div class="wl-orange-money"><strong>Payment instructions</strong><br>1. Send <strong>${money(inv.amount_due,inv.currency_code)}</strong> to <strong>${esc(payment.mobile_money_number)}</strong> using ${esc(payment.mobile_money_network)}${hasBankDetails?`, or transfer it to ${esc(payment.bank_name)} account ${esc(payment.bank_account_number)} (${esc(payment.bank_account_name)})`:''}.<br>2. Enter the transaction reference and exact amount below.<br>3. Submit the reference. Koroma Leone will verify it manually before activating your subscription.</div><form class="wl-pay-form" data-pay-invoice="${esc(inv.id)}"><label>Payment method<select name="provider" required><option value="${esc(payment.mobile_money_network)}">${esc(payment.mobile_money_network)} · ${esc(payment.mobile_money_number)}</option><option>Afrimoney</option>${hasBankDetails?`<option value="Bank transfer">Bank transfer · ${esc(payment.bank_name)}</option>`:'<option>Bank transfer</option>'}<option>Cash / manual</option></select></label><label>Transaction reference<input name="reference" required minlength="3" placeholder="Enter transaction ID or bank slip reference"></label><label>Exact amount<input name="amount" required type="number" min="0.01" step="0.01" value="${esc(inv.amount_due)}"></label><button class="btn primary" type="submit">Submit reference</button></form>`:'<div class="panel-sub">No payment action is required for this invoice.</div>'}</div>`).join(''):'<div class="empty">No subscription invoices have been created for this business.</div>'}
+        <div class="panel"><div class="panel-head"><div><h3>Invoices and payment records</h3><div class="panel-sub">Your workspace's subscription invoices, receipt evidence and payment review history</div></div></div>
+          ${invoices.length?invoices.map(inv=>`<div class="panel" style="box-shadow:none;border:1px solid #e9edf3;margin:10px 0;padding:14px"><div class="panel-head"><div><b>${esc(inv.invoice_number)}</b><div class="panel-sub">${esc(inv.plan_code)} · ${esc(inv.billing_cycle)} · due ${new Date(inv.due_at).toLocaleDateString()}</div></div><div style="text-align:right"><b>${money(inv.amount_due,inv.currency_code)}</b><div>${statusPill(inv.status)}</div></div></div>${inv.status==='pending'?`<div class="wl-orange-money"><strong>Payment instructions</strong><br>1. Send <strong>${money(inv.amount_due,inv.currency_code)}</strong> to <strong>${esc(payment.mobile_money_number)}</strong> using ${esc(payment.mobile_money_network)}${hasBankDetails?`, or transfer it to ${esc(payment.bank_name)} account ${esc(payment.bank_account_number)} (${esc(payment.bank_account_name)})`:''}.<br>2. Enter the transaction reference and exact amount below.<br>3. Submit the reference. Koroma Leone will verify it manually before activating your subscription.</div><form class="wl-pay-form" data-pay-invoice="${esc(inv.id)}"><label>Payment method<select name="provider" required><option value="${esc(payment.mobile_money_network)}">${esc(payment.mobile_money_network)} · ${esc(payment.mobile_money_number)}</option><option>Afrimoney</option>${hasBankDetails?`<option value="Bank transfer">Bank transfer · ${esc(payment.bank_name)}</option>`:'<option>Bank transfer</option>'}<option>Cash / manual</option></select></label><label>Transaction reference<input name="reference" required minlength="3" placeholder="Enter transaction ID or bank slip reference"></label><label>Exact amount<input name="amount" required type="number" min="0.01" step="0.01" value="${esc(inv.amount_due)}"></label><label>Payment receipt<input name="receipt" required type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><small class="wl-receipt-hint">Attach a PDF or image receipt (maximum 8 MB).</small><button class="btn primary" type="submit">Submit payment evidence</button></form>`:inv.status==='awaiting_verification'?'<div class="wl-billing-note">Your payment reference and receipt have been submitted. The payment is awaiting manual verification. Your subscription is not active until the payment is approved.</div>':'<div class="panel-sub">This invoice is not currently payable.</div>'}</div>`).join(''):'<div class="empty">No subscription invoices have been created for this business.</div>'}
         </div>
         <div id="wlBillingDeveloper"></div>`;
       document.getElementById('wlBillCurrency').onchange=e=>{selectedCurrency=e.target.value;render()};
       document.getElementById('wlBillCycle').onchange=e=>{selectedCycle=e.target.value;render()};
       view.querySelectorAll('[data-request-plan]').forEach(button=>button.onclick=()=>requestPlan(button.dataset.requestPlan,active.id));
       view.querySelectorAll('[data-pay-invoice]').forEach(form=>form.onsubmit=async e=>{
-        e.preventDefault();const data=Object.fromEntries(new FormData(form).entries());
-        const amount=Number(data.amount);
+        e.preventDefault();
+        const data=Object.fromEntries(new FormData(form).entries());
+        const amount=Number(data.amount), file=form.querySelector('input[name="receipt"]')?.files?.[0];
         if(!Number.isFinite(amount)||amount<=0){toast('Enter a valid payment amount.');return}
-        const {error}=await sb.rpc('submit_subscription_payment',{p_invoice_id:form.dataset.payInvoice,p_provider:data.provider,p_payment_reference:data.reference,p_amount:amount});
-        if(error){toast('Payment reference not submitted: '+error.message);return}
-        toast('Payment reference submitted for verification. Your plan is not activated yet.');render();
+        if(!file){toast('Attach your payment receipt before submitting.');return}
+        const allowed=['application/pdf','image/jpeg','image/png','image/webp'];
+        if(!allowed.includes(file.type)){toast('Use a PDF, JPG, PNG or WEBP receipt.');return}
+        if(file.size>8*1024*1024){toast('The payment receipt must be 8 MB or smaller.');return}
+        const extension=({ 'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp' })[file.type];
+        const token=window.crypto?.randomUUID?.()||(''+Date.now()+'-'+Math.random().toString(16).slice(2));
+        const receiptPath=active.id+'/'+form.dataset.payInvoice+'/'+Date.now()+'-'+token+'.'+extension;
+        const button=form.querySelector('button[type="submit"]');
+        if(button){button.disabled=true;button.textContent='Uploading receipt…'}
+        try{
+          const {error:uploadError}=await sb.storage.from('subscription-payment-proofs').upload(receiptPath,file,{
+            cacheControl:'3600',upsert:false,contentType:file.type
+          });
+          if(uploadError)throw uploadError;
+          if(button)button.textContent='Submitting for verification…';
+          const {error:submitError}=await sb.rpc('submit_subscription_payment',{
+            p_invoice_id:form.dataset.payInvoice,
+            p_provider:data.provider,
+            p_payment_reference:data.reference,
+            p_amount:amount,
+            p_receipt_path:receiptPath
+          });
+          if(submitError){
+            await sb.storage.from('subscription-payment-proofs').remove([receiptPath]).catch(()=>{});
+            throw submitError;
+          }
+          toast('Payment evidence submitted. Your subscription will activate after manual verification.');
+          await render();
+        }catch(error){
+          toast('Payment submission failed: '+(error?.message||String(error)));
+          if(button){button.disabled=false;button.textContent='Submit payment evidence'}
+        }
       });
       await renderDeveloperOverview(sb);
     } catch(error) {
@@ -307,6 +341,11 @@
       return;
     }
     const d=billingResult.data||{};
+    const pendingPayments=await Promise.all((Array.isArray(d.pending)?d.pending:[]).map(async payment=>{
+      if(!payment.receipt_path)return {...payment,receipt_url:null};
+      const {data,error}=await sb.storage.from('subscription-payment-proofs').createSignedUrl(payment.receipt_path,300);
+      return {...payment,receipt_url:error?null:data?.signedUrl||null};
+    }));
     const directory=directoryResult.data||{};
     const allWorkspaces=Array.isArray(directory.businesses)?directory.businesses:[];
     const customers=allWorkspaces.filter(b=>b.id!=='50b69fb6-688c-4f28-8755-12cb5c34dc77');
@@ -355,7 +394,7 @@
       <p id="wlCustomerEmpty" class="panel-sub" style="display:none;margin-top:10px">No customer workspaces match your search.</p>
       ${directoryResult.error?'<div class="wl-billing-note">Customer directory could not be loaded: '+esc(directoryResult.error.message)+'. The billing totals above are still available.</div>':''}
       <h3 style="margin:20px 0 5px">Pending payment verification</h3>
-      ${(d.pending||[]).length?(d.pending||[]).map(p=>`<div class="wl-review-row"><div><b>${esc(p.business_name)}</b><small>${esc(p.invoice_number)} · ${esc(p.plan_code)} · ${esc(p.provider)} · Ref: ${esc(p.reference)}</small><small>${money(p.amount,p.currency_code)} · submitted ${new Date(p.submitted_at).toLocaleString()}</small></div><div><button class="btn primary small" data-review-payment="${esc(p.payment_id)}" data-approve="true">Verify & activate</button> <button class="btn danger small" data-review-payment="${esc(p.payment_id)}" data-approve="false">Reject</button></div></div>`).join(''):'<div class="empty">No payment references are awaiting verification.</div>'}
+      ${pendingPayments.length?pendingPayments.map(p=>`<div class="wl-review-row"><div><b>${esc(p.business_name)}</b><small>${esc(p.invoice_number)} · ${esc(p.plan_code)} · ${esc(p.provider)} · Ref: ${esc(p.reference)}</small><small>${money(p.amount,p.currency_code)} · submitted ${new Date(p.submitted_at).toLocaleString()}</small><small>${p.receipt_url?'<a href="'+esc(p.receipt_url)+'" target="_blank" rel="noopener noreferrer">Open private payment receipt</a>':'No receipt link available for this submission'}</small></div><div><button class="btn primary small" data-review-payment="${esc(p.payment_id)}" data-approve="true">Verify & activate</button> <button class="btn danger small" data-review-payment="${esc(p.payment_id)}" data-approve="false">Reject</button></div></div>`).join(''):'<div class="empty">No payment references are awaiting verification.</div>'}
       <p class="panel-sub">Revenue totals include only verified customer payments. Koroma Leone's permanently exempt owner workspace is excluded. Payment-provider APIs are not connected; payment verification remains manual.</p>
     </div>`;
     await renderDeveloperPaymentSettings(sb);
@@ -377,8 +416,9 @@
     document.getElementById('wlCustomerRefresh')?.addEventListener('click',()=>render());
     host.querySelectorAll('[data-review-payment]').forEach(button=>button.onclick=async()=>{
       const approve=button.dataset.approve==='true';
-      const notes=prompt(approve?'Optional verification note:':'Reason for rejecting this payment:','');
+      const notes=prompt(approve?'Optional verification note:':'Reason for rejecting this payment (required):','');
       if(notes===null)return;
+      if(!approve&&!notes.trim()){toast('Enter a rejection reason before continuing.');return}
       const {data:result,error:reviewError}=await sb.rpc('review_subscription_payment',{
         p_payment_id:button.dataset.reviewPayment,p_approve:approve,p_notes:notes
       });
