@@ -657,7 +657,7 @@
   }
   async function createBankAccount(){
     if(!['owner','admin','accountant'].includes(memberRole))return say('Only a business owner, admin or accountant can save bank payment details.',true);
-    const account_name=document.getElementById('wlOpsBankName').value.trim(),institution_name=document.getElementById('wlOpsBankInstitution').value.trim(),account_type=document.getElementById('wlOpsBankType').value,fullNumber=document.getElementById('wlOpsBankNumber').value.trim().replace(/[\\s-]/g,''),currency=document.getElementById('wlOpsBankCurrency').value,typedLast4=document.getElementById('wlOpsBankLast4').value.trim(),account_last4=fullNumber?fullNumber.slice(-4):(typedLast4||null);
+    const account_name=document.getElementById('wlOpsBankName').value.trim(),institution_name=document.getElementById('wlOpsBankInstitution').value.trim(),account_type=document.getElementById('wlOpsBankType').value,fullNumber=document.getElementById('wlOpsBankNumber').value.trim().replace(/[\s-]/g,''),currency=document.getElementById('wlOpsBankCurrency').value,typedLast4=document.getElementById('wlOpsBankLast4').value.trim(),account_last4=fullNumber?fullNumber.slice(-4):(typedLast4||null);
     if(account_name.length<2||institution_name.length<2)return say('Enter the exact account holder name and bank/provider.',true);
     if(fullNumber&&!/^[0-9]{5,34}$/.test(fullNumber))return say('Enter a valid account number using 5–34 digits.',true);
     if(fullNumber&&!currency)return say('Choose the account currency before saving private payment details.',true);
