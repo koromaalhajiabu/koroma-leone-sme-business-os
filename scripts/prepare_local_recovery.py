@@ -83,6 +83,19 @@ CREATE TABLE IF NOT EXISTS auth.users (
   is_anonymous boolean NOT NULL DEFAULT false
 );""",
         """
+ALTER TABLE auth.users
+  ADD COLUMN IF NOT EXISTS email_confirmed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS confirmed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS phone text,
+  ADD COLUMN IF NOT EXISTS phone_confirmed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS last_sign_in_at timestamptz,
+  ADD COLUMN IF NOT EXISTS email_change_sent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS phone_change text,
+  ADD COLUMN IF NOT EXISTS phone_change_token text,
+  ADD COLUMN IF NOT EXISTS phone_change_sent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS is_anonymous boolean NOT NULL DEFAULT false;
+""",
+        """
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
 AS $fn$
