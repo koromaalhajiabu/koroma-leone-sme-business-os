@@ -197,7 +197,7 @@ function renderEditor(){
  '<label class="kps-field"><span>Crop ratio</span><select id="kpsCropRatio"><option value="original">Original</option><option value="1:1">Square 1:1</option><option value="4:5">Portrait 4:5</option><option value="3:4">Portrait 3:4</option><option value="16:9">Landscape 16:9</option><option value="4:3">Landscape 4:3</option><option value="passport">Passport 35:45</option></select></label></div><div class="kps-editor-toolbar"><button class="kps-btn soft" type="button" data-kps-preset="natural">Natural</button><button class="kps-btn soft" type="button" data-kps-preset="vivid">Vivid</button><button class="kps-btn soft" type="button" data-kps-preset="portrait">Portrait soft</button><button class="kps-btn soft" type="button" data-kps-preset="mono">Black &amp; white</button></div><p class="kps-note">Soft focus affects the whole image; it is not face-aware beauty retouching. Review the result before saving.</p>')+
  panel('Change background / location','Remove a portrait background, then use a studio preset or upload a photo of any place.','<label class="kps-field"><span>Background scene</span><select id="kpsBgMode"><option value="original">Keep original</option><option value="transparent">Transparent</option><option value="blur">Blur original background</option><option value="white">Clean white studio</option><option value="warm">Warm studio</option><option value="cool">Cool grey studio</option><option value="navy">Midnight blue</option><option value="teal">Emerald studio</option><option value="sunset">Sunset gradient</option><option value="custom">Uploaded place / custom scene</option></select></label><label class="kps-field" style="margin-top:10px"><span>Upload any location photograph</span><input type="file" id="kpsBgFile" accept="image/jpeg,image/png,image/webp,image/avif"></label><p class="kps-sub">Upload a beach, city, landmark, office, garden, hotel, home or other scene image you have permission to use.</p><div class="kps-ai-note">AI cut-out is designed for portraits of people. Fine hair, transparent materials and complex edges may need manual professional retouching.</div>')+
  panel('Text & animation','Add a title and export a short motion-photo clip.','<label class="kps-field"><span>Text overlay</span><input id="kpsEditorText" maxlength="70" placeholder="Name / event title"></label><label class="kps-field" style="margin-top:9px"><span>Text colour</span><input type="color" id="kpsEditorTextColor" value="#ffffff"></label><button class="kps-btn soft" type="button" id="kpsApplyText" style="margin-top:9px">Apply text</button><p class="kps-sub" style="margin-top:12px">Animation exports a five-second WebM zoom effect where supported by the browser. It is not AI-generated motion.</p><button class="kps-btn primary" type="button" id="kpsAnimatePhoto2">Create animated photo</button>')+
- panel('AI editing & animation','Use guided AI edits for object removal, new backgrounds, natural portrait retouching, old-photo restoration, product polishing and generated motion clips.','<form id="kpsAiEditForm" class="kps-ai-form"><label class="kps-field"><span>AI task</span><select name="operation" id="kpsAiOperation"><option value="generative_edit">General AI edit</option><option value="background_replacement">Create / replace background</option><option value="object_removal">Remove object or unwanted detail</option><option value="photo_restoration">Restore old or damaged photograph</option><option value="portrait_retouch">Natural portrait retouch</option><option value="product_enhancement">Professional product photo</option><option value="photo_animation">Generate a real AI video from this photo</option></select></label><label class="kps-field"><span>Describe what should change *</span><textarea name="prompt" id="kpsAiPrompt" required minlength="8" maxlength="4000" placeholder="Example: Replace the background with a realistic tropical beach at golden hour. Keep the person exactly as photographed, including face, clothes and pose."></textarea></label><div class="kps-form" style="gap:9px"><label class="kps-field"><span>Image quality</span><select name="quality"><option value="medium">Standard</option><option value="high">High detail</option></select></label><label class="kps-field" id="kpsAiDurationField"><span>Video duration</span><select name="seconds"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></label></div><label class="kps-field"><span><input type="checkbox" name="client_consent" required> I have the client’s permission to send this photograph to the AI editing provider for this edit.</span></label><div class="kps-actions"><button class="kps-btn primary" type="submit" id="kpsRunAi">Run AI edit</button><button class="kps-btn soft" type="button" id="kpsUndoAi" '+(editor.aiHistory.length?'':'disabled')+'>Undo last AI edit</button></div><div class="kps-ai-status" id="kpsAiStatus" aria-live="polite">AI edits are sent securely through the server. Your provider key is never stored in this browser.</div><div class="kps-ai-video-actions"><button class="kps-btn soft" type="button" id="kpsCheckAiVideo" '+(editor.activeVideoJob?'':'hidden')+'>Check video status</button><button class="kps-btn soft" type="button" id="kpsDownloadAiVideo" hidden>Download AI video</button></div></form>')+'</div></div>';
+ panel('AI editing & animation','Use guided AI edits for object removal, new backgrounds, natural portrait retouching, old-photo restoration, product polishing and generated motion clips.','<div class="kps-mask-note">For precise edits, paint over the object or area to change. The red overlay is a guide; only the transparent mask is sent to the editing model.</div><div class="kps-editor-controls"><label class="kps-field"><span>AI edit brush size</span><input type="range" id="kpsMaskBrushSize" min="12" max="180" value="70" class="kps-slider"></label><div class="kps-field"><span>Selected area</span><button class="kps-btn soft" type="button" id="kpsClearMask">Clear painted area</button></div></div><form id="kpsAiEditForm" class="kps-ai-form"><label class="kps-field"><span>AI task</span><select name="operation" id="kpsAiOperation"><option value="generative_edit">General AI edit</option><option value="background_replacement">Create / replace background</option><option value="object_removal">Remove object or unwanted detail</option><option value="photo_restoration">Restore old or damaged photograph</option><option value="portrait_retouch">Natural portrait retouch</option><option value="product_enhancement">Professional product photo</option><option value="photo_animation">Generate a real AI video from this photo</option></select></label><label class="kps-field"><span>Describe what should change *</span><textarea name="prompt" id="kpsAiPrompt" required minlength="8" maxlength="4000" placeholder="Example: Replace the background with a realistic tropical beach at golden hour. Keep the person exactly as photographed, including face, clothes and pose."></textarea></label><div class="kps-form" style="gap:9px"><label class="kps-field"><span>Image quality</span><select name="quality"><option value="medium">Standard</option><option value="high">High detail</option></select></label><label class="kps-field" id="kpsAiDurationField"><span>Video duration</span><select name="seconds"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></label></div><label class="kps-field"><span><input type="checkbox" name="client_consent" required> I have the client’s permission to send this photograph to the AI editing provider for this edit.</span></label><div class="kps-actions"><button class="kps-btn primary" type="submit" id="kpsRunAi">Run AI edit</button><button class="kps-btn soft" type="button" id="kpsUndoAi" '+(editor.aiHistory.length?'':'disabled')+'>Undo last AI edit</button></div><div class="kps-ai-status" id="kpsAiStatus" aria-live="polite">AI edits are sent securely through the server. Your provider key is never stored in this browser.</div><div class="kps-ai-video-actions"><button class="kps-btn soft" type="button" id="kpsCheckAiVideo" '+(editor.activeVideoJob?'':'hidden')+'>Check video status</button><button class="kps-btn soft" type="button" id="kpsDownloadAiVideo" hidden>Download AI video</button></div></form>')+'</div></div>';
 }
 function editorStatus(t,bad){var e=document.getElementById('kpsEditorStatus');if(e){e.textContent=t;e.style.color=bad?'#b33b43':''}}
 function imageFromFile(file){return new Promise(function(resolve,reject){var url=URL.createObjectURL(file),img=new Image();img.onload=function(){var scale=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);resolve({img:c,url:url})};img.onerror=function(){URL.revokeObjectURL(url);reject(new Error('Could not open that image file.'))};img.src=url})}
@@ -222,7 +222,115 @@ function drawEditor(){
  if(w/h>ratio)cw=Math.round(h*ratio);else ch=Math.round(w/ratio);
  var out=document.createElement('canvas');out.width=cw;out.height=ch;out.getContext('2d').drawImage(full,Math.round((w-cw)/2),Math.round((h-ch)/2),cw,ch,0,0,cw,ch);
  if(editor.text){var x=out.getContext('2d'),size=Math.max(20,Math.round(cw*.055));x.font='700 '+size+'px system-ui';x.textAlign='center';x.textBaseline='bottom';x.lineWidth=Math.max(2,size*.12);x.strokeStyle='rgba(0,0,0,.55)';x.fillStyle=editor.textColor;x.strokeText(editor.text,cw/2,ch-size*.45,cw*.9);x.fillText(editor.text,cw/2,ch-size*.45,cw*.9)}
- editor.outputCanvas=out;var scale=Math.min(1,1400/Math.max(cw,ch));visible.width=Math.max(1,Math.round(cw*scale));visible.height=Math.max(1,Math.round(ch*scale));visible.getContext('2d').drawImage(out,0,0,visible.width,visible.height);
+ editor.outputCanvas=out;var scale=Math.min(1,1400/Math.max(cw,ch));visible.width=Math.max(1,Math.round(cw*scale));visible.height=Math.max(1,Math.round(ch*scale));visible.getContext('2d').drawImage(out,0,0,visible.width,visible.height);syncEditorMask(visible,out);
+}
+function syncEditorMask(visible,out){
+ var layer=document.getElementById('kpsEditorLayer'),overlay=document.getElementById('kpsMaskOverlay');if(!layer||!overlay)return;
+ if(!editor.maskCanvas||editor.maskCanvas.width!==out.width||editor.maskCanvas.height!==out.height){
+  editor.maskCanvas=document.createElement('canvas');editor.maskCanvas.width=out.width;editor.maskCanvas.height=out.height;
+  var maskCtx=editor.maskCanvas.getContext('2d');maskCtx.fillStyle='#ffffff';maskCtx.fillRect(0,0,out.width,out.height);editor.maskHasEdits=false;
+ }
+ if(overlay.width!==out.width||overlay.height!==out.height){overlay.width=out.width;overlay.height=out.height;}
+ var rect=visible.getBoundingClientRect();layer.style.width=(rect.width||visible.width)+'px';layer.style.height=(rect.height||visible.height)+'px';
+}
+function resetEditorMask(){
+ if(!editor.maskCanvas)return;
+ var c=editor.maskCanvas.getContext('2d');c.save();c.globalCompositeOperation='source-over';c.clearRect(0,0,editor.maskCanvas.width,editor.maskCanvas.height);c.fillStyle='#ffffff';c.fillRect(0,0,editor.maskCanvas.width,editor.maskCanvas.height);c.restore();
+ var overlay=document.getElementById('kpsMaskOverlay');if(overlay)overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height);
+ editor.maskHasEdits=false;editorStatus('AI edit area cleared. The full photograph will be available for editing.');
+}
+function paintEditorMask(ev){
+ var overlay=document.getElementById('kpsMaskOverlay');if(!overlay||!editor.maskCanvas||!editor.outputCanvas)return;
+ var rect=overlay.getBoundingClientRect(),sx=editor.maskCanvas.width/Math.max(1,rect.width),sy=editor.maskCanvas.height/Math.max(1,rect.height);
+ var point={x:(ev.clientX-rect.left)*sx,y:(ev.clientY-rect.top)*sy};
+ var size=Number(document.getElementById('kpsMaskBrushSize')?.value||70),mask=editor.maskCanvas.getContext('2d'),display=overlay.getContext('2d');
+ var last=editor.maskLastPoint||point;
+ mask.save();mask.globalCompositeOperation='destination-out';mask.strokeStyle='rgba(0,0,0,1)';mask.lineCap='round';mask.lineJoin='round';mask.lineWidth=size;mask.beginPath();mask.moveTo(last.x,last.y);mask.lineTo(point.x,point.y);mask.stroke();mask.beginPath();mask.arc(point.x,point.y,size/2,0,Math.PI*2);mask.fill();mask.restore();
+ display.save();display.strokeStyle='rgba(227,49,49,.38)';display.fillStyle='rgba(227,49,49,.38)';display.lineCap='round';display.lineJoin='round';display.lineWidth=size;display.beginPath();display.moveTo(last.x,last.y);display.lineTo(point.x,point.y);display.stroke();display.beginPath();display.arc(point.x,point.y,size/2,0,Math.PI*2);display.fill();display.restore();
+ editor.maskLastPoint=point;editor.maskHasEdits=true;
+}
+async function invokePhotoStudioAi(payload){
+ var result=await client().functions.invoke('photo-studio-ai-edit',{body:payload});
+ if(result.error){
+  var message=result.error.message||'AI editing could not be completed.';
+  if(result.error.context&&typeof result.error.context.json==='function'){
+   try{var body=await result.error.context.json();if(body&&body.error)message=body.error}catch(e){}
+  }
+  throw new Error(message);
+ }
+ if(!result.data)throw new Error('The AI service returned no result.');
+ return result.data;
+}
+function setAiStatus(message,bad){
+ var e=document.getElementById('kpsAiStatus');if(e){e.textContent=message;e.style.color=bad?'#b33b43':''}
+}
+function takeAiSnapshot(){
+ editor.aiHistory.push({
+  image:editor.image,imageUrl:editor.imageUrl,fileName:editor.fileName,cutout:editor.cutout,
+  rotation:editor.rotation,flip:editor.flip,ratio:editor.ratio,brightness:editor.brightness,
+  contrast:editor.contrast,saturation:editor.saturation,warmth:editor.warmth,smooth:editor.smooth,
+  text:editor.text,textColor:editor.textColor,maskCanvas:editor.maskCanvas,maskHasEdits:editor.maskHasEdits
+ });
+}
+async function runPhotoStudioAi(form){
+ if(!editor.outputCanvas)throw new Error('Choose a photograph first.');
+ var values=Object.fromEntries(new FormData(form).entries());
+ if(values.client_consent!=='on')throw new Error('Confirm client permission before sending this photograph to the AI provider.');
+ var operation=values.operation,prompt=String(values.prompt||'').trim();
+ if(prompt.length<8)throw new Error('Write a clear editing instruction.');
+ if(operation==='photo_animation'){
+  setAiStatus('Submitting your photo to the secure AI video service…');
+  var video=await invokePhotoStudioAi({
+   action:'create_video',business_id:business().id,operation:operation,prompt:prompt,
+   image_data_url:editor.outputCanvas.toDataURL('image/png'),seconds:values.seconds||'4',
+   size:editor.outputCanvas.width>=editor.outputCanvas.height?'1280x720':'720x1280'
+  });
+  editor.activeVideoJob={usage_id:video.usage_id,status:video.status||'queued',business_id:business().id};
+  var check=document.getElementById('kpsCheckAiVideo'),downloadBtn=document.getElementById('kpsDownloadAiVideo');
+  if(check)check.hidden=false;if(downloadBtn)downloadBtn.hidden=true;
+  setAiStatus('AI video job '+video.usage_id.slice(0,8)+' is '+(video.status||'queued')+'. Use Check video status to follow progress.');
+  return;
+ }
+ setAiStatus('Sending an encrypted, permission-approved image-edit request…');
+ var maskUrl=editor.maskHasEdits&&editor.maskCanvas?editor.maskCanvas.toDataURL('image/png'):null;
+ var result=await invokePhotoStudioAi({
+  action:'edit_image',business_id:business().id,operation:operation,prompt:prompt,
+  image_data_url:editor.outputCanvas.toDataURL('image/png'),
+  mask_data_url:maskUrl,quality:values.quality||'medium'
+ });
+ if(!result.image_data_url)throw new Error('The AI provider returned no edited photograph.');
+ var response=await fetch(result.image_data_url);var blob=await response.blob();
+ var loaded=await imageFromFile(new File([blob],'koroma-ai-edited.png',{type:'image/png'}));
+ takeAiSnapshot();
+ if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);
+ editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName='koroma-ai-edited.png';editor.cutout=null;
+ editor.rotation=0;editor.flip=false;editor.ratio='original';editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.text='';
+ editor.maskCanvas=null;editor.maskHasEdits=false;
+ drawEditor();
+ var undo=document.getElementById('kpsUndoAi');if(undo)undo.disabled=false;
+ setAiStatus('AI edit completed. Review the result, then export it or save it to the private client gallery.');
+}
+async function checkAiVideoStatus(){
+ if(!editor.activeVideoJob)throw new Error('There is no AI animation job to check.');
+ var result=await invokePhotoStudioAi({action:'video_status',business_id:editor.activeVideoJob.business_id,usage_id:editor.activeVideoJob.usage_id});
+ editor.activeVideoJob.status=result.status;
+ var statusText='AI video status: '+result.status.replace('_',' ')+' · '+Number(result.progress||0)+'%';
+ setAiStatus(statusText);
+ var downloadBtn=document.getElementById('kpsDownloadAiVideo');if(downloadBtn)downloadBtn.hidden=result.status!=='completed';
+}
+async function downloadAiVideo(){
+ if(!editor.activeVideoJob||editor.activeVideoJob.status!=='completed')throw new Error('Wait until the AI animation is complete.');
+ setAiStatus('Preparing your generated video download…');
+ var result=await invokePhotoStudioAi({action:'download_video',business_id:editor.activeVideoJob.business_id,usage_id:editor.activeVideoJob.usage_id});
+ var response=await fetch(result.video_data_url);var blob=await response.blob();
+ download(blob,result.file_name||'koroma-leone-ai-animation.mp4');
+ setAiStatus('AI animation downloaded. You can also keep the original photograph in the client gallery.');
+}
+function undoLastAiEdit(){
+ var previous=editor.aiHistory.pop();if(!previous)return;
+ Object.assign(editor,previous);drawEditor();
+ var undo=document.getElementById('kpsUndoAi');if(undo)undo.disabled=!editor.aiHistory.length;
+ setAiStatus('The previous photograph has been restored in the editor.');
 }
 async function loadSegmentation(){
  if(window.SelfieSegmentation)return;
