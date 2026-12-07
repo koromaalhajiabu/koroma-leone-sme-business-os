@@ -167,7 +167,12 @@ function renderEquipment(){
 }
 function renderAudit(){
  var rows=D.audit.slice(0,250).map(function(a){return '<tr><td>'+dateTime(a.happened_at)+'</td><td><b>'+esc(a.action)+'</b></td><td>'+esc(title(a.entity_table))+'</td><td><small>'+esc(a.entity_id)+'</small></td><td>'+esc((a.changed_fields||[]).join(', ')||'Record created')+'</td><td>'+esc(a.actor_user_id||'System')+'</td></tr>'}).join('');
- return panel('Photo Studio audit trail','Time-stamped record of changes made to studio bookings, packages, payments, equipment and gallery metadata. Field names are logged; private image contents are not copied into the audit record.',table(['Date / time','Action','Area','Record ID','Changed fields','Actor'],rows,'No studio changes have been logged yet.'));
+ var auditPanel=panel('Photo Studio audit trail','Time-stamped record of changes made to studio bookings, packages, payments, equipment and gallery metadata. Private image contents are not copied into the audit record.',table(['Date / time','Action','Area','Record ID','Changed fields','Actor'],rows,'No studio changes have been logged yet.'));
+ if(!manager())return auditPanel;
+ var consentRows=(D.aiUsage||[]).slice(0,250).map(function(a){
+  return '<tr><td>'+dateTime(a.client_consent_at||a.created_at)+'</td><td>'+esc(title(a.operation))+'</td><td>'+esc(a.user_id)+'</td><td><span class="kps-pill">'+(a.client_consent?'Recorded':'Not recorded')+'</span></td><td>'+esc(a.consent_notice_version||'—')+'</td><td>'+dateTime(a.created_at)+'</td></tr>';
+ }).join('');
+ return auditPanel+panel('AI image-processing consent ledger','Records the consent flag, notice version, authorised studio user, requested AI task and request time. The system stores no source photograph or prompt in this ledger.',table(['Consent time','AI task','Studio user','Permission','Notice version','Request time'],consentRows,'No AI image-processing requests have been recorded in this workspace this month.'));
 }
 function renderReports(){
  var gross=D.bookings.reduce(function(n,b){return n+netTotal(b)},0),received=D.payments.reduce(function(n,p){return n+Number(p.amount||0)},0),outstanding=Math.max(0,gross-received);
