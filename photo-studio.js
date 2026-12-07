@@ -1,0 +1,252 @@
+/* Koroma Leone Tech — Photo Studio workspace module. */
+(function(){
+'use strict';
+if(window.KoromaPhotoStudio)return;
+var activeTab='overview',activeBusinessId='',D={packages:[],bookings:[],payments:[],equipment:[],gallery:[]},membershipRole='viewer',busy=false;
+var root=function(){return document.getElementById('view')};
+var client=function(){return window.whiteLionCloud&&window.whiteLionCloud.getClient&&window.whiteLionCloud.getClient()};
+var business=function(){return window.whiteLionCloud&&window.whiteLionCloud.getActiveBusiness&&window.whiteLionCloud.getActiveBusiness()};
+var session=function(){return window.whiteLionCloud&&window.whiteLionCloud.getSession&&window.whiteLionCloud.getSession()};
+var manager=function(){return ['owner','admin','manager'].indexOf(membershipRole)>=0};
+var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var currency=function(){return (business()&&business().currency_code)||'SLE'};
+var money=function(v){try{return new Intl.NumberFormat('en-SL',{style:'currency',currency:currency(),maximumFractionDigits:2}).format(Number(v||0))}catch(e){return currency()+' '+Number(v||0).toLocaleString()}};
+var dateOnly=function(v){if(!v)return '—';var d=new Date(v+'T00:00:00');return isNaN(d.getTime())?'—':d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})};
+var dateTime=function(v){if(!v)return '—';var d=new Date(v);return isNaN(d.getTime())?'—':d.toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})};
+var localDate=function(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
+var token=function(){return window.crypto&&window.crypto.randomUUID?window.crypto.randomUUID():'klt-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12)};
+var title=function(v){return String(v||'').replaceAll('_',' ').replace(/\b\w/g,function(x){return x.toUpperCase()})};
+function notify(message,bad){var t=document.getElementById('toast');if(t){t.textContent=message;t.style.background=bad?'#8f2936':'#123b2b';t.classList.add('show');window.setTimeout(function(){t.classList.remove('show')},4200)}else alert(message)}
+function addStyles(){
+ if(document.getElementById('kps-v1-css'))return;
+ var s=document.createElement('style');s.id='kps-v1-css';
+ s.textContent=[
+ '.kps{max-width:1500px;margin:auto;color:var(--ink,#17243a)}.kps *{box-sizing:border-box}.kps-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;margin:4px 0 20px}.kps-brand{display:flex;align-items:center;gap:13px}.kps-mark{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,#0e765a,#12b88b);color:#fff;font-size:24px;box-shadow:0 9px 24px #0c8b662c}.kps-head h1{margin:0;font-size:clamp(23px,3vw,31px);letter-spacing:-.6px}.kps-head p{margin:5px 0 0;color:var(--muted,#748197);font-size:13px}.kps-badge{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line,#dbe3e9);background:var(--surface,#fff);border-radius:30px;padding:8px 12px;color:var(--muted,#718095);font-size:11px;font-weight:750;white-space:nowrap}.kps-badge i{width:7px;height:7px;border-radius:50%;background:#16a77b}.kps-tabs{display:flex;gap:6px;overflow:auto;padding:6px;background:var(--surface-2,#f0f4f6);border:1px solid var(--line,#dce4e9);border-radius:15px;margin:0 0 18px}.kps-tab{border:0;background:transparent;color:var(--muted,#718095);border-radius:10px;padding:10px 14px;font:700 12px system-ui;white-space:nowrap;cursor:pointer}.kps-tab.active{background:linear-gradient(110deg,#087b5d,#11b68a);color:#fff;box-shadow:0 5px 14px #0c8b6625}.kps-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:0 0 17px}.kps-stat,.kps-panel{background:var(--surface,#fff);border:1px solid var(--line,#e1e7ec);border-radius:17px;box-shadow:0 7px 24px #1d344008}.kps-stat{padding:16px}.kps-stat small{display:block;color:var(--muted,#728094);font-size:11px;font-weight:700}.kps-stat strong{display:block;font-size:25px;margin-top:8px;letter-spacing:-.6px;color:var(--ink,#17243a)}.kps-stat em{display:block;margin-top:5px;color:var(--muted,#8792a2);font-style:normal;font-size:10px}.kps-panel{padding:18px;margin-bottom:15px;min-width:0}.kps-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}.kps-panel h2,.kps-panel h3{margin:0;color:var(--ink,#17243a);letter-spacing:-.2px}.kps-panel h2{font-size:18px}.kps-panel h3{font-size:15px}.kps-sub{margin:5px 0 0;color:var(--muted,#748197);font-size:12px;line-height:1.6}.kps-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line,#dbe3e9);background:var(--surface,#fff);color:var(--ink,#223047);border-radius:10px;padding:10px 13px;font:700 11px system-ui;cursor:pointer;text-decoration:none}.kps-btn.primary{border-color:#0b936c;background:linear-gradient(110deg,#087d5e,#11b789);color:#fff}.kps-btn.soft{background:var(--surface-2,#f4f7f8)}.kps-btn:disabled{opacity:.5;cursor:not-allowed}.kps-actions{display:flex;flex-wrap:wrap;gap:8px}.kps-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.kps-field{display:grid;gap:6px;min-width:0}.kps-field.wide{grid-column:1/-1}.kps-field span{font-size:10px;font-weight:800;color:var(--muted,#6e7c91);letter-spacing:.25px;text-transform:uppercase}.kps-field input,.kps-field select,.kps-field textarea{width:100%;min-width:0;border:1px solid var(--line,#dce4e9);background:var(--surface,#fff);color:var(--ink,#17243a);border-radius:10px;padding:11px 12px;font:13px system-ui;outline:none}.kps-field textarea{resize:vertical;min-height:74px}.kps-field input:focus,.kps-field select:focus,.kps-field textarea:focus{border-color:#0ba67b;box-shadow:0 0 0 3px #0ba67b18}.kps-form-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px;margin-top:4px}.kps-table-wrap{width:100%;overflow:auto;border:1px solid var(--line,#e0e6eb);border-radius:12px}.kps-table{border-collapse:collapse;width:100%;min-width:720px}.kps-table th{text-align:left;padding:11px 12px;background:var(--surface-2,#f3f6f8);color:var(--muted,#78869a);font-size:9px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}.kps-table td{padding:11px 12px;border-top:1px solid var(--line,#edf0f3);font-size:11px;vertical-align:middle}.kps-table td b{font-size:11px}.kps-table select{max-width:160px;padding:7px 8px;border:1px solid var(--line,#dce4e9);border-radius:8px;background:var(--surface,#fff);color:var(--ink,#223047);font-size:10px}.kps-empty{padding:25px;text-align:center;color:var(--muted,#7e8a9b);font-size:12px}.kps-note{padding:11px 13px;border-radius:11px;border:1px solid #e8dfc6;background:#fff9e9;color:#765a24;font-size:11px;line-height:1.6;margin:12px 0}.kps-pill{display:inline-block;border-radius:30px;padding:5px 8px;background:#e9f6f1;color:#117453;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.2px}.kps-pill.muted{background:#eef1f4;color:#657386}.kps-pill.warn{background:#fff1d8;color:#98641a}.kps-two{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(0,1.5fr);gap:15px;align-items:start}.kps-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.kps-quick button{min-height:84px;text-align:left;border:1px solid var(--line,#e0e6eb);background:var(--surface,#fff);border-radius:13px;padding:13px;cursor:pointer;color:var(--ink,#17243a)}.kps-quick span{display:block;font-size:20px;margin-bottom:7px}.kps-quick b{display:block;font-size:11px}.kps-quick small{display:block;color:var(--muted,#7b8796);font-size:10px;margin-top:3px}.kps-gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.kps-image{border:1px solid var(--line,#e0e6eb);border-radius:13px;overflow:hidden;background:var(--surface-2,#f5f7f8)}.kps-image img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#e8edf0}.kps-image-info{padding:9px}.kps-image-info b{display:block;font-size:10px;overflow-wrap:anywhere}.kps-image-info small{display:block;color:var(--muted,#7d8998);font-size:9px;margin:4px 0}.kps-progress{height:7px;border-radius:9px;background:var(--surface-2,#edf1f3);overflow:hidden}.kps-progress i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#087d5e,#17b88d)}.kps-footer{font-size:10px;color:var(--muted,#8a95a4);text-align:right;padding:4px 2px 10px}.kps-loading{padding:30px;border:1px solid var(--line,#e2e8ed);border-radius:14px;background:var(--surface,#fff);color:var(--muted,#738195);font-size:13px}@media(max-width:1000px){.kps-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kps-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.kps-head{align-items:flex-start;flex-direction:column}.kps-two{grid-template-columns:1fr}.kps-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.kps-panel{padding:14px}.kps-quick{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.kps-grid{gap:8px}.kps-stat{padding:12px}.kps-stat strong{font-size:20px}.kps-form{grid-template-columns:1fr}.kps-field.wide,.kps-form-actions{grid-column:1}.kps-table{min-width:680px}.kps-tab{padding:9px 11px}.kps-gallery{gap:8px}}'
+ ].join('');
+ document.head.appendChild(s);
+}
+function selectOptions(rows,value,label,includeBlank){var out=includeBlank===false?'':'<option value="">Select '+esc(label||'option')+'</option>';return rows.map(function(r){return '<option value="'+esc(r.id)+'" '+(r.id===value?'selected':'')+'>'+esc(r.name||r.booking_reference||r.equipment_name)+'</option>'}).join('')+out}
+function statusOptions(values,current){return values.map(function(v){return '<option value="'+v+'" '+(v===current?'selected':'')+'>'+esc(title(v))+'</option>'}).join('')}
+function memberName(){return session()&&session().user&&session().user.email?session().user.email:'Studio team'}
+async function loadContext(){
+ var b=business(),s=session(),c=client();
+ if(!b||!b.id||!s||!s.user||!c)throw new Error('Sign in and select a Photo Studio workspace first.');
+ if(activeBusinessId!==b.id){activeBusinessId=b.id;activeTab='overview';D={packages:[],bookings:[],payments:[],equipment:[],gallery:[]};}
+ var results=await Promise.all([
+  c.from('business_members').select('role,is_active').eq('business_id',b.id).eq('user_id',s.user.id).maybeSingle(),
+  c.from('business_industry_modules').select('is_enabled').eq('business_id',b.id).eq('module_key','photo_studio').maybeSingle()
+ ]);
+ if(results[0].error)throw results[0].error;
+ if(!results[0].data||!results[0].data.is_active)throw new Error('Your account does not have active access to this business workspace.');
+ membershipRole=results[0].data.role||'viewer';
+ if(results[1].error)throw results[1].error;
+ if(!results[1].data||!results[1].data.is_enabled)throw new Error('Photo Studio is not enabled for this workspace. Choose Photography studio when creating the business workspace.');
+ var names=['packages','bookings','payments','equipment','gallery'];
+ var tables=['photo_studio_packages','photo_studio_bookings','photo_studio_payments','photo_studio_equipment','photo_studio_gallery_items'];
+ var order=['sort_order','shoot_date','paid_at','equipment_name','created_at'];
+ var loaded=await Promise.all(tables.map(function(t,i){var req=c.from(t).select('*').eq('business_id',b.id);if(order[i])req=req.order(order[i],{ascending:i===0||i===1?true:false});return req.limit(500)}));
+ loaded.forEach(function(r,i){if(r.error)throw r.error;D[names[i]]=r.data||[];});
+}
+function header(){
+ var tabs=[['overview','▦','Overview'],['bookings','◷','Bookings'],['shoots','◈','Shoots & Editing'],['packages','▣','Packages & Pricing'],['gallery','▧','Client Gallery'],['equipment','📷','Equipment'],['reports','▤','Reports']];
+ return '<div class="kps-head"><div class="kps-brand"><div class="kps-mark">📸</div><div><h1>Photo Studio</h1><p>'+esc(business().name)+' · Studio bookings, production and client delivery</p></div></div><span class="kps-badge"><i></i> Private business workspace</span></div>'+
+ '<nav class="kps-tabs" aria-label="Photo Studio sections">'+tabs.map(function(t){return '<button class="kps-tab '+(activeTab===t[0]?'active':'')+'" type="button" data-kps-tab="'+t[0]+'"><span>'+t[1]+'</span> '+t[2]+'</button>'}).join('')+'</nav>';
+}
+function panel(name,sub,body,actions){return '<section class="kps-panel"><div class="kps-panel-head"><div><h2>'+name+'</h2><p class="kps-sub">'+(sub||'')+'</p></div>'+(actions||'')+'</div>'+body+'</section>'}
+function stat(label,value,sub){return '<div class="kps-stat"><small>'+label+'</small><strong>'+value+'</strong><em>'+sub+'</em></div>'}
+function table(headers,rows,empty){return '<div class="kps-table-wrap"><table class="kps-table"><thead><tr>'+headers.map(function(h){return '<th>'+h+'</th>'}).join('')+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+headers.length+'" class="kps-empty">'+(empty||'No records yet.')+'</td></tr>')+'</tbody></table></div>'}
+function paidFor(bookingId){return D.payments.filter(function(p){return p.booking_id===bookingId}).reduce(function(n,p){return n+Number(p.amount||0)},0)}
+function balanceFor(b){return Math.max(0,Number(b.quoted_total||0)-paidFor(b.id))}
+function bookingName(id){var b=D.bookings.find(function(x){return x.id===id});return b?b.client_name+' · '+b.booking_reference:'Unknown booking'}
+function renderOverview(){
+ var total=D.bookings.reduce(function(n,b){return n+Number(b.quoted_total||0)},0),paid=D.payments.reduce(function(n,p){return n+Number(p.amount||0)},0),outstanding=Math.max(0,total-paid);
+ var upcoming=D.bookings.filter(function(b){return b.shoot_date&&b.shoot_date>=localDate()&&b.booking_status!=='cancelled'&&b.booking_status!=='completed'}).sort(function(a,b){return (a.shoot_date||'').localeCompare(b.shoot_date||'')}).slice(0,6);
+ var active=D.bookings.filter(function(b){return ['photographed','editing','client_review','approved'].indexOf(b.shoot_status)>=0}).length;
+ var rows=upcoming.map(function(b){return '<tr><td><b>'+esc(b.client_name)+'</b><br><small>'+esc(b.booking_reference)+'</small></td><td>'+esc(b.session_type)+'</td><td>'+dateOnly(b.shoot_date)+' '+esc(b.shoot_time||'')+'</td><td>'+esc(b.photographer_name||'—')+'</td><td><span class="kps-pill">'+esc(title(b.shoot_status))+'</span></td><td>'+money(balanceFor(b))+'</td></tr>'}).join('');
+ return '<div class="kps-grid">'+stat('Bookings',D.bookings.length,'All studio bookings')+stat('Upcoming shoots',upcoming.length,'Scheduled from today')+stat('Revenue received',money(paid),'Recorded studio payments')+stat('Outstanding balance',money(outstanding),'Across all bookings')+'</div>'+
+ '<div class="kps-two"><div>'+panel('Studio shortcuts','Go directly to the work you need to complete.','<div class="kps-quick"><button data-kps-tab="bookings"><span>🗓️</span><b>New booking</b><small>Register a client session</small></button><button data-kps-tab="packages"><span>💎</span><b>Packages</b><small>Set prices and deliverables</small></button><button data-kps-tab="shoots"><span>🎬</span><b>Production board</b><small>Track editing progress</small></button><button data-kps-tab="gallery"><span>🖼️</span><b>Client gallery</b><small>Upload finished photographs</small></button><button data-kps-tab="equipment"><span>📷</span><b>Equipment</b><small>Track cameras and studio gear</small></button><button data-kps-tab="reports"><span>📈</span><b>Studio reports</b><small>Review bookings and revenue</small></button></div>')+'</div><div>'+panel('Production health','Current work moving through the studio.','<div style="display:grid;gap:14px">'+[['To be photographed',D.bookings.filter(function(b){return ['scheduled','unscheduled'].includes(b.shoot_status)}).length],['In editing',D.bookings.filter(function(b){return b.shoot_status==='editing'}).length],['Awaiting client review',D.bookings.filter(function(b){return b.shoot_status==='client_review'}).length],['Ready / delivered',D.bookings.filter(function(b){return ['approved','delivered'].includes(b.shoot_status)}).length]].map(function(x){return '<div><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px"><b>'+x[0]+'</b><span>'+x[1]+'</span></div><div class="kps-progress"><i style="width:'+Math.min(100,D.bookings.length?x[1]/D.bookings.length*100:0)+'%"></i></div></div>'}).join('')+'</div>')+'</div></div>'+
+ panel('Next scheduled shoots','Upcoming client sessions and assigned photographers.',table(['Client / Reference','Session','Shoot date','Photographer','Production status','Balance'],rows,'No shoots scheduled. Add a new booking to get started.'));
+}
+function bookingForm(){
+ var opts='<option value="">No package selected</option>'+D.packages.filter(function(p){return p.is_active}).map(function(p){return '<option value="'+esc(p.id)+'" data-price="'+esc(p.price)+'" data-type="'+esc(p.session_type)+'">'+esc(p.name)+' · '+money(p.price)+'</option>'}).join('');
+ return '<form class="kps-form" data-kps-form="booking">'+
+ '<label class="kps-field"><span>Client name *</span><input name="client_name" required maxlength="160" placeholder="Client full name"></label>'+
+ '<label class="kps-field"><span>Phone number</span><input name="client_phone" type="tel" maxlength="40" placeholder="+232…"></label>'+
+ '<label class="kps-field"><span>Email address</span><input name="client_email" type="email" maxlength="160" placeholder="client@example.com"></label>'+
+ '<label class="kps-field"><span>Session type</span><select name="session_type">'+['Portrait','Wedding','Graduation','Birthday','Family','Corporate','Product','Event','Passport / ID','Other'].map(function(x){return '<option>'+x+'</option>'}).join('')+'</select></label>'+
+ '<label class="kps-field wide"><span>Studio package</span><select name="package_id" id="kpsBookingPackage">'+opts+'</select></label>'+
+ '<label class="kps-field"><span>Quoted total ('+esc(currency())+')</span><input name="quoted_total" id="kpsQuotedTotal" type="number" min="0" step="0.01" value="0" required></label>'+
+ '<label class="kps-field"><span>Deposit required ('+esc(currency())+')</span><input name="deposit_required" type="number" min="0" step="0.01" value="0" required></label>'+
+ '<label class="kps-field"><span>Shoot date</span><input name="shoot_date" type="date" min="'+localDate()+'"></label>'+
+ '<label class="kps-field"><span>Shoot time</span><input name="shoot_time" type="time"></label>'+
+ '<label class="kps-field"><span>Shoot location</span><input name="shoot_location" placeholder="Studio / client location"></label>'+
+ '<label class="kps-field"><span>Assigned photographer</span><input name="photographer_name" placeholder="Photographer name"></label>'+
+ '<label class="kps-field"><span>Booking status</span><select name="booking_status">'+statusOptions(['inquiry','confirmed','completed','cancelled','no_show'],'confirmed')+'</select></label>'+
+ '<label class="kps-field"><span>Production status</span><select name="shoot_status">'+statusOptions(['unscheduled','scheduled','photographed','editing','client_review','approved','delivered'],'scheduled')+'</select></label>'+
+ '<label class="kps-field wide"><span>Client brief / notes</span><textarea name="notes" placeholder="Shot list, special requests or delivery instructions"></textarea></label>'+
+ '<div class="kps-form-actions"><button class="kps-btn primary" type="submit">＋ Create booking</button></div></form>';
+}
+function renderBookings(){
+ var rows=D.bookings.map(function(b){
+  return '<tr><td><b>'+esc(b.booking_reference)+'</b><br><small>'+dateOnly(b.created_at&&b.created_at.slice(0,10))+'</small></td><td><b>'+esc(b.client_name)+'</b><br><small>'+esc(b.client_phone||b.client_email||'No contact details')+'</small></td><td>'+esc(b.session_type)+'</td><td>'+dateOnly(b.shoot_date)+' '+esc(b.shoot_time||'')+'</td><td>'+money(b.quoted_total)+'</td><td>'+money(paidFor(b.id))+'<br><small>Due '+money(balanceFor(b))+'</small></td><td><select data-kps-booking-status="'+esc(b.id)+'" '+(!manager()?'disabled':'')+'>'+statusOptions(['inquiry','confirmed','completed','cancelled','no_show'],b.booking_status)+'</select></td><td><button class="kps-btn soft" data-kps-invoice="'+esc(b.id)+'" type="button">Invoice</button></td></tr>';
+ }).join('');
+ var form=manager()?bookingForm():'<p class="kps-sub">Your role is view-only for booking changes. An owner or studio manager can create or update bookings.</p>';
+ return '<div class="kps-two"><div>'+panel('Create a client booking','Capture client details, selected package, shoot schedule and agreed fee.',form)+'</div><div>'+panel('Booking register','All client sessions in this business workspace. Use invoices to print a payment statement.',table(['Reference','Client','Session','Shoot date','Quoted fee','Paid / balance','Booking status','Invoice'],rows,'No client bookings have been added yet.'))+
+ panel('Payment capture','Record money received against a confirmed booking. The system prevents payments above the remaining balance.',manager()?paymentForm():'<p class="kps-sub">Only the studio owner or an authorised manager can record payments.</p>')+'</div></div>';
+}
+function paymentForm(){
+ var outstanding=D.bookings.filter(function(b){return b.booking_status!=='cancelled'&&balanceFor(b)>0});
+ return '<form class="kps-form" data-kps-form="payment"><label class="kps-field wide"><span>Booking *</span><select name="booking_id" required><option value="">Choose a booking</option>'+outstanding.map(function(b){return '<option value="'+esc(b.id)+'">'+esc(b.booking_reference+' · '+b.client_name+' · Balance '+money(balanceFor(b)))+'</option>'}).join('')+'</select></label>'+
+ '<label class="kps-field"><span>Amount received ('+esc(currency())+') *</span><input name="amount" type="number" min="0.01" step="0.01" required></label>'+
+ '<label class="kps-field"><span>Payment method *</span><select name="payment_method"><option value="cash">Cash</option><option value="mobile_money">Mobile money received and verified</option><option value="bank_transfer">Bank transfer verified</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
+ '<label class="kps-field"><span>Transaction reference</span><input name="transaction_reference" maxlength="120"></label>'+
+ '<label class="kps-field"><span>Payment note</span><input name="notes" maxlength="250" placeholder="Optional reference"></label>'+
+ '<div class="kps-form-actions"><button class="kps-btn primary" type="submit">Record payment &amp; issue receipt</button></div></form>'+
+ '<div style="margin-top:12px">'+table(['Receipt','Booking','Amount','Method','Date'],D.payments.slice(0,12).map(function(p){return '<tr><td><b>'+esc(p.receipt_number)+'</b></td><td>'+esc(bookingName(p.booking_id))+'</td><td>'+money(p.amount)+'</td><td>'+esc(title(p.payment_method))+'</td><td>'+dateTime(p.paid_at)+'</td></tr>'}).join(''),'No payments have been recorded yet.')+'</div>';
+}
+function renderPackages(){
+ var rows=D.packages.map(function(p){return '<tr><td><b>'+esc(p.name)+'</b><br><small>'+esc(p.description||'')+'</small></td><td>'+esc(p.session_type)+'</td><td>'+esc(p.duration_minutes)+' min</td><td>'+money(p.price)+'</td><td>'+esc((p.deliverables||[]).join(', ')||'—')+'</td><td><span class="kps-pill '+(p.is_active?'':'muted')+'">'+(p.is_active?'Active':'Inactive')+'</span></td><td>'+(manager()?'<button class="kps-btn soft" type="button" data-kps-package-toggle="'+esc(p.id)+'" data-active="'+(!p.is_active)+'">'+(p.is_active?'Deactivate':'Activate')+'</button>':'—')+'</td></tr>'}).join('');
+ var form=manager()?'<form class="kps-form" data-kps-form="package">'+
+ '<label class="kps-field"><span>Package name *</span><input name="name" required maxlength="100" placeholder="Premium portrait session"></label>'+
+ '<label class="kps-field"><span>Session type</span><select name="session_type">'+['Portrait','Wedding','Graduation','Birthday','Family','Corporate','Product','Event','Passport / ID','Other'].map(function(x){return '<option>'+x+'</option>'}).join('')+'</select></label>'+
+ '<label class="kps-field"><span>Package price ('+esc(currency())+') *</span><input name="price" type="number" min="0" step="0.01" required></label>'+
+ '<label class="kps-field"><span>Duration (minutes)</span><input name="duration_minutes" type="number" min="15" max="1440" step="15" value="60"></label>'+
+ '<label class="kps-field wide"><span>Description</span><textarea name="description" placeholder="What is included in this package?"></textarea></label>'+
+ '<label class="kps-field wide"><span>Deliverables (separate with commas)</span><input name="deliverables" placeholder="10 edited photos, 2 prints, digital gallery"></label>'+
+ '<div class="kps-form-actions"><button class="kps-btn primary" type="submit">Save package</button></div></form>':'<p class="kps-sub">Your role is view-only for package pricing.</p>';
+ return '<div class="kps-two"><div>'+panel('Create a studio package','Define session pricing, duration and the deliverables included.',form)+'</div><div>'+panel('Package catalogue','Packages marked inactive remain on previous bookings but are hidden from new booking selection.',table(['Package','Session','Duration','Price','Deliverables','Status','Action'],rows,'No packages configured. Create your first package to standardise studio pricing.'))+'</div></div>';
+}
+function renderShoots(){
+ var rows=D.bookings.filter(function(b){return b.booking_status!=='cancelled'}).sort(function(a,b){return String(a.shoot_date||'9999').localeCompare(String(b.shoot_date||'9999'))}).map(function(b){
+  return '<tr><td><b>'+esc(b.client_name)+'</b><br><small>'+esc(b.booking_reference)+'</small></td><td>'+esc(b.session_type)+'</td><td>'+dateOnly(b.shoot_date)+' '+esc(b.shoot_time||'')+'</td><td>'+esc(b.photographer_name||'—')+'</td><td><select data-kps-shoot-status="'+esc(b.id)+'" '+(!manager()?'disabled':'')+'>'+statusOptions(['unscheduled','scheduled','photographed','editing','client_review','approved','delivered'],b.shoot_status)+'</select></td><td>'+money(balanceFor(b))+'</td><td><button class="kps-btn soft" data-kps-invoice="'+esc(b.id)+'">View invoice</button></td></tr>';
+ }).join('');
+ return panel('Shoot & editing pipeline','Move each booking from scheduled shoot through photography, editing, client review and final delivery.',table(['Client','Session','Shoot date','Photographer','Production stage','Balance','Document'],rows,'No production jobs yet.'));
+}
+async function signedGalleryUrls(){
+ var paths=D.gallery.map(function(g){return g.storage_path}).filter(Boolean),out={};
+ if(!paths.length)return out;
+ for(var i=0;i<paths.length;i+=50){
+  var batch=paths.slice(i,i+50),res=await client().storage.from('klt-photo-studio').createSignedUrls(batch,3600);
+  if(res.error)continue;
+  (res.data||[]).forEach(function(x){if(x.path&&x.signedUrl)out[x.path]=x.signedUrl});
+ }
+ return out;
+}
+async function renderGallery(){
+ var urls={};try{urls=await signedGalleryUrls()}catch(e){}
+ var cards=D.gallery.map(function(g){
+  var url=urls[g.storage_path]||'',caption=g.caption||g.file_name,booking=bookingName(g.booking_id);
+  return '<article class="kps-image">'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener"><img src="'+esc(url)+'" alt="'+esc(caption)+'" loading="lazy"></a>':'<div class="kps-empty">Image preview unavailable</div>')+
+  '<div class="kps-image-info"><b>'+esc(caption)+'</b><small>'+esc(booking)+' · '+esc((g.file_size_bytes/1048576).toFixed(1))+' MB</small>'+
+  '<select data-kps-gallery-stage="'+esc(g.id)+'" '+(!manager()?'disabled':'')+'>'+statusOptions(['proof','approved','final'],g.image_stage)+'</select>'+
+  (manager()?'<button class="kps-btn soft" style="margin-top:7px;width:100%" type="button" data-kps-gallery-delete="'+esc(g.id)+'">Remove image</button>':'')+'</div></article>';
+ }).join('');
+ var form='<form class="kps-form" data-kps-form="gallery"><label class="kps-field wide"><span>Booking / client album *</span><select name="booking_id" required><option value="">Select a booking</option>'+D.bookings.map(function(b){return '<option value="'+esc(b.id)+'">'+esc(b.booking_reference+' · '+b.client_name)+'</option>'}).join('')+'</select></label><label class="kps-field wide"><span>Photographs (JPG, PNG, WebP or AVIF · maximum 20 MB each)</span><input name="files" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple required></label><label class="kps-field wide"><span>Caption (optional)</span><input name="caption" maxlength="160" placeholder="Describe this image set"></label><div class="kps-form-actions"><button class="kps-btn primary" type="submit">Upload to private gallery</button></div></form>';
+ return '<div class="kps-two"><div>'+panel('Add photographs','Upload proof or final photographs to the selected booking. Gallery files are kept in private business storage.',form)+'<div class="kps-note">Only signed-in members of this studio workspace can view private gallery images. This release does not publish galleries to the public internet.</div></div><div>'+panel('Private client galleries','Review images, mark client-approved files and track final selections.', '<div class="kps-gallery">'+(cards||'<div class="kps-empty" style="grid-column:1/-1">No photographs uploaded yet. Select a booking and add the first images.</div>')+'</div>')+'</div></div>';
+}
+function renderEquipment(){
+ var rows=D.equipment.map(function(e){return '<tr><td><b>'+esc(e.equipment_name)+'</b><br><small>'+esc(e.asset_tag||e.serial_number||'No asset reference')+'</small></td><td>'+esc(e.equipment_type)+'</td><td>'+esc([e.brand,e.model].filter(Boolean).join(' ' )||'—')+'</td><td>'+esc(title(e.condition_status))+'</td><td><select data-kps-equipment-status="'+esc(e.id)+'" '+(!manager()?'disabled':'')+'>'+statusOptions(['available','in_use','maintenance','retired'],e.availability_status)+'</select></td></tr>'}).join('');
+ var form=manager()?'<form class="kps-form" data-kps-form="equipment"><label class="kps-field"><span>Equipment name *</span><input name="equipment_name" required placeholder="Canon EOS R6"></label><label class="kps-field"><span>Category</span><select name="equipment_type">'+['Camera','Lens','Lighting','Backdrop','Tripod','Audio','Computer','Printer','Accessory','Other'].map(function(x){return '<option>'+x+'</option>'}).join('')+'</select></label><label class="kps-field"><span>Asset tag</span><input name="asset_tag" maxlength="60"></label><label class="kps-field"><span>Brand</span><input name="brand" maxlength="80"></label><label class="kps-field"><span>Model</span><input name="model" maxlength="80"></label><label class="kps-field"><span>Serial number</span><input name="serial_number" maxlength="100"></label><label class="kps-field"><span>Condition</span><select name="condition_status">'+statusOptions(['new','good','fair','needs_repair'],'good')+'</select></label><label class="kps-field"><span>Availability</span><select name="availability_status">'+statusOptions(['available','in_use','maintenance','retired'],'available')+'</select></label><label class="kps-field wide"><span>Notes</span><textarea name="notes"></textarea></label><div class="kps-form-actions"><button class="kps-btn primary" type="submit">Add equipment</button></div></form>':'<p class="kps-sub">Your role is view-only for studio equipment.</p>';
+ return '<div class="kps-two"><div>'+panel('Register studio equipment','Keep camera bodies, lenses, lights, backdrops and editing equipment on one register.',form)+'</div><div>'+panel('Equipment register','Update availability after use, servicing or retirement.',table(['Equipment','Category','Brand / model','Condition','Availability'],rows,'No equipment has been registered.'))+'</div></div>';
+}
+function renderReports(){
+ var gross=D.bookings.reduce(function(n,b){return n+Number(b.quoted_total||0)},0),received=D.payments.reduce(function(n,p){return n+Number(p.amount||0)},0),outstanding=Math.max(0,gross-received);
+ var types={};D.bookings.forEach(function(b){types[b.session_type]=(types[b.session_type]||0)+1});
+ var typeRows=Object.keys(types).sort().map(function(k){return '<tr><td>'+esc(k)+'</td><td>'+types[k]+'</td></tr>'}).join('');
+ var methodTotals={};D.payments.forEach(function(p){methodTotals[p.payment_method]=(methodTotals[p.payment_method]||0)+Number(p.amount||0)});
+ var methodRows=Object.keys(methodTotals).map(function(k){return '<tr><td>'+esc(title(k))+'</td><td>'+money(methodTotals[k])+'</td></tr>'}).join('');
+ return '<div class="kps-grid">'+stat('Quoted studio value',money(gross),'Total booking value')+stat('Payments received',money(received),'Recorded receipts')+stat('Outstanding',money(outstanding),'Remaining customer balances')+stat('Average booking',money(D.bookings.length?gross/D.bookings.length:0),'Average quoted fee')+'</div>'+
+ '<div class="kps-two"><div>'+panel('Bookings by session type','Understand what clients are booking.',table(['Session type','Bookings'],typeRows,'No booking data available.'))+'</div><div>'+panel('Collections by payment method','Based on recorded payment receipts.',table(['Payment method','Total received'],methodRows,'No payment data available.'))+'</div></div>'+
+ '<section class="kps-panel"><div class="kps-panel-head"><div><h2>Export studio register</h2><p class="kps-sub">Download the bookings and financial summary for this workspace.</p></div><button type="button" class="kps-btn primary" data-kps-export>Export bookings CSV</button></div><p class="kps-sub">Export contains client contact information and financial fields. Store downloaded copies securely.</p></section>';
+}
+function invoice(bookingId){
+ var b=D.bookings.find(function(x){return x.id===bookingId});if(!b)return notify('Booking record not found.',true);
+ var rows=D.payments.filter(function(p){return p.booking_id===bookingId});
+ var paid=rows.reduce(function(n,p){return n+Number(p.amount||0)},0),due=Math.max(0,Number(b.quoted_total||0)-paid);
+ var w=window.open('','_blank');if(!w)return notify('Allow pop-ups to print this invoice.',true);
+ var html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio Invoice '+esc(b.booking_reference)+'</title><style>body{font:14px Arial,sans-serif;color:#1e293b;max-width:850px;margin:35px auto;padding:0 22px}header{display:flex;justify-content:space-between;gap:20px;border-bottom:3px solid #0d8a65;padding-bottom:20px}h1{margin:0;color:#0d7658}small{color:#64748b}.box{border:1px solid #dbe3e9;border-radius:12px;padding:17px;margin:22px 0}.row{display:flex;justify-content:space-between;gap:15px;padding:9px 0;border-bottom:1px solid #edf1f4}table{width:100%;border-collapse:collapse;margin:20px 0}th,td{text-align:left;padding:11px;border-bottom:1px solid #e6ebef}.total{font-size:21px;font-weight:800;color:#087956}.actions{margin:18px 0}@media print{.actions{display:none}body{margin:0;padding:0}}</style></head><body><header><div><h1>'+esc(business().name)+'</h1><p>Photography / Studio Invoice</p></div><div style="text-align:right"><b>INVOICE</b><br>'+esc(b.booking_reference)+'<br><small>Issued '+dateOnly(localDate())+'</small></div></header><section class="box"><b>Bill to</b><p>'+esc(b.client_name)+'<br>'+esc(b.client_phone||'')+'<br>'+esc(b.client_email||'')+'</p><small>Session: '+esc(b.session_type)+' · Shoot: '+dateOnly(b.shoot_date)+' '+esc(b.shoot_time||'')+'</small></section><table><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody><tr><td>'+esc(b.package_name_snapshot||b.session_type)+' session</td><td>'+money(b.quoted_total)+'</td></tr><tr><td>Discount</td><td>- '+money(b.discount_amount)+'</td></tr></tbody></table><section class="box"><div class="row"><span>Agreed total</span><b>'+money(Number(b.quoted_total)-Number(b.discount_amount||0))+'</b></div><div class="row"><span>Payments recorded</span><b>'+money(paid)+'</b></div><div class="row total"><span>Outstanding balance</span><span>'+money(due)+'</span></div></section><h3>Payment receipts</h3><table><thead><tr><th>Receipt</th><th>Date</th><th>Method</th><th>Amount</th></tr></thead><tbody>'+rows.map(function(p){return '<tr><td>'+esc(p.receipt_number)+'</td><td>'+dateTime(p.paid_at)+'</td><td>'+esc(title(p.payment_method))+'</td><td>'+money(p.amount)+'</td></tr>'}).join('')+'</tbody></table><p><small>Generated by Koroma Leone Tech SME Business OS · Payment records are limited to entries saved in this workspace.</small></p><div class="actions"><button onclick="window.print()">Print / Save PDF</button></div></body></html>';
+ w.document.open();w.document.write(html);w.document.close();
+}
+function exportBookings(){
+ var headers=['Reference','Client','Phone','Email','Session','Package','Shoot date','Shoot time','Photographer','Booking status','Production status','Quoted total','Paid','Balance'];
+ var rows=D.bookings.map(function(b){return [b.booking_reference,b.client_name,b.client_phone,b.client_email,b.session_type,b.package_name_snapshot,b.shoot_date,b.shoot_time,b.photographer_name,b.booking_status,b.shoot_status,b.quoted_total,paidFor(b.id),balanceFor(b)]});
+ var csv=[headers].concat(rows).map(function(row){return row.map(function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'}).join(',')}).join('\r\n');
+ var blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='photo-studio-bookings-'+localDate()+'.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+async function render(){
+ addStyles();var target=root();if(!target)return;
+ target.innerHTML='<div class="kps-loading">Opening your private Photo Studio workspace…</div>';
+ try{
+  await loadContext();
+  var body=activeTab==='overview'?renderOverview():activeTab==='bookings'?renderBookings():activeTab==='shoots'?renderShoots():activeTab==='packages'?renderPackages():activeTab==='gallery'?await renderGallery():activeTab==='equipment'?renderEquipment():renderReports();
+  target.innerHTML='<div class="kps">'+header()+body+'<div class="kps-footer">Koroma Leone Tech · Photo Studio · Workspace data is separated by business</div></div>';
+  wire(target);
+ }catch(e){
+  target.innerHTML='<div class="kps-loading"><b>Photo Studio could not open</b><p>'+esc(e.message||'Unable to load this workspace.')+'</p><button class="kps-btn primary" type="button" id="kpsRetry">Retry</button></div>';
+  var retry=document.getElementById('kpsRetry');if(retry)retry.onclick=render;
+ }
+}
+function wire(target){
+ if(target.dataset.kpsBound==='yes')return;
+ target.dataset.kpsBound='yes';
+ target.addEventListener('click',async function(ev){
+  var tab=ev.target.closest('[data-kps-tab]');if(tab){activeTab=tab.getAttribute('data-kps-tab');render();return}
+  var inv=ev.target.closest('[data-kps-invoice]');if(inv){invoice(inv.getAttribute('data-kps-invoice'));return}
+  var toggle=ev.target.closest('[data-kps-package-toggle]');if(toggle){try{var r=await client().from('photo_studio_packages').update({is_active:toggle.dataset.active==='true'}).eq('id',toggle.dataset.kpsPackageToggle).eq('business_id',business().id);if(r.error)throw r.error;notify('Package status updated.');await render()}catch(e){notify(e.message,true)}return}
+  var del=ev.target.closest('[data-kps-gallery-delete]');if(del){if(!confirm('Remove this image from the private gallery?'))return;var item=D.gallery.find(function(x){return x.id===del.dataset.kpsGalleryDelete});if(!item)return;try{var rm=await client().storage.from('klt-photo-studio').remove([item.storage_path]);if(rm.error)throw rm.error;var dr=await client().from('photo_studio_gallery_items').delete().eq('id',item.id).eq('business_id',business().id);if(dr.error)throw dr.error;notify('Image removed from the gallery.');await render()}catch(e){notify(e.message,true)}return}
+  if(ev.target.closest('[data-kps-export]')){exportBookings();return}
+ });
+ target.addEventListener('change',async function(ev){
+  var el=ev.target;
+  if(el.matches('#kpsBookingPackage')){var opt=el.selectedOptions[0];if(opt&&opt.dataset.price!==undefined){var total=target.querySelector('#kpsQuotedTotal');if(total)total.value=opt.dataset.price;var form=el.closest('form');var type=form&&form.querySelector('[name="session_type"]');if(type&&opt.dataset.type)type.value=opt.dataset.type;}return}
+  var bstatus=el.getAttribute('data-kps-booking-status');if(bstatus){try{var br=await client().from('photo_studio_bookings').update({booking_status:el.value}).eq('id',bstatus).eq('business_id',business().id);if(br.error)throw br.error;notify('Booking status updated.');await loadContext();}catch(e){notify(e.message,true)}return}
+  var sstatus=el.getAttribute('data-kps-shoot-status');if(sstatus){try{var sr=await client().from('photo_studio_bookings').update({shoot_status:el.value}).eq('id',sstatus).eq('business_id',business().id);if(sr.error)throw sr.error;notify('Production stage updated.');await loadContext();}catch(e){notify(e.message,true)}return}
+  var estatus=el.getAttribute('data-kps-equipment-status');if(estatus){try{var er=await client().from('photo_studio_equipment').update({availability_status:el.value}).eq('id',estatus).eq('business_id',business().id);if(er.error)throw er.error;notify('Equipment availability updated.');await loadContext();}catch(e){notify(e.message,true)}return}
+  var gst=el.getAttribute('data-kps-gallery-stage');if(gst){try{var gr=await client().from('photo_studio_gallery_items').update({image_stage:el.value}).eq('id',gst).eq('business_id',business().id);if(gr.error)throw gr.error;notify('Gallery status updated.');await loadContext();}catch(e){notify(e.message,true)}return}
+ });
+ target.addEventListener('submit',async function(ev){
+  var form=ev.target.closest('[data-kps-form]');if(!form)return;ev.preventDefault();if(busy)return;busy=true;
+  var submit=form.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
+  try{
+   var type=form.dataset.kpsForm,values=Object.fromEntries(new FormData(form).entries()),c=client(),b=business(),u=session().user.id;
+   if(!manager()&&['booking','package','payment','equipment'].indexOf(type)>=0)throw new Error('An owner or authorised studio manager must perform this action.');
+   if(type==='package'){
+    var payload={business_id:b.id,name:values.name.trim(),session_type:values.session_type,description:values.description.trim()||null,duration_minutes:Number(values.duration_minutes||60),price:Number(values.price),deliverables:String(values.deliverables||'').split(',').map(function(x){return x.trim()}).filter(Boolean),created_by:u};
+    var p=await c.from('photo_studio_packages').insert(payload);if(p.error)throw p.error;notify('Studio package saved.');
+   }else if(type==='booking'){
+    var pkg=D.packages.find(function(x){return x.id===values.package_id});
+    var quoted=Number(values.quoted_total||0),deposit=Number(values.deposit_required||0),discount=0;
+    if(!values.client_name.trim())throw new Error('Enter the client name.');
+    if(quoted<0||deposit<0||deposit>quoted)throw new Error('Check the quoted fee and deposit amounts.');
+    var ref='KLT-PS-'+new Date().getFullYear()+'-'+token().replace(/[^a-z0-9]/gi,'').slice(-7).toUpperCase();
+    var bp={business_id:b.id,booking_reference:ref,client_name:values.client_name.trim(),client_phone:values.client_phone.trim()||null,client_email:values.client_email.trim()||null,session_type:values.session_type,package_id:values.package_id||null,package_name_snapshot:pkg?pkg.name:null,booking_status:values.booking_status,shoot_status:values.shoot_status,shoot_date:values.shoot_date||null,shoot_time:values.shoot_time||null,shoot_location:values.shoot_location.trim()||null,photographer_name:values.photographer_name.trim()||null,quoted_total:quoted,discount_amount:discount,deposit_required:deposit,notes:values.notes.trim()||null,created_by:u};
+    var bs=await c.from('photo_studio_bookings').insert(bp);if(bs.error)throw bs.error;notify('Booking created: '+ref);
+   }else if(type==='payment'){
+    var amount=Number(values.amount),bid=values.booking_id;if(!bid||!(amount>0))throw new Error('Select a booking and enter a payment greater than zero.');
+    var key=token();
+    var pr=await c.rpc('photo_studio_record_payment',{p_business_id:b.id,p_booking_id:bid,p_amount:amount,p_payment_method:values.payment_method,p_transaction_reference:values.transaction_reference.trim()||null,p_notes:values.notes.trim()||null,p_idempotency_key:key});
+    if(pr.error)throw pr.error;notify('Payment recorded. Receipt '+(pr.data&&pr.data.receipt_number||'created')+'.');
+   }else if(type==='equipment'){
+    var ep={business_id:b.id,equipment_name:values.equipment_name.trim(),equipment_type:values.equipment_type,asset_tag:values.asset_tag.trim()||null,brand:values.brand.trim()||null,model:values.model.trim()||null,serial_number:values.serial_number.trim()||null,condition_status:values.condition_status,availability_status:values.availability_status,notes:values.notes.trim()||null,created_by:u};
+    var eq=await c.from('photo_studio_equipment').insert(ep);if(eq.error)throw eq.error;notify('Equipment added to the studio register.');
+   }else if(type==='gallery'){
+    var files=Array.from(form.querySelector('[name="files"]').files||[]),bookingId=values.booking_id;if(!bookingId||!files.length)throw new Error('Choose a booking and at least one photograph.');
+    for(var i=0;i<files.length;i++){
+     var file=files[i];if(['image/jpeg','image/png','image/webp','image/avif'].indexOf(file.type)<0)throw new Error(file.name+' is not a supported image format.');
+     if(file.size>20*1024*1024)throw new Error(file.name+' exceeds the 20 MB upload limit.');
+     var ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':file.type==='image/avif'?'avif':'jpg';
+     var path=b.id+'/'+bookingId+'/'+token().replace(/[^a-z0-9]/gi,'')+'.'+ext;
+     var up=await c.storage.from('klt-photo-studio').upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;
+     var row={business_id:b.id,booking_id:bookingId,storage_path:path,file_name:file.name,mime_type:file.type,file_size_bytes:file.size,caption:values.caption.trim()||null,created_by:u};
+     var ins=await c.from('photo_studio_gallery_items').insert(row);
+     if(ins.error){await c.storage.from('klt-photo-studio').remove([path]);throw ins.error}
+    }
+    notify(files.length+' photograph(s) uploaded to the private gallery.');
+   }
+   await render();
+  }catch(e){notify(e.message||'The requested action could not be completed.',true);if(form.isConnected&&submit)submit.disabled=false}
+  finally{busy=false}
+ });
+}
+window.KoromaPhotoStudio={render:render};
+})();
