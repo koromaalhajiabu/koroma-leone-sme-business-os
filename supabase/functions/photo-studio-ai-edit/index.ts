@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
 
     let body: {
       action?: string; business_id?: string; operation?: string; prompt?: string;
-      image_data_url?: string; mask_data_url?: string; quality?: string; client_consent?: boolean;
+      image_data_url?: string; reference_image_data_url?: string; mask_data_url?: string; quality?: string; client_consent?: boolean;
     };
     try { body = await req.json(); }
     catch { return jsonResponse({ error: "The AI request was not valid JSON." }, 400); }
@@ -124,6 +124,9 @@ Deno.serve(async (req: Request) => {
     if (prompt.length < 8 || prompt.length > 4000) return jsonResponse({ error: "Describe the edit in 8 to 4,000 characters." }, 400);
     if (typeof body.image_data_url !== "string") return jsonResponse({ error: "Choose a photograph before starting an AI edit." }, 400);
     const image = decodeImage(body.image_data_url);
+    const referenceImage = typeof body.reference_image_data_url === "string"
+      ? decodeImage(body.reference_image_data_url)
+      : null;
 
     const operation = String(body.operation ?? "generative_edit");
     if (!ALLOWED_OPERATIONS.has(operation)) {
@@ -134,13 +137,19 @@ Deno.serve(async (req: Request) => {
 
     const form = new FormData();
     form.append("model", IMAGE_MODEL);
-    form.append("prompt", prompt + "\n\nEditing constraints: apply only the requested changes. Preserve the main subject's identity, facial structure, pose and important original details wherever possible. Keep realistic lighting, perspective, shadows and natural textures. Avoid artificial skin smoothing, invented text, logos or watermarks unless requested.");
+    const referenceGuidance = referenceImage
+      ? " The first input image is the main subject to edit. The second input image is a visual reference for the requested scene, location, background, lighting or style. Use it as guidance; do not copy unrelated people or text from it."
+      : "";
+    form.append("prompt", prompt + referenceGuidance + "\n\nEditing constraints: apply only the requested changes. Preserve the main subject's identity, facial structure, pose and important original details wherever possible. Keep realistic lighting, perspective, shadows and natural textures. Avoid artificial skin smoothing, invented text, logos or watermarks unless requested.");
     form.append("quality", quality);
     form.append("size", "auto");
     form.append("output_format", "png");
     form.append("moderation", "auto");
     form.append("safety_identifier", await makeSafetyIdentifier(user.id, businessId));
     form.append("image[]", new Blob([image.bytes], { type: image.mime }), "studio-source." + image.extension);
+    if (referenceImage) {
+      form.append("image[]", new Blob([referenceImage.bytes], { type: referenceImage.mime }), "studio-reference." + referenceImage.extension);
+    }
     if (body.mask_data_url) {
       const mask = decodeImage(body.mask_data_url);
       if (mask.mime !== "image/png" || mask.bytes.length > 4 * 1024 * 1024) {
