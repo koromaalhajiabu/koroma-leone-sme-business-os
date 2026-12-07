@@ -44,7 +44,7 @@ async function route(session){
  $('login').classList.add('hide');$('portal').classList.remove('hide');$('content').textContent='Checking your portal permissions…';
  const {data:members,error}=await db.from('business_members').select('business_id,role,is_active').eq('user_id',session.user.id).eq('is_active',true);
  if(error)throw error;
- const priority=['owner','admin','revenue_manager','collector_supervisor','revenue_collector','cashier','accountant','internal_auditor','read_only_officer','viewer'];
+ const priority=['owner','admin','manager','revenue_manager','collector_supervisor','revenue_collector','cashier','accountant','internal_auditor','read_only_officer','viewer'];
  const m=(members||[]).sort((a,b)=>priority.indexOf(a.role)-priority.indexOf(b.role))[0];
  if(m&&['owner','admin','manager','revenue_manager'].includes(m.role)){
   showPortal('Council Administration','Council administration portal','Administrator access verified for this council workspace.','<div class="tile"><h3>Administration access approved</h3><p class="muted">Continue to the secure municipal management workspace to manage taxpayers, rates, bills, collectors, payments, reports and audit records.</p><a class="btn" href="./index.html">Open council administration system</a></div>');return;
