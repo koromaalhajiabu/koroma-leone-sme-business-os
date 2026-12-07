@@ -1118,6 +1118,7 @@ function applyBusinessModuleNavigation(modules,business){
 function applyCloudBusinessProfile(b,modules){
  if(!b)return;
  if(Array.isArray(modules)){state.modules=modules;applyBusinessModuleNavigation(modules,b);}
+ if(Array.isArray(modules)&&modules.some(x=>x&&x.module_key==='municipal_revenue'&&x.is_enabled)&&!['owner','admin','manager','revenue_manager'].includes(String(b.role||''))){window.location.replace('./municipal-portals.html');return;}
  state.business={...state.business,id:b.id,name:b.name||'My Business',industry:b.industry||'Multi-industry',currency:b.currency_code||'SLE',email:b.contact_email||'',phone:b.contact_phone||'',address:b.address||'',website:b.website||'',taxId:b.tax_registration_number||'',receiptFooter:b.receipt_footer||'',logoPath:b.logo_path||''};
  const clubManager=enabledBusinessModules().has('football_club_manager')||/football club|sports club/i.test(String(b.industry||''));
  document.documentElement.classList.toggle('club-manager-mode',clubManager);
