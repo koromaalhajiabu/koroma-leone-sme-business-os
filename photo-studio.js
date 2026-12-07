@@ -34,7 +34,7 @@ function memberName(){return session()&&session().user&&session().user.email?ses
 async function loadContext(){
  var b=business(),s=session(),c=client();
  if(!b||!b.id||!s||!s.user||!c)throw new Error('Sign in and select a Photo Studio workspace first.');
- if(activeBusinessId!==b.id){activeBusinessId=b.id;activeTab='overview';D={packages:[],bookings:[],payments:[],equipment:[],gallery:[],audit:[]};}
+ if(activeBusinessId!==b.id){if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);if(editor.bgUrl)URL.revokeObjectURL(editor.bgUrl);editor.image=null;editor.imageUrl='';editor.fileName='';editor.cutout=null;editor.bgImage=null;editor.bgUrl='';editor.outputCanvas=null;activeBusinessId=b.id;activeTab='overview';D={packages:[],bookings:[],payments:[],equipment:[],gallery:[],audit:[]};}
  var results=await Promise.all([
   c.from('business_members').select('role,is_active').eq('business_id',b.id).eq('user_id',s.user.id).maybeSingle(),
   c.from('business_industry_modules').select('is_enabled').eq('business_id',b.id).eq('module_key','photo_studio').maybeSingle()
@@ -326,6 +326,7 @@ function wire(target){
     var quoted=Number(values.quoted_total||0),deposit=Number(values.deposit_required||0),discount=Number(values.discount_amount||0);
     if(!values.client_name.trim())throw new Error('Enter the client name.');
     if(quoted<0||discount<0||discount>quoted||deposit<0||deposit>quoted-discount)throw new Error('Check the quoted fee, discount and deposit amounts.');
+    if(values.client_image_consent==='granted'&&(!values.consent_method||!values.consent_notes.trim()))throw new Error('Record the consent method and a reference or note before marking public portfolio permission as granted.');
     var ref='KLT-PS-'+new Date().getFullYear()+'-'+token().replace(/[^a-z0-9]/gi,'').slice(-7).toUpperCase();
     var bp={business_id:b.id,booking_reference:ref,client_name:values.client_name.trim(),client_phone:values.client_phone.trim()||null,client_email:values.client_email.trim()||null,session_type:values.session_type,package_id:values.package_id||null,package_name_snapshot:pkg?pkg.name:null,booking_status:values.booking_status,shoot_status:values.shoot_status,shoot_date:values.shoot_date||null,shoot_time:values.shoot_time||null,shoot_location:values.shoot_location.trim()||null,photographer_name:values.photographer_name.trim()||null,quoted_total:quoted,discount_amount:discount,deposit_required:deposit,client_image_consent:values.client_image_consent||'not_requested',consent_recorded_at:values.client_image_consent&&values.client_image_consent!=='not_requested'?new Date().toISOString():null,consent_method:values.consent_method||null,consent_notes:values.consent_notes.trim()||null,notes:values.notes.trim()||null,created_by:u};
     var bs=await c.from('photo_studio_bookings').insert(bp);if(bs.error)throw bs.error;notify('Booking created: '+ref);
