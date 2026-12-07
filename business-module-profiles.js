@@ -16,6 +16,7 @@
     'financial and administrative services': ['customers','expenses','employees','accounting','compliance','services'],
     'sports and local league management': ['sports_league','expenses','employees','accounting','customers','suppliers'],
     'travel, visa and overseas employment services': ['travel_agency','customers','expenses','employees','accounting','compliance'],
+    'municipal government and local council': ['municipal_revenue','accounting','employees','compliance','customers'],
     'general and multi-industry': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','employees','accounting','services','projects']
   };
 
@@ -77,6 +78,7 @@
   function dashboardPages(industry, moduleKeys) {
     const keys = moduleKeys instanceof Set ? moduleKeys : new Set(moduleKeys || []);
     const type = String(industry || '').toLowerCase();
+    if (keys.has('municipal_revenue')) return ['municipal-revenue','employees','reports-centre','settings'];
     if (keys.has('slfa_match_ops') || /(football association|football federation|sports association \/ federation)/.test(type)) return ['slfa-match-operations','league','employees','reports-centre','settings'];
     if (keys.has('travel_agency') || /(travel agency|visa and immigration|overseas recruitment|job placement agency|labour migration|travel and tour operator)/.test(type)) return ['travel-agency','employees','billing','settings'];
     if (keys.has('football_club_manager') || /football club|sports club/.test(type)) {
