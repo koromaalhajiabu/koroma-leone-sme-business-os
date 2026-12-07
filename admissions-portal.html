@@ -9,7 +9,7 @@
 </head>
 <body><main class="shell">
 <div class="brand">Koroma Leone Tech · School Management</div>
-<section class="hero"><div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#b8d9c5;font-weight:800">Parent & Guardian Services</div><h1>Online Admission Application</h1><p>Submit an application to the school from your phone. Keep your application reference and private tracking code to check its progress later.</p></section>
+<section class="hero"><div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#b8d9c5;font-weight:800">Parent & Guardian Services</div><h1 id="schoolTitle">Online Admission Application</h1><p>Submit an application to the school from your phone. Keep your application reference and private tracking code to check its progress later.</p></section>
 <div class="tabs"><button id="tabApply" class="active" type="button">Apply for admission</button><button id="tabTrack" type="button">Track application</button></div>
 <section class="card" id="applyPanel"><h2>Applicant details</h2><p class="muted">Fields marked required must be completed. Submitting an application does not guarantee admission.</p>
 <form id="applyForm"><div class="grid">
@@ -38,6 +38,10 @@ function notice(id,message,error){const el=$(id);el.className='notice'+(error?' 
 function call(payload){return fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY},body:JSON.stringify(payload)}).then(async r=>{const data=await r.json();if(!r.ok||!data.success)throw new Error(data.error||'Request failed');return data})}
 function switchTab(which){const apply=which==='apply';$('applyPanel').classList.toggle('hidden',!apply);$('trackPanel').classList.toggle('hidden',apply);$('tabApply').classList.toggle('active',apply);$('tabTrack').classList.toggle('active',!apply)}
 $('tabApply').onclick=()=>switchTab('apply');$('tabTrack').onclick=()=>switchTab('track');
+const levelNames={nursery:'Nursery',primary:'Primary',junior_secondary:'Junior Secondary (JSS)',senior_secondary:'Senior Secondary (SSS)'};
+if(!school){notice('applyNotice','This admission link is incomplete. Ask the school for its official online application link.',true);$('submitBtn').disabled=true;}
+else{call({action:'info',school}).then(info=>{$('schoolTitle').textContent=info.school_name+' — Online Admissions';const select=$('level');select.innerHTML='<option value="">Select section</option>'+info.active_education_levels.filter(x=>levelNames[x]).map(x=>'<option value="'+x+'">'+levelNames[x]+'</option>').join('');if(!info.active_education_levels.length)throw new Error('No education sections are currently open for applications.');}).catch(err=>{notice('applyNotice',err.message||'This school portal is unavailable.',true);$('submitBtn').disabled=true;});}
+
 $('applyForm').onsubmit=async e=>{e.preventDefault();if(!school){notice('applyNotice','This admission link is incomplete. Ask the school for its official online application link.',true);return}
 const btn=$('submitBtn');btn.disabled=true;btn.textContent='Submitting…';
 try{const d=await call({action:'submit',school,first_name:$('first').value,last_name:$('last').value,date_of_birth:$('dob').value,gender:$('gender').value,applying_for_level:$('level').value,applying_for_class:$('className').value,previous_school:$('previous').value,guardian_name:$('guardian').value,guardian_phone:$('phone').value,guardian_email:$('email').value});
