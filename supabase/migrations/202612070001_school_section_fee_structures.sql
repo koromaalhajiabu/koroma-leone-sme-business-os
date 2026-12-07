@@ -62,3 +62,19 @@ drop policy if exists school_fee_structures_member_read on public.school_fee_str
 create policy school_fee_structures_member_read on public.school_fee_structures
   for select to authenticated using (is_business_member(business_id));
 grant select, insert, update, delete on public.school_fee_structures to authenticated;
+
+
+-- Retain the originating fee schedule on each generated invoice.
+alter table public.school_fee_structures
+  add constraint school_fee_structures_id_business_id_key unique (id,business_id);
+alter table public.school_fee_invoices
+  add column if not exists fee_structure_id uuid null;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname='school_fee_invoices_fee_structure_business_fk') then
+    alter table public.school_fee_invoices
+      add constraint school_fee_invoices_fee_structure_business_fk
+      foreign key (fee_structure_id,business_id)
+      references public.school_fee_structures(id,business_id) on delete restrict;
+  end if;
+end $$;
