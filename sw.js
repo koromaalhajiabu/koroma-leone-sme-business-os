@@ -1,5 +1,5 @@
 /* Koroma Leone SME OS — network-first application updates with offline fallback. */
-const CACHE_NAME='koroma-leone-sme-v478';
+const CACHE_NAME='koroma-leone-sme-v479';
 const APP_SHELL=[
   './',
   './index.html','./admission-letter.html','./verify-admission-letter.html','./travel-applicant-portal.html',
@@ -20,13 +20,13 @@ const APP_SHELL=[
   './night-sky.css?v=1',
   './motion-2026.js?v=2',
   './night-sky.js?v=1',
-  './school-management.js?v=76',
+  './school-management.js?v=77',
   './school-analytics.js?v=2',
   './student-portal.html',
   './student-portal.js?v=5',
   './campus-management.js?v=4',
   './hospital-management.js?v=9',
-  './municipal-revenue.js?v=12','./municipal-portals.html','./municipal-portals.js?v=6',
+  './municipal-revenue.js?v=12','./municipal-portals.html','./municipal-portals.js?v=7',
   './fcc-epay.html','./fcc-epay.js?v=1',
   './travel-agency.js?v=20',
   './parent-portal.html',
@@ -38,7 +38,7 @@ const APP_SHELL=[
   './campus-lecturer-portal.html',
   './campus-lecturer-portal.js?v=2',
   './parent-portal.webmanifest?v=2',
-  './parent-portal.js?v=5',
+  './parent-portal.js?v=6',
   './storefront-admin.js?v=2',
   './delivery-admin.js?v=2',
   './delivery-tracking.html',
