@@ -276,6 +276,14 @@
       <div style="margin:10px 0;padding:10px;border:1px solid #8d7548;border-radius:10px;background:#1a2b43"><strong style="color:#f0d28b">GLOBAL SCOUT RECRUITMENT</strong><div class="dev-meta" style="margin:5px 0 8px">Track real scout organisations, invitations, responses and follow-ups.</div><a href="./football-scout-recruitment.html" target="_blank" rel="noopener" style="display:inline-block;padding:9px 12px;border-radius:8px;background:#d6ad57;color:#152238;font-weight:800;text-decoration:none">Open Recruitment Centre ↗</a></div>
       <div id="wlDevStatus" class="cloud-status">Loading secure platform controls…</div>
       <div id="wlDevStats" class="dev-meta"></div>
+      <section id="wlDevGlobalControlPanel" class="wl-dev-global-control-panel">
+        <div class="wl-dev-global-control-copy">
+          <strong>GLOBAL PLATFORM CONTROL</strong>
+          <span id="wlDevControlMode">Checking platform mode…</span>
+          <small>Pause customer workspace access during a platform-wide maintenance event. Your verified developer account remains able to administer the platform.</small>
+        </div>
+        <button id="wlDevFreeze" type="button">Freeze platform</button>
+      </section>
       
       <section id="wlDevOwnerCommand" style="margin:14px 0;padding:16px;border:1px solid #d6ad57;border-radius:16px;background:linear-gradient(145deg,#152840,#10251f);color:#fff">
         <style>
@@ -393,9 +401,6 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px"><h3 style="margin:0;color:#f0d28b;font-size:13px">All league admins &amp; roles</h3><button id="wlDevLeagueAdminsRefresh" type="button">Refresh assignments</button></div>
         <div id="wlDevLeagueAdmins" class="dev-meta">Loading league role assignments…</div>
       </section>
-      <div class="dev-actions">
-        <button id="wlDevFreeze">Freeze platform</button>
-      </div>
       <div style="margin:14px 0;padding:12px;border:1px solid #b85d63;border-radius:10px;background:#351f2b">
         <h3 style="color:#ffd0d0;margin:0 0 6px">Clear demonstration data</h3>
         <div class="dev-meta">Permanently removes all business workspaces and their cloud records, then clears this device's local business records. Your developer sign-in, platform controls and audit history are preserved. Other accounts are disabled immediately and queued for deletion after the existing 30-day recovery period.</div>
@@ -424,7 +429,7 @@
       ['wlOwnerBillingSection','Billing'],
       ['wlDevLeagueManager','Football'],
       ['wlDevAlertSettingsPanel','Alerts'],
-      ['wlDevFreeze','Controls']
+      ['wlDevGlobalControlPanel','Controls']
     ].map(([target,label]) => '<button type="button" data-dev-nav="' + target + '">' + label + '</button>').join('');
     const commandTools = document.createElement('section');
     commandTools.className = 'wl-dev-command-tools';
@@ -512,6 +517,12 @@
       #wlDeveloperBox{margin:18px auto 24px!important;width:calc(100% - 32px);max-width:1160px;background:linear-gradient(160deg,#111d32,#172943)!important;border:1px solid #c7a45c!important;border-radius:18px!important;padding:clamp(14px,2.2vw,24px)!important;box-shadow:0 18px 48px rgba(12,25,43,.16);color:#f7f9fc!important}
       #wlDeveloperBox>h3{font-size:17px!important;letter-spacing:.8px!important;color:#f2d99e!important;margin-bottom:8px!important}
       #wlDeveloperBox .wl-dev-console-nav{position:sticky;top:70px;z-index:4;display:flex;gap:7px;overflow-x:auto;padding:10px;margin:13px 0 16px;border:1px solid #40516a;border-radius:13px;background:rgba(12,25,43,.96);backdrop-filter:blur(12px);scrollbar-width:thin}
+      #wlDeveloperBox .wl-dev-global-control-panel{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:12px 0 16px;padding:15px;border:1px solid #b85d63;border-radius:14px;background:linear-gradient(120deg,#35202b,#1d2b42)}
+      #wlDeveloperBox .wl-dev-global-control-copy{display:grid;gap:5px;min-width:0;flex:1 1 250px}
+      #wlDeveloperBox .wl-dev-global-control-copy strong{color:#f0d28b;font-size:11px;letter-spacing:1px}
+      #wlDeveloperBox .wl-dev-global-control-copy span{color:#fff;font-size:13px;font-weight:850}
+      #wlDeveloperBox .wl-dev-global-control-copy small{color:#c4cedc;font-size:10px;line-height:1.5;max-width:700px}
+      #wlDeveloperBox #wlDevFreeze{min-height:42px;padding:10px 16px;border:0;border-radius:10px;background:#d86b70;color:#fff;font-weight:900;white-space:nowrap}
       #wlDeveloperBox .wl-dev-console-nav button{flex:0 0 auto;min-height:36px;padding:8px 12px;margin:0;border:1px solid #52647c;border-radius:9px;background:#203550;color:#e8edf5;font-size:11px;font-weight:800;white-space:nowrap}
       #wlDeveloperBox .wl-dev-console-nav button:hover,#wlDeveloperBox .wl-dev-console-nav button:focus-visible{background:#d6ad57;color:#17243a;border-color:#d6ad57;outline:none}
       #wlDeveloperBox .dev-role-manager,#wlDeveloperBox #wlDevApplicationsSection,#wlDeveloperBox #wlDevAlertSettingsPanel,#wlDeveloperBox #wlDevCustomerRegistrationPanel{border:1px solid #40516a!important;border-radius:14px!important;box-shadow:0 8px 22px rgba(0,0,0,.10)}
@@ -1219,6 +1230,8 @@
     populateDeveloperRoleForm();
     const maintenance = data.maintenance || {enabled:false};
     $('wlDevStats').textContent = 'Businesses: ' + data.business_count + ' · Suspended: ' + data.suspended_count + ' · Frozen: ' + Number(data.frozen_count || 0) + ' · Registered accounts: ' + data.user_count + ' · Platform mode: ' + (maintenance.enabled ? 'MAINTENANCE' : 'LIVE');
+    const controlMode = $('wlDevControlMode');
+    if (controlMode) controlMode.textContent = maintenance.enabled ? 'MAINTENANCE ACTIVE — CUSTOMER ACCESS PAUSED' : 'LIVE — CUSTOMER ACCESS OPEN';
     window.__wlPlatformUserCount = Number(data.user_count || 0);
     await loadOwnerControlCentre();
     $('wlDevFreeze').textContent = maintenance.enabled ? 'Unfreeze platform' : 'Freeze platform';
