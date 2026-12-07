@@ -185,6 +185,81 @@ function exportBookings(){
  var csv=[headers].concat(rows).map(function(row){return row.map(function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'}).join(',')}).join('\r\n');
  var blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='photo-studio-bookings-'+localDate()+'.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 }
+
+function renderEditor(){
+ var choices=D.bookings.map(function(b){return '<option value="'+esc(b.id)+'">'+esc(b.booking_reference+' · '+b.client_name)+'</option>'}).join('');
+ return '<div class="kps-ai-note">Source images are processed on this device until you export them or save an edited copy to a private client gallery.</div>'+
+ '<div class="kps-editor-grid"><div>'+panel('Editing canvas','Upload a photo, edit a copy and export the finished result.','<input type="file" id="kpsEditorFile" accept="image/jpeg,image/png,image/webp,image/avif"><div class="kps-editor-stage"><canvas id="kpsEditorCanvas" width="800" height="520"></canvas></div><p class="kps-editor-preview-note" id="kpsEditorStatus">Choose a photograph to begin. Your original file will not be changed.</p><div class="kps-editor-toolbar"><button class="kps-btn soft" type="button" data-kps-rotate="-90">↶ Rotate left</button><button class="kps-btn soft" type="button" data-kps-rotate="90">↷ Rotate right</button><button class="kps-btn soft" type="button" data-kps-flip>⇋ Flip</button><button class="kps-btn soft" type="button" id="kpsRemoveBackground">✂ Remove portrait background</button><button class="kps-btn soft" type="button" id="kpsResetEditor">Reset edits</button></div><div class="kps-actions"><button class="kps-btn primary" type="button" id="kpsExportPng">Export PNG</button><button class="kps-btn" type="button" id="kpsExportJpg">Export JPG</button><button class="kps-btn" type="button" id="kpsAnimatePhoto">Create photo animation</button></div>')+
+ panel('Save finished photo','Save a new final image to a client booking.','<form id="kpsSaveEditedForm" class="kps-form"><label class="kps-field wide"><span>Client booking *</span><select name="booking_id" required><option value="">Select a booking</option>'+choices+'</select></label><label class="kps-field wide"><span>Caption</span><input name="caption" maxlength="160" placeholder="Final edited portrait"></label><div class="kps-form-actions"><button class="kps-btn primary" type="submit">Save to private gallery</button></div></form>')+
+ '</div><div>'+panel('Polish & retouch','Adjust light, colour, warmth and soft focus.','<div class="kps-editor-controls">'+
+ [['brightness','Brightness',50,160,100,'%'],['contrast','Contrast',50,160,100,'%'],['saturation','Colour',0,180,100,'%'],['warmth','Warmth',0,45,0,''],['smooth','Soft focus',0,4,0,'']].map(function(x){return '<label class="kps-field"><span>'+x[1]+' <b id="kpsVal'+x[0]+'">'+x[4]+x[5]+'</b></span><input type="range" class="kps-slider" data-kps-adjust="'+x[0]+'" min="'+x[2]+'" max="'+x[3]+'" value="'+x[4]+'"></label>'}).join('')+
+ '<label class="kps-field"><span>Crop ratio</span><select id="kpsCropRatio"><option value="original">Original</option><option value="1:1">Square 1:1</option><option value="4:5">Portrait 4:5</option><option value="3:4">Portrait 3:4</option><option value="16:9">Landscape 16:9</option><option value="4:3">Landscape 4:3</option><option value="passport">Passport 35:45</option></select></label></div><p class="kps-note">Soft focus affects the whole image; it is not face-aware beauty retouching. Review the result before saving.</p>')+
+ panel('Change background / location','Remove a portrait background, then use a studio preset or upload a photo of any place.','<label class="kps-field"><span>Background scene</span><select id="kpsBgMode"><option value="original">Keep original</option><option value="transparent">Transparent</option><option value="white">Clean white studio</option><option value="warm">Warm studio</option><option value="cool">Cool grey studio</option><option value="navy">Midnight blue</option><option value="teal">Emerald studio</option><option value="sunset">Sunset gradient</option><option value="custom">Uploaded place / custom scene</option></select></label><label class="kps-field" style="margin-top:10px"><span>Upload any location photograph</span><input type="file" id="kpsBgFile" accept="image/jpeg,image/png,image/webp,image/avif"></label><p class="kps-sub">Upload a beach, city, landmark, office, garden, hotel, home or other scene image you have permission to use.</p><div class="kps-ai-note">AI cut-out is designed for portraits of people. Fine hair, transparent materials and complex edges may need manual professional retouching.</div>')+
+ panel('Text & animation','Add a title and export a short motion-photo clip.','<label class="kps-field"><span>Text overlay</span><input id="kpsEditorText" maxlength="70" placeholder="Name / event title"></label><label class="kps-field" style="margin-top:9px"><span>Text colour</span><input type="color" id="kpsEditorTextColor" value="#ffffff"></label><button class="kps-btn soft" type="button" id="kpsApplyText" style="margin-top:9px">Apply text</button><p class="kps-sub" style="margin-top:12px">Animation exports a five-second WebM zoom effect where supported by the browser. It is not AI-generated motion.</p><button class="kps-btn primary" type="button" id="kpsAnimatePhoto2">Create animated photo</button>')+'</div></div>';
+}
+function editorStatus(t,bad){var e=document.getElementById('kpsEditorStatus');if(e){e.textContent=t;e.style.color=bad?'#b33b43':''}}
+function imageFromFile(file){return new Promise(function(resolve,reject){var url=URL.createObjectURL(file),img=new Image();img.onload=function(){resolve({img:img,url:url})};img.onerror=function(){URL.revokeObjectURL(url);reject(new Error('Could not open that image file.'))};img.src=url})}
+function oriented(source){
+ var w=source.naturalWidth||source.width,h=source.naturalHeight||source.height,swap=Math.abs(editor.rotation)%180===90,c=document.createElement('canvas');c.width=swap?h:w;c.height=swap?w:h;
+ var x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(editor.rotation*Math.PI/180);x.scale(editor.flip?-1:1,1);x.drawImage(source,-w/2,-h/2,w,h);return c
+}
+function drawEditor(){
+ var visible=document.getElementById('kpsEditorCanvas');if(!visible)return;
+ if(!editor.image){var empty=visible.getContext('2d');visible.width=800;visible.height=520;empty.fillStyle='#edf1f3';empty.fillRect(0,0,800,520);empty.fillStyle='#718095';empty.font='18px system-ui';empty.textAlign='center';empty.fillText('Choose a photograph to begin',400,260);return}
+ var subject=oriented(editor.cutout||editor.image),w=subject.width,h=subject.height,full=document.createElement('canvas');full.width=w;full.height=h;var ctx=full.getContext('2d'),mode=document.getElementById('kpsBgMode')?.value||'original';
+ if(editor.cutout&&mode!=='original'){
+  if(mode==='transparent'){ctx.clearRect(0,0,w,h)}
+  else if(mode==='custom'&&editor.bgImage){var bg=oriented(editor.bgImage),scale=Math.max(w/bg.width,h/bg.height),bw=bg.width*scale,bh=bg.height*scale;ctx.drawImage(bg,(w-bw)/2,(h-bh)/2,bw,bh)}
+  else if(mode==='sunset'){var g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#f5b56b');g.addColorStop(.5,'#d87575');g.addColorStop(1,'#36436c');ctx.fillStyle=g;ctx.fillRect(0,0,w,h)}
+  else{var colors={white:'#fff',warm:'#d9c3ac',cool:'#cbd4df',navy:'#15233d',teal:'#0d725f'};ctx.fillStyle=colors[mode]||'#e9edf2';ctx.fillRect(0,0,w,h)}
+  var layer=document.createElement('canvas');layer.width=w;layer.height=h;var l=layer.getContext('2d');l.filter='brightness('+editor.brightness+'%) contrast('+editor.contrast+'%) saturate('+editor.saturation+'%) blur('+editor.smooth+'px)';l.drawImage(subject,0,0);ctx.drawImage(layer,0,0);
+ }else{ctx.filter='brightness('+editor.brightness+'%) contrast('+editor.contrast+'%) saturate('+editor.saturation+'%) blur('+editor.smooth+'px)';ctx.drawImage(subject,0,0)}
+ if(editor.warmth){ctx.save();ctx.globalCompositeOperation='soft-light';ctx.fillStyle='rgba(255,153,70,'+(editor.warmth/100)+')';ctx.fillRect(0,0,w,h);ctx.restore()}
+ var ratio=editor.ratio==='passport'?35/45:editor.ratio==='original'?w/h:Number((editor.ratio||'1:1').split(':')[0])/Number((editor.ratio||'1:1').split(':')[1]),cw=w,ch=h;
+ if(w/h>ratio)cw=Math.round(h*ratio);else ch=Math.round(w/ratio);
+ var out=document.createElement('canvas');out.width=cw;out.height=ch;out.getContext('2d').drawImage(full,Math.round((w-cw)/2),Math.round((h-ch)/2),cw,ch,0,0,cw,ch);
+ if(editor.text){var x=out.getContext('2d'),size=Math.max(20,Math.round(cw*.055));x.font='700 '+size+'px system-ui';x.textAlign='center';x.textBaseline='bottom';x.lineWidth=Math.max(2,size*.12);x.strokeStyle='rgba(0,0,0,.55)';x.fillStyle=editor.textColor;x.strokeText(editor.text,cw/2,ch-size*.45,cw*.9);x.fillText(editor.text,cw/2,ch-size*.45,cw*.9)}
+ editor.outputCanvas=out;var scale=Math.min(1,1400/Math.max(cw,ch));visible.width=Math.max(1,Math.round(cw*scale));visible.height=Math.max(1,Math.round(ch*scale));visible.getContext('2d').drawImage(out,0,0,visible.width,visible.height);
+}
+async function loadSegmentation(){
+ if(window.SelfieSegmentation)return;
+ if(!window.__kpsSelfieSegmentation)window.__kpsSelfieSegmentation=new Promise(function(resolve,reject){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js';s.crossOrigin='anonymous';s.onload=function(){window.SelfieSegmentation?resolve():reject(new Error('Portrait segmentation did not initialise.'))};s.onerror=function(){reject(new Error('Could not load the portrait cut-out model. Check your internet connection.'))};document.head.appendChild(s)});
+ await window.__kpsSelfieSegmentation;
+}
+async function cutoutPortrait(){
+ if(!editor.image)throw new Error('Choose a photograph first.');
+ editorStatus('Loading the portrait cut-out model. First use may take a little time…');await loadSegmentation();
+ if(!segmentationEngine){segmentationEngine=new SelfieSegmentation({locateFile:function(f){return 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/'+f}});segmentationEngine.setOptions({modelSelection:1})}
+ editorStatus('Separating the person from the background on this device…');
+ var result=await new Promise(function(resolve,reject){var done=false;segmentationEngine.onResults(function(r){if(!done){done=true;resolve(r)}});Promise.resolve(segmentationEngine.send({image:editor.image})).catch(function(e){if(!done){done=true;reject(e)}})});
+ if(!result||!result.segmentationMask)throw new Error('Could not create a usable portrait mask.');
+ var w=editor.image.naturalWidth,h=editor.image.naturalHeight,c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(editor.image,0,0,w,h);x.globalCompositeOperation='destination-in';x.drawImage(result.segmentationMask,0,0,w,h);x.globalCompositeOperation='source-over';editor.cutout=c;
+ var m=document.getElementById('kpsBgMode');if(m)m.value='white';drawEditor();editorStatus('Background removed. Choose a studio preset or upload any location photograph. Inspect hair and edges before saving.');
+}
+function toBlob(canvas,type,quality){return new Promise(function(resolve,reject){canvas.toBlob(function(b){b?resolve(b):reject(new Error('Could not export image.'))},type,quality)})}
+function download(blob,name){var u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},10000)}
+async function exportEdit(type){if(!editor.outputCanvas)throw new Error('Choose a photograph first.');var png=type==='image/png',b=await toBlob(editor.outputCanvas,type,png?1:.94);download(b,'koroma-leone-photo-'+Date.now()+(png?'.png':'.jpg'))}
+async function saveEdited(form){
+ if(!editor.outputCanvas)throw new Error('Choose and edit a photo first.');var v=Object.fromEntries(new FormData(form).entries());if(!v.booking_id)throw new Error('Select a client booking.');
+ var blob=await toBlob(editor.outputCanvas,'image/png',1),b=business(),path=b.id+'/'+v.booking_id+'/'+token().replace(/[^a-z0-9]/gi,'')+'.png';
+ var up=await client().storage.from('klt-photo-studio').upload(path,blob,{cacheControl:'3600',upsert:false,contentType:'image/png'});if(up.error)throw up.error;
+ var ins=await client().from('photo_studio_gallery_items').insert({business_id:b.id,booking_id:v.booking_id,storage_path:path,file_name:'edited-photo.png',mime_type:'image/png',file_size_bytes:blob.size,caption:v.caption.trim()||'Final edited photo',image_stage:'final',created_by:session().user.id});
+ if(ins.error){await client().storage.from('klt-photo-studio').remove([path]);throw ins.error}
+ notify('Edited photograph saved to the private client gallery.');activeTab='gallery';await render();
+}
+async function animateEdit(){
+ if(!editor.outputCanvas)throw new Error('Choose a photograph first.');
+ if(!HTMLCanvasElement.prototype.captureStream||!window.MediaRecorder)throw new Error('Animated export is not supported by this browser. Export PNG or JPG instead.');
+ var base=editor.outputCanvas,c=document.createElement('canvas');c.width=Math.min(1280,base.width);c.height=Math.round(c.width*base.height/base.width);
+ var ctx=c.getContext('2d'),stream=c.captureStream(24),mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(function(m){return MediaRecorder.isTypeSupported(m)});
+ if(!mime)throw new Error('This browser does not support WebM animation export.');
+ var recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4000000}),chunks=[];recorder.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
+ var stopped=new Promise(function(resolve,reject){recorder.onstop=resolve;recorder.onerror=function(){reject(new Error('Animation export failed.'))}});
+ recorder.start();var start=performance.now();
+ await new Promise(function(resolve){function frame(now){var t=Math.min(1,(now-start)/5000),z=1+.06*t,dw=c.width*z,dh=c.height*z;ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(base,(c.width-dw)/2,(c.height-dh)/2,dw,dh);if(t<1)requestAnimationFrame(frame);else resolve()}requestAnimationFrame(frame)});
+ recorder.stop();await stopped;stream.getTracks().forEach(function(t){t.stop()});download(new Blob(chunks,{type:mime}),'koroma-leone-photo-animation-'+Date.now()+'.webm');
+}
+
 async function render(){
  addStyles();var target=root();if(!target)return;
  target.innerHTML='<div class="kps-loading">Opening your private Photo Studio workspace…</div>';
