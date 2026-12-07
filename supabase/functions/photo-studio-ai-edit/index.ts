@@ -130,7 +130,7 @@ Deno.serve(async (req: Request) => {
 
     let body: {
       action?: string; business_id?: string; operation?: string; prompt?: string;
-      image_data_url?: string; quality?: string; seconds?: string; size?: string; usage_id?: string;
+      image_data_url?: string; mask_data_url?: string; quality?: string; seconds?: string; size?: string; usage_id?: string;
     };
     try { body = await req.json(); }
     catch { return jsonResponse({ error: "The AI request was not valid JSON." }, 400); }
@@ -227,6 +227,13 @@ Deno.serve(async (req: Request) => {
     form.append("output_format", "png");
     form.append("moderation", "auto");
     form.append("image", new Blob([image.bytes], { type: image.mime }), "studio-source." + image.extension);
+    if (body.mask_data_url) {
+      const mask = decodeImage(body.mask_data_url);
+      if (mask.mime !== "image/png" || mask.bytes.length > 4 * 1024 * 1024) {
+        return jsonResponse({ error: "The selected edit mask must be a PNG smaller than 4 MB." }, 400);
+      }
+      form.append("mask", new Blob([mask.bytes], { type: "image/png" }), "studio-edit-mask.png");
+    }
 
     const providerResponse = await fetch("https://api.openai.com/v1/images/edits", {
       method: "POST", headers: { Authorization: "Bearer " + openAiKey }, body: form,
