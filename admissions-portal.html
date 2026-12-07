@@ -50,7 +50,7 @@ const btn=$('submitBtn');btn.disabled=true;btn.textContent='Submitting…';
 try{const level=$('level').value,previous=$('previous').value.trim(),photo=$('studentPhoto').files[0],results=$('schoolResults').files[0],bece=$('beceResult').files[0];
 if(!photo)throw new Error('Upload the student passport photograph.');
 if(photo.size>2*1024*1024)throw new Error('Student photograph must not exceed 2 MB.');
-if(previous&&!results)throw new Error('Upload the previous school results for this transfer application.');
+if((previous||level==='senior_secondary')&&!results)throw new Error('Upload the previous school results. They are required for transfers and SSS admission.');
 if(level==='senior_secondary'&&!bece)throw new Error('A BECE result is required for SSS admission.');
 [results,bece].filter(Boolean).forEach(file=>{if(file.size>5*1024*1024)throw new Error(file.name+' must not exceed 5 MB.')});
 const form=new FormData();Object.entries({action:'submit',school,first_name:$('first').value,last_name:$('last').value,date_of_birth:$('dob').value,gender:$('gender').value,applying_for_level:level,applying_for_class:$('className').value,previous_school:previous,guardian_name:$('guardian').value,guardian_phone:$('phone').value,guardian_email:$('email').value}).forEach(([k,v])=>form.append(k,v));
