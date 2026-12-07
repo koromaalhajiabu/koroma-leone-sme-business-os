@@ -4,6 +4,11 @@ const db=window.supabase.createClient(URL,KEY),$=id=>document.getElementById(id)
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(n||0));
 const qs=new URLSearchParams(location.search),workspace=qs.get('workspace');
+let selectedPortal=qs.get('portal')||'collector';
+const portalLabels={collector:['Collector sign-in','Sign in with the email and password your admin set up for you.'],taxpayer:['e-Filing sign-in','Sign in to view your taxpayer ID, bills, payment history and available payment methods.'],admin:['Admin sign-in','Council administrators and authorised staff sign in with their assigned account.']};
+function setPortalTab(name){selectedPortal=name;document.querySelectorAll('[data-portal]').forEach(b=>b.classList.toggle('active',b.dataset.portal===name));$('loginHeading').textContent=portalLabels[name][0];$('loginDescription').textContent=portalLabels[name][1];$('signUp').classList.toggle('hide',name!=='taxpayer');}
+document.querySelectorAll('[data-portal]').forEach(b=>b.addEventListener('click',()=>setPortalTab(b.dataset.portal)));
+setPortalTab(['collector','taxpayer','admin'].includes(selectedPortal)?selectedPortal:'collector');
 function say(s){$('status').textContent=s}
 function showPortal(role,title,sub,html){$('login').classList.add('hide');$('portal').classList.remove('hide');$('rolePill').textContent=role.toUpperCase();$('heading').textContent=title;$('subheading').textContent=sub;$('content').innerHTML=html}
 async function taxpayerPortal(session){
@@ -47,11 +52,12 @@ async function route(session){
  const priority=['owner','admin','manager','revenue_manager','collector_supervisor','revenue_collector','cashier','accountant','internal_auditor','read_only_officer','viewer'];
  const m=(members||[]).sort((a,b)=>priority.indexOf(a.role)-priority.indexOf(b.role))[0];
  if(m&&['owner','admin','manager','revenue_manager'].includes(m.role)){
+  if(selectedPortal!=='admin'){showPortal('Access restricted','Use the Admin tab','This account has council administration permissions. Select the Admin tab to continue.','<p class="muted">Your role does not match the selected portal.</p>');return;}
   showPortal('Council Administration','Council administration portal','Administrator access verified for this council workspace.','<div class="tile"><h3>Administration access approved</h3><p class="muted">Continue to the secure municipal management workspace to manage taxpayers, rates, bills, collectors, payments, reports and audit records.</p><a class="btn" href="./index.html">Open council administration system</a></div>');return;
  }
- if(m&&['revenue_collector','collector_supervisor'].includes(m.role)){await staffPortal(session,m);return;}
+ if(m&&['revenue_collector','collector_supervisor'].includes(m.role)){if(selectedPortal!=='collector'){showPortal('Access restricted','Use the Collector tab','This account is assigned to the revenue collector portal.','<p class="muted">Your role does not match the selected portal.</p>');return;}await staffPortal(session,m);return;}
  if(m&&['accountant','cashier','internal_auditor','read_only_officer','viewer'].includes(m.role)){showPortal('Council Staff','Restricted staff portal','Your account is authenticated, but it does not have council administrator permissions.','<div class="tile"><h3>Limited access</h3><p class="muted">Your assigned role does not permit entry to the council administration portal. Contact an authorised council administrator if your access needs to change.</p></div>');return;}
- await taxpayerPortal(session);
+ if(selectedPortal!=='taxpayer'){showPortal('Access restricted','Use the e-Filing tab','Taxpayer accounts can only access the e-Filing portal.','<p class="muted">Your role does not match the selected portal.</p>');return;}await taxpayerPortal(session);
 }
 $('loginForm').onsubmit=async e=>{e.preventDefault();$('signIn').disabled=true;say('Signing in…');try{const {data,error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;await route(data.session);}catch(err){say(err.message||'Sign-in failed.');$('portal').classList.add('hide');$('login').classList.remove('hide');}finally{$('signIn').disabled=false;}};
 $('signUp').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value;if(!email||password.length<8){say('Enter your email and a password of at least 8 characters.');return;}try{const {error}=await db.auth.signUp({email,password,options:{emailRedirectTo:location.href}});if(error)throw error;say('Account created. Check your email to verify the address, then sign in and link your taxpayer ID.');}catch(e){say(e.message);}};
