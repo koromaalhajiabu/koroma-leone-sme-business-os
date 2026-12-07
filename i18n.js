@@ -285,6 +285,7 @@ const WL_UI_COVERAGE_ROWS=[
 ["Plans & Billing","Forfaits et facturation","Planes y facturación","الباقات والفوترة","योजनाएँ और बिलिंग","套餐与账单"],
 ["Phone Unlocking Service","Service de déverrouillage de téléphones","Servicio de desbloqueo de teléfonos","خدمة فتح قفل الهواتف","फ़ोन अनलॉकिंग सेवा","手机解锁服务"],
 ["Help & Support ↗","Aide et assistance ↗","Ayuda y soporte ↗","المساعدة والدعم ↗","सहायता और समर्थन ↗","帮助与支持 ↗"],
+["Help & Support","Aide et assistance","Ayuda y soporte","المساعدة والدعم","सहायता और समर्थन","帮助与支持"],
 ["BUSINESS OPERATING SYSTEM","SYSTÈME DE GESTION D’ENTREPRISE","SISTEMA DE GESTIÓN EMPRESARIAL","نظام تشغيل الأعمال","व्यवसाय संचालन प्रणाली","企业运营系统"],
 ["✦ SECURE WORKSPACE","✦ ESPACE DE TRAVAIL SÉCURISÉ","✦ ESPACIO DE TRABAJO SEGURO","✦ مساحة عمل آمنة","✦ सुरक्षित कार्यक्षेत्र","✦ 安全工作空间"],
 ["YOUR BUSINESS. IN ONE PLACE.","VOTRE ENTREPRISE. AU MÊME ENDROIT.","TU NEGOCIO. EN UN SOLO LUGAR.","عملك. في مكان واحد.","आपका व्यवसाय। एक ही जगह।","您的业务，尽在一处。"],
