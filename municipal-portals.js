@@ -63,6 +63,7 @@ async function route(session){
 }
 $('loginForm').onsubmit=async e=>{e.preventDefault();$('signIn').disabled=true;say('Signing in…');try{const {data,error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;await route(data.session);}catch(err){say(err.message||'Sign-in failed.');$('portal').classList.add('hide');$('login').classList.remove('hide');}finally{$('signIn').disabled=false;}};
 
+$('forgotPassword').onclick=async()=>{const email=$('email').value.trim();if(!email){say('Enter your registered email address first.');return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.href});if(error){say(error.message);return;}say('Password reset instructions have been sent if this email belongs to an account.');};
 $('logout').onclick=async()=>{await db.auth.signOut();location.reload();};
 db.auth.getSession().then(async({data,error})=>{if(error)throw error;if(data.session)await route(data.session);}).catch(e=>say(e.message));
 })();
