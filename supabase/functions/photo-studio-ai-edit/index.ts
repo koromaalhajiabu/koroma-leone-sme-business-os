@@ -63,6 +63,12 @@ async function reserveUsage(
   if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Could not reserve an AI editing request.");
   return id;
 }
+async function makeSafetyIdentifier(userId: string, businessId: string): Promise<string> {
+  const bytes = new TextEncoder().encode(userId + ":" + businessId);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((n) => n.toString(16).padStart(2, "0")).join("");
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders() });
   if (req.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
@@ -93,7 +99,7 @@ Deno.serve(async (req: Request) => {
 
     let body: {
       action?: string; business_id?: string; operation?: string; prompt?: string;
-      image_data_url?: string; mask_data_url?: string; quality?: string;
+      image_data_url?: string; mask_data_url?: string; quality?: string; client_consent?: boolean;
     };
     try { body = await req.json(); }
     catch { return jsonResponse({ error: "The AI request was not valid JSON." }, 400); }
@@ -109,6 +115,7 @@ Deno.serve(async (req: Request) => {
     if (!/^[0-9a-f-]{36}$/i.test(businessId)) return jsonResponse({ error: "Select a valid Photo Studio workspace." }, 400);
 
     const prompt = String(body.prompt ?? "").trim();
+    if (body.client_consent !== true) return jsonResponse({ error: "Confirm that the client has authorised this AI image-processing request." }, 403);
     if (prompt.length < 8 || prompt.length > 4000) return jsonResponse({ error: "Describe the edit in 8 to 4,000 characters." }, 400);
     if (typeof body.image_data_url !== "string") return jsonResponse({ error: "Choose a photograph before starting an AI edit." }, 400);
     const image = decodeImage(body.image_data_url);
@@ -127,7 +134,8 @@ Deno.serve(async (req: Request) => {
     form.append("size", "auto");
     form.append("output_format", "png");
     form.append("moderation", "auto");
-    form.append("image", new Blob([image.bytes], { type: image.mime }), "studio-source." + image.extension);
+    form.append("safety_identifier", await makeSafetyIdentifier(user.id, businessId));
+    form.append("image[]", new Blob([image.bytes], { type: image.mime }), "studio-source." + image.extension);
     if (body.mask_data_url) {
       const mask = decodeImage(body.mask_data_url);
       if (mask.mime !== "image/png" || mask.bytes.length > 4 * 1024 * 1024) {
