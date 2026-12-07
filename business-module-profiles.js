@@ -53,6 +53,8 @@
       modules = ['customers','suppliers','expenses','employees','accounting','services','appointments','projects'];
     } else if (/(hair salon|barbershop|beauty salon|spa)/.test(type)) {
       modules = ['sales_pos','customers','expenses','employees','accounting','services','appointments'];
+    } else if (/(photography studio|photo studio|photographic studio|professional photographer)/.test(type)) {
+      modules = ['photo_studio','customers','expenses','employees','accounting','appointments','services'];
     } else if (/(laundry|cleaning company|security service|repair and maintenance|computer repair|printing business|photography|consultancy|marketing and advertising)/.test(type)) {
       modules = ['customers','suppliers','expenses','employees','accounting','services','appointments','projects'];
     } else if (/(real estate|property management|property maintenance|equipment rental|event equipment rental)/.test(type)) {
@@ -79,6 +81,7 @@
     const keys = moduleKeys instanceof Set ? moduleKeys : new Set(moduleKeys || []);
     const type = String(industry || '').toLowerCase();
     if (keys.has('municipal_revenue')) return ['municipal-revenue','employees','reports-centre','settings'];
+    if (keys.has('photo_studio')) return ['photo-studio','employees','reports-centre','settings'];
     if (keys.has('slfa_match_ops') || /(football association|football federation|sports association \/ federation)/.test(type)) return ['slfa-match-operations','league','employees','reports-centre','settings'];
     if (keys.has('travel_agency') || /(travel agency|visa and immigration|overseas recruitment|job placement agency|labour migration|travel and tour operator)/.test(type)) return ['travel-agency','employees','billing','settings'];
     if (keys.has('football_club_manager') || /football club|sports club/.test(type)) {
