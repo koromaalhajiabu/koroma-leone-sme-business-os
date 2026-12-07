@@ -284,7 +284,7 @@ async function runPhotoStudioAi(form){
  var result=await invokePhotoStudioAi({
   action:'edit_image',business_id:business().id,operation:operation,prompt:prompt,
   image_data_url:editor.outputCanvas.toDataURL('image/png'),
-  mask_data_url:maskUrl,quality:values.quality||'medium'
+  mask_data_url:maskUrl,quality:values.quality||'medium',client_consent:values.client_consent==='on'
  });
  if(!result.image_data_url)throw new Error('The AI provider returned no edited photograph.');
  var response=await fetch(result.image_data_url);var blob=await response.blob();
