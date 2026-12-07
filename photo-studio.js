@@ -265,9 +265,10 @@ async function render(){
  target.innerHTML='<div class="kps-loading">Opening your private Photo Studio workspace…</div>';
  try{
   await loadContext();
-  var body=activeTab==='overview'?renderOverview():activeTab==='bookings'?renderBookings():activeTab==='shoots'?renderShoots():activeTab==='packages'?renderPackages():activeTab==='gallery'?await renderGallery():activeTab==='equipment'?renderEquipment():activeTab==='audit'?renderAudit():renderReports();
+  var body=activeTab==='overview'?renderOverview():activeTab==='bookings'?renderBookings():activeTab==='shoots'?renderShoots():activeTab==='editor'?renderEditor():activeTab==='packages'?renderPackages():activeTab==='gallery'?await renderGallery():activeTab==='equipment'?renderEquipment():activeTab==='audit'?renderAudit():renderReports();
   target.innerHTML='<div class="kps">'+header()+body+'<div class="kps-footer">Koroma Leone Tech · Photo Studio · Workspace data is separated by business</div></div>';
   wire(target);
+  if(activeTab==='editor')drawEditor();
  }catch(e){
   target.innerHTML='<div class="kps-loading"><b>Photo Studio could not open</b><p>'+esc(e.message||'Unable to load this workspace.')+'</p><button class="kps-btn primary" type="button" id="kpsRetry">Retry</button></div>';
   var retry=document.getElementById('kpsRetry');if(retry)retry.onclick=render;
@@ -278,6 +279,14 @@ function wire(target){
  target.dataset.kpsBound='yes';
  target.addEventListener('click',async function(ev){
   var tab=ev.target.closest('[data-kps-tab]');if(tab){activeTab=tab.getAttribute('data-kps-tab');render();return}
+  if(ev.target.closest('[data-kps-rotate]')){editor.rotation=(editor.rotation+Number(ev.target.closest('[data-kps-rotate]').getAttribute('data-kps-rotate')+360)%360;drawEditor();return}
+  if(ev.target.closest('[data-kps-flip]')){editor.flip=!editor.flip;drawEditor();return}
+  if(ev.target.closest('#kpsRemoveBackground')){try{await cutoutPortrait()}catch(e){editorStatus(e.message,true);notify(e.message,true)}return}
+  if(ev.target.closest('#kpsResetEditor')){if(editor.image){editor.cutout=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.text='';editor.bgImage=null;editor.bgUrl='';target.querySelectorAll('[data-kps-adjust]').forEach(function(x){x.value=x.dataset.kpsAdjust==='brightness'||x.dataset.kpsAdjust==='contrast'||x.dataset.kpsAdjust==='saturation'?100:0});var crop=target.querySelector('#kpsCropRatio');if(crop)crop.value='original';var bg=target.querySelector('#kpsBgMode');if(bg)bg.value='original';drawEditor();editorStatus('Edits reset. The original photograph is still unchanged.')}return}
+  if(ev.target.closest('#kpsExportPng')){try{await exportEdit('image/png')}catch(e){notify(e.message,true)}return}
+  if(ev.target.closest('#kpsExportJpg')){try{await exportEdit('image/jpeg')}catch(e){notify(e.message,true)}return}
+  if(ev.target.closest('#kpsAnimatePhoto')||ev.target.closest('#kpsAnimatePhoto2')){try{editorStatus('Creating animated photo…');await animateEdit();editorStatus('Animated photo exported.')}catch(e){notify(e.message,true);editorStatus(e.message,true)}return}
+  if(ev.target.closest('#kpsApplyText')){editor.text=target.querySelector('#kpsEditorText')?.value||'';editor.textColor=target.querySelector('#kpsEditorTextColor')?.value||'#ffffff';drawEditor();return}
   var inv=ev.target.closest('[data-kps-invoice]');if(inv){invoice(inv.getAttribute('data-kps-invoice'));return}
   var toggle=ev.target.closest('[data-kps-package-toggle]');if(toggle){try{var r=await client().from('photo_studio_packages').update({is_active:toggle.dataset.active==='true'}).eq('id',toggle.dataset.kpsPackageToggle).eq('business_id',business().id);if(r.error)throw r.error;notify('Package status updated.');await render()}catch(e){notify(e.message,true)}return}
   var del=ev.target.closest('[data-kps-gallery-delete]');if(del){if(!confirm('Remove this image from the private gallery?'))return;var item=D.gallery.find(function(x){return x.id===del.dataset.kpsGalleryDelete});if(!item)return;try{var rm=await client().storage.from('klt-photo-studio').remove([item.storage_path]);if(rm.error)throw rm.error;var dr=await client().from('photo_studio_gallery_items').delete().eq('id',item.id).eq('business_id',business().id);if(dr.error)throw dr.error;notify('Image removed from the gallery.');await render()}catch(e){notify(e.message,true)}return}
@@ -285,6 +294,11 @@ function wire(target){
  });
  target.addEventListener('change',async function(ev){
   var el=ev.target;
+  if(el.matches('#kpsEditorFile')){try{var f=el.files&&el.files[0];if(!f)return;if(f.size>20*1024*1024)throw new Error('Choose an image smaller than 20 MB.');if(!/^image\\/(jpeg|png|webp|avif)$/.test(f.type))throw new Error('Use a JPG, PNG, WebP or AVIF image.');var loaded=await imageFromFile(f);if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=f.name;editor.cutout=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.text='';drawEditor();editorStatus('Photo loaded locally. Adjust the image or remove the portrait background.');}catch(e){notify(e.message,true)}return}
+  if(el.matches('#kpsBgFile')){try{var bf=el.files&&el.files[0];if(!bf)return;var bg=await imageFromFile(bf);if(editor.bgUrl)URL.revokeObjectURL(editor.bgUrl);editor.bgImage=bg.img;editor.bgUrl=bg.url;var mode=target.querySelector('#kpsBgMode');if(mode)mode.value='custom';drawEditor();editorStatus('Custom location background loaded. Remove the portrait background to composite it behind the subject.');}catch(e){notify(e.message,true)}return}
+  if(el.matches('[data-kps-adjust]')){var key=el.dataset.kpsAdjust;editor[key]=Number(el.value);var val=target.querySelector('#kpsVal'+key);if(val)val.textContent=el.value+(key==='brightness'||key==='contrast'||key==='saturation'?'%':'');drawEditor();return}
+  if(el.matches('#kpsCropRatio')){editor.ratio=el.value;drawEditor();return}
+  if(el.matches('#kpsBgMode')){drawEditor();return}
   if(el.matches('#kpsBookingPackage')){var opt=el.selectedOptions[0];if(opt&&opt.dataset.price!==undefined){var total=target.querySelector('#kpsQuotedTotal');if(total)total.value=opt.dataset.price;var form=el.closest('form');var type=form&&form.querySelector('[name="session_type"]');if(type&&opt.dataset.type)type.value=opt.dataset.type;}return}
   var bstatus=el.getAttribute('data-kps-booking-status');if(bstatus){try{var br=await client().from('photo_studio_bookings').update({booking_status:el.value}).eq('id',bstatus).eq('business_id',business().id);if(br.error)throw br.error;notify('Booking status updated.');await loadContext();}catch(e){notify(e.message,true)}return}
   var sstatus=el.getAttribute('data-kps-shoot-status');if(sstatus){try{var sr=await client().from('photo_studio_bookings').update({shoot_status:el.value}).eq('id',sstatus).eq('business_id',business().id);if(sr.error)throw sr.error;notify('Production stage updated.');await loadContext();}catch(e){notify(e.message,true)}return}
@@ -292,7 +306,9 @@ function wire(target){
   var gst=el.getAttribute('data-kps-gallery-stage');if(gst){try{var gr=await client().from('photo_studio_gallery_items').update({image_stage:el.value}).eq('id',gst).eq('business_id',business().id);if(gr.error)throw gr.error;notify('Gallery status updated.');await loadContext();}catch(e){notify(e.message,true)}return}
  });
  target.addEventListener('submit',async function(ev){
-  var form=ev.target.closest('[data-kps-form]');if(!form)return;ev.preventDefault();if(busy)return;busy=true;
+  var form=ev.target.closest('form');
+  if(form&&form.id==='kpsSaveEditedForm'){ev.preventDefault();if(busy)return;busy=true;try{await saveEdited(form)}catch(e){notify(e.message,true)}finally{busy=false}return}
+  if(!form||!form.matches('[data-kps-form]'))return;ev.preventDefault();if(busy)return;busy=true;
   var submit=form.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
   try{
    var type=form.dataset.kpsForm,values=Object.fromEntries(new FormData(form).entries()),c=client(),b=business(),u=session().user.id;
