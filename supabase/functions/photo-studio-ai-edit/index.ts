@@ -44,6 +44,35 @@ function decodeImage(dataUrl: string): { bytes: Uint8Array; mime: string; extens
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return { bytes, mime, extension: mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png" };
 }
+function imageDimensions(bytes: Uint8Array, mime: string): { width: number; height: number } | null {
+  if (mime === "image/png") {
+    if (bytes.length < 24) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint32(16, false), height: view.getUint32(20, false) };
+  }
+  if (mime === "image/jpeg") {
+    let offset = 2;
+    while (offset + 8 < bytes.length) {
+      if (bytes[offset] !== 0xff) { offset++; continue; }
+      while (bytes[offset] === 0xff) offset++;
+      const marker = bytes[offset++];
+      if (marker === 0xd9 || marker === 0xda) break;
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      if (offset + 4 >= bytes.length) break;
+      const segmentLength = (bytes[offset] << 8) | bytes[offset + 1];
+      const startOfFrame = [0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker);
+      if (startOfFrame && offset + 7 < bytes.length) {
+        return {
+          height: (bytes[offset + 3] << 8) | bytes[offset + 4],
+          width: (bytes[offset + 5] << 8) | bytes[offset + 6],
+        };
+      }
+      if (segmentLength < 2) break;
+      offset += segmentLength;
+    }
+  }
+  return null;
+}
 async function reserveUsage(
   supabaseUrl: string, publishableKey: string, authorization: string,
   businessId: string, operation: string, clientConsent: boolean, consentNoticeVersion: string,
@@ -154,6 +183,13 @@ Deno.serve(async (req: Request) => {
       const mask = decodeImage(body.mask_data_url);
       if (mask.mime !== "image/png" || mask.bytes.length > 4 * 1024 * 1024) {
         return jsonResponse({ error: "The selected edit mask must be a PNG smaller than 4 MB." }, 400);
+      }
+      const sourceDimensions = imageDimensions(image.bytes, image.mime);
+      const maskDimensions = imageDimensions(mask.bytes, mask.mime);
+      if (!sourceDimensions || !maskDimensions ||
+          sourceDimensions.width !== maskDimensions.width ||
+          sourceDimensions.height !== maskDimensions.height) {
+        return jsonResponse({ error: "The painted edit mask must match the source photograph's pixel dimensions." }, 400);
       }
       form.append("mask", new Blob([mask.bytes], { type: "image/png" }), "studio-edit-mask.png");
     }
