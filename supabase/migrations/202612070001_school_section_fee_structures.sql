@@ -4,8 +4,8 @@ create table if not exists public.school_fee_structures (
   business_id uuid not null references public.businesses(id) on delete cascade,
   education_level text not null check (education_level in ('nursery','primary','junior_secondary','senior_secondary')),
   class_id uuid null,
-  academic_year_id uuid not null references public.school_academic_years(id) on delete restrict,
-  term_id uuid null references public.school_terms(id) on delete set null,
+  academic_year_id uuid not null,
+  term_id uuid null,
   fee_name text not null check (length(trim(fee_name)) between 1 and 120),
   amount numeric(18,2) not null check (amount >= 0),
   due_date date null,
@@ -15,7 +15,13 @@ create table if not exists public.school_fee_structures (
   updated_at timestamptz not null default now(),
   constraint school_fee_structures_class_business_fk
     foreign key (class_id, business_id)
-    references public.school_classes(id, business_id) on delete restrict
+    references public.school_classes(id, business_id) on delete restrict,
+  constraint school_fee_structures_academic_year_business_fk
+    foreign key (academic_year_id, business_id)
+    references public.school_academic_years(id, business_id) on delete restrict,
+  constraint school_fee_structures_term_business_fk
+    foreign key (term_id, business_id)
+    references public.school_terms(id, business_id) on delete restrict
 );
 
 alter table public.school_fee_invoices
@@ -33,9 +39,9 @@ begin
     alter table public.school_fee_invoices add constraint school_fee_invoices_class_business_fk
       foreign key (class_id,business_id) references public.school_classes(id,business_id) on delete restrict;
   end if;
-  if not exists (select 1 from pg_constraint where conname='school_fee_invoices_academic_year_fk') then
-    alter table public.school_fee_invoices add constraint school_fee_invoices_academic_year_fk
-      foreign key (academic_year_id) references public.school_academic_years(id) on delete restrict;
+  if not exists (select 1 from pg_constraint where conname='school_fee_invoices_academic_year_business_fk') then
+    alter table public.school_fee_invoices add constraint school_fee_invoices_academic_year_business_fk
+      foreign key (academic_year_id,business_id) references public.school_academic_years(id,business_id) on delete restrict;
   end if;
 end $$;
 
