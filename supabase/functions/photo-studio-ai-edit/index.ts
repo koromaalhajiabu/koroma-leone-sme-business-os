@@ -46,12 +46,17 @@ function decodeImage(dataUrl: string): { bytes: Uint8Array; mime: string; extens
 }
 async function reserveUsage(
   supabaseUrl: string, publishableKey: string, authorization: string,
-  businessId: string, operation: string,
+  businessId: string, operation: string, clientConsent: boolean, consentNoticeVersion: string,
 ): Promise<string> {
   const response = await fetch(supabaseUrl + "/rest/v1/rpc/photo_studio_reserve_ai_edit", {
     method: "POST",
     headers: { apikey: publishableKey, Authorization: authorization, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_business_id: businessId, p_operation: operation }),
+    body: JSON.stringify({
+      p_business_id: businessId,
+      p_operation: operation,
+      p_client_consent: clientConsent,
+      p_consent_notice_version: consentNoticeVersion,
+    }),
   });
   if (!response.ok) {
     const text = await response.text();
@@ -125,7 +130,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "Select a supported AI image-editing task." }, 400);
     }
     const quality = body.quality === "high" ? "high" : "medium";
-    await reserveUsage(supabaseUrl, publishableKey, authorization, businessId, operation);
+    await reserveUsage(supabaseUrl, publishableKey, authorization, businessId, operation, body.client_consent === true, "2026-12-v1");
 
     const form = new FormData();
     form.append("model", IMAGE_MODEL);
