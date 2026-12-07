@@ -291,6 +291,14 @@ function takeAiSnapshot(){
   text:editor.text,textColor:editor.textColor,maskCanvas:editor.maskCanvas,maskHasEdits:editor.maskHasEdits
  });
 }
+function aiOptimisedImageDataUrl(source){
+ var canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;
+ var ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,0,0);
+ var quality=.88,data=canvas.toDataURL('image/jpeg',quality);
+ while(data.length>15000000&&quality>.68){quality-=.06;data=canvas.toDataURL('image/jpeg',quality)}
+ if(data.length>16000000)throw new Error('This photograph is too detailed for the secure AI upload limit. Reduce its size and try again.');
+ return data;
+}
 async function runPhotoStudioAi(form){
  if(!manager())throw new Error('Only the studio owner or an authorised manager can use AI editing.');
  if(!editor.outputCanvas)throw new Error('Choose a photograph first.');
@@ -301,10 +309,10 @@ async function runPhotoStudioAi(form){
  if(prompt.length<8)throw new Error('Write a clear editing instruction.');
  setAiStatus('Sending an encrypted, permission-approved image-edit request…');
  var maskUrl=editor.maskHasEdits&&editor.maskCanvas?editor.maskCanvas.toDataURL('image/png'):null;
- var referenceUrl=editor.aiReference?editor.aiReference.toDataURL('image/png'):null;
+ var referenceUrl=editor.aiReference?aiOptimisedImageDataUrl(editor.aiReference):null;
  var result=await invokePhotoStudioAi({
   action:'edit_image',business_id:business().id,operation:operation,prompt:prompt,
-  image_data_url:editor.outputCanvas.toDataURL('image/png'),
+  image_data_url:aiOptimisedImageDataUrl(editor.outputCanvas),
   mask_data_url:maskUrl,reference_image_data_url:referenceUrl,quality:values.quality||'medium',client_consent:values.client_consent==='on'
  });
  if(!result.image_data_url)throw new Error('The AI provider returned no edited photograph.');
