@@ -2,12 +2,13 @@
 (function(){
 'use strict';
 if(window.KoromaPhotoStudio)return;
-var activeTab='overview',activeBusinessId='',D={packages:[],bookings:[],payments:[],equipment:[],gallery:[]},membershipRole='viewer',busy=false;
+var activeTab='overview',activeBusinessId='',D={packages:[],bookings:[],payments:[],equipment:[],gallery:[],audit:[]},membershipRole='viewer',busy=false;
 var root=function(){return document.getElementById('view')};
 var client=function(){return window.whiteLionCloud&&window.whiteLionCloud.getClient&&window.whiteLionCloud.getClient()};
 var business=function(){return window.whiteLionCloud&&window.whiteLionCloud.getActiveBusiness&&window.whiteLionCloud.getActiveBusiness()};
 var session=function(){return window.whiteLionCloud&&window.whiteLionCloud.getSession&&window.whiteLionCloud.getSession()};
 var manager=function(){return ['owner','admin','manager'].indexOf(membershipRole)>=0};
+var financeViewer=function(){return manager()||membershipRole==='accountant'};
 var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var currency=function(){return (business()&&business().currency_code)||'SLE'};
 var money=function(v){try{return new Intl.NumberFormat('en-SL',{style:'currency',currency:currency(),maximumFractionDigits:2}).format(Number(v||0))}catch(e){return currency()+' '+Number(v||0).toLocaleString()}};
@@ -31,7 +32,7 @@ function memberName(){return session()&&session().user&&session().user.email?ses
 async function loadContext(){
  var b=business(),s=session(),c=client();
  if(!b||!b.id||!s||!s.user||!c)throw new Error('Sign in and select a Photo Studio workspace first.');
- if(activeBusinessId!==b.id){activeBusinessId=b.id;activeTab='overview';D={packages:[],bookings:[],payments:[],equipment:[],gallery:[]};}
+ if(activeBusinessId!==b.id){activeBusinessId=b.id;activeTab='overview';D={packages:[],bookings:[],payments:[],equipment:[],gallery:[],audit:[]};}
  var results=await Promise.all([
   c.from('business_members').select('role,is_active').eq('business_id',b.id).eq('user_id',s.user.id).maybeSingle(),
   c.from('business_industry_modules').select('is_enabled').eq('business_id',b.id).eq('module_key','photo_studio').maybeSingle()
@@ -41,14 +42,14 @@ async function loadContext(){
  membershipRole=results[0].data.role||'viewer';
  if(results[1].error)throw results[1].error;
  if(!results[1].data||!results[1].data.is_enabled)throw new Error('Photo Studio is not enabled for this workspace. Choose Photography studio when creating the business workspace.');
- var names=['packages','bookings','payments','equipment','gallery'];
- var tables=['photo_studio_packages','photo_studio_bookings','photo_studio_payments','photo_studio_equipment','photo_studio_gallery_items'];
- var order=['sort_order','shoot_date','paid_at','equipment_name','created_at'];
+ var names=['packages','bookings','payments','equipment','gallery','audit'];
+ var tables=['photo_studio_packages','photo_studio_bookings','photo_studio_payments','photo_studio_equipment','photo_studio_gallery_items','photo_studio_audit_events'];
+ var order=['sort_order','shoot_date','paid_at','equipment_name','created_at','happened_at'];
  var loaded=await Promise.all(tables.map(function(t,i){var req=c.from(t).select('*').eq('business_id',b.id);if(order[i])req=req.order(order[i],{ascending:i===0||i===1?true:false});return req.limit(500)}));
  loaded.forEach(function(r,i){if(r.error)throw r.error;D[names[i]]=r.data||[];});
 }
 function header(){
- var tabs=[['overview','▦','Overview'],['bookings','◷','Bookings'],['shoots','◈','Shoots & Editing'],['packages','▣','Packages & Pricing'],['gallery','▧','Client Gallery'],['equipment','📷','Equipment'],['reports','▤','Reports']];
+ var tabs=[['overview','▦','Overview'],['bookings','◷','Bookings'],['shoots','◈','Shoots & Editing'],['packages','▣','Packages & Pricing'],['gallery','▧','Client Gallery'],['equipment','📷','Equipment'],['reports','▤','Reports'],['audit','⌁','Audit Trail']].filter(function(t){return t[0]!=='audit'||financeViewer()});
  return '<div class="kps-head"><div class="kps-brand"><div class="kps-mark">📸</div><div><h1>Photo Studio</h1><p>'+esc(business().name)+' · Studio bookings, production and client delivery</p></div></div><span class="kps-badge"><i></i> Private business workspace</span></div>'+
  '<nav class="kps-tabs" aria-label="Photo Studio sections">'+tabs.map(function(t){return '<button class="kps-tab '+(activeTab===t[0]?'active':'')+'" type="button" data-kps-tab="'+t[0]+'"><span>'+t[1]+'</span> '+t[2]+'</button>'}).join('')+'</nav>';
 }
@@ -56,10 +57,11 @@ function panel(name,sub,body,actions){return '<section class="kps-panel"><div cl
 function stat(label,value,sub){return '<div class="kps-stat"><small>'+label+'</small><strong>'+value+'</strong><em>'+sub+'</em></div>'}
 function table(headers,rows,empty){return '<div class="kps-table-wrap"><table class="kps-table"><thead><tr>'+headers.map(function(h){return '<th>'+h+'</th>'}).join('')+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+headers.length+'" class="kps-empty">'+(empty||'No records yet.')+'</td></tr>')+'</tbody></table></div>'}
 function paidFor(bookingId){return D.payments.filter(function(p){return p.booking_id===bookingId}).reduce(function(n,p){return n+Number(p.amount||0)},0)}
-function balanceFor(b){return Math.max(0,Number(b.quoted_total||0)-paidFor(b.id))}
+function netTotal(b){return Math.max(0,Number(b.quoted_total||0)-Number(b.discount_amount||0))}
+function balanceFor(b){return Math.max(0,netTotal(b)-paidFor(b.id))}
 function bookingName(id){var b=D.bookings.find(function(x){return x.id===id});return b?b.client_name+' · '+b.booking_reference:'Unknown booking'}
 function renderOverview(){
- var total=D.bookings.reduce(function(n,b){return n+Number(b.quoted_total||0)},0),paid=D.payments.reduce(function(n,p){return n+Number(p.amount||0)},0),outstanding=Math.max(0,total-paid);
+ var total=D.bookings.reduce(function(n,b){return n+netTotal(b)},0),paid=D.payments.reduce(function(n,p){return n+Number(p.amount||0)},0),outstanding=Math.max(0,total-paid);
  var upcoming=D.bookings.filter(function(b){return b.shoot_date&&b.shoot_date>=localDate()&&b.booking_status!=='cancelled'&&b.booking_status!=='completed'}).sort(function(a,b){return (a.shoot_date||'').localeCompare(b.shoot_date||'')}).slice(0,6);
  var active=D.bookings.filter(function(b){return ['photographed','editing','client_review','approved'].indexOf(b.shoot_status)>=0}).length;
  var rows=upcoming.map(function(b){return '<tr><td><b>'+esc(b.client_name)+'</b><br><small>'+esc(b.booking_reference)+'</small></td><td>'+esc(b.session_type)+'</td><td>'+dateOnly(b.shoot_date)+' '+esc(b.shoot_time||'')+'</td><td>'+esc(b.photographer_name||'—')+'</td><td><span class="kps-pill">'+esc(title(b.shoot_status))+'</span></td><td>'+money(balanceFor(b))+'</td></tr>'}).join('');
@@ -75,14 +77,18 @@ function bookingForm(){
  '<label class="kps-field"><span>Email address</span><input name="client_email" type="email" maxlength="160" placeholder="client@example.com"></label>'+
  '<label class="kps-field"><span>Session type</span><select name="session_type">'+['Portrait','Wedding','Graduation','Birthday','Family','Corporate','Product','Event','Passport / ID','Other'].map(function(x){return '<option>'+x+'</option>'}).join('')+'</select></label>'+
  '<label class="kps-field wide"><span>Studio package</span><select name="package_id" id="kpsBookingPackage">'+opts+'</select></label>'+
- '<label class="kps-field"><span>Quoted total ('+esc(currency())+')</span><input name="quoted_total" id="kpsQuotedTotal" type="number" min="0" step="0.01" value="0" required></label>'+
+ '<label class="kps-field"><span>Quoted total ('+esc(currency())+')</span><input name="quoted_total" id="kpsQuotedTotal" type="number" min="0" step="0.01" value="0" required></label>'+ 
+ '<label class="kps-field"><span>Discount ('+esc(currency())+')</span><input name="discount_amount" type="number" min="0" step="0.01" value="0" required></label>'+
  '<label class="kps-field"><span>Deposit required ('+esc(currency())+')</span><input name="deposit_required" type="number" min="0" step="0.01" value="0" required></label>'+
  '<label class="kps-field"><span>Shoot date</span><input name="shoot_date" type="date" min="'+localDate()+'"></label>'+
  '<label class="kps-field"><span>Shoot time</span><input name="shoot_time" type="time"></label>'+
  '<label class="kps-field"><span>Shoot location</span><input name="shoot_location" placeholder="Studio / client location"></label>'+
  '<label class="kps-field"><span>Assigned photographer</span><input name="photographer_name" placeholder="Photographer name"></label>'+
  '<label class="kps-field"><span>Booking status</span><select name="booking_status">'+statusOptions(['inquiry','confirmed','completed','cancelled','no_show'],'confirmed')+'</select></label>'+
- '<label class="kps-field"><span>Production status</span><select name="shoot_status">'+statusOptions(['unscheduled','scheduled','photographed','editing','client_review','approved','delivered'],'scheduled')+'</select></label>'+
+ '<label class="kps-field"><span>Production status</span><select name="shoot_status">'+statusOptions(['unscheduled','scheduled','photographed','editing','client_review','approved','delivered'],'scheduled')+'</select></label>'+ 
+ '<label class="kps-field"><span>Public portfolio permission</span><select name="client_image_consent">'+statusOptions(['not_requested','pending','granted','declined','withdrawn'],'not_requested')+'</select></label>'+ 
+ '<label class="kps-field"><span>Consent method</span><select name="consent_method"><option value="">Not recorded</option><option>Signed form</option><option>Digital consent</option><option>Email confirmation</option><option>Verbal confirmation</option><option>Guardian consent</option></select></label>'+ 
+ '<label class="kps-field wide"><span>Consent notes / guardian details</span><input name="consent_notes" maxlength="500" placeholder="Record consent reference or guardian details"></label>'+
  '<label class="kps-field wide"><span>Client brief / notes</span><textarea name="notes" placeholder="Shot list, special requests or delivery instructions"></textarea></label>'+
  '<div class="kps-form-actions"><button class="kps-btn primary" type="submit">＋ Create booking</button></div></form>';
 }
@@ -149,8 +155,12 @@ function renderEquipment(){
  var form=manager()?'<form class="kps-form" data-kps-form="equipment"><label class="kps-field"><span>Equipment name *</span><input name="equipment_name" required placeholder="Canon EOS R6"></label><label class="kps-field"><span>Category</span><select name="equipment_type">'+['Camera','Lens','Lighting','Backdrop','Tripod','Audio','Computer','Printer','Accessory','Other'].map(function(x){return '<option>'+x+'</option>'}).join('')+'</select></label><label class="kps-field"><span>Asset tag</span><input name="asset_tag" maxlength="60"></label><label class="kps-field"><span>Brand</span><input name="brand" maxlength="80"></label><label class="kps-field"><span>Model</span><input name="model" maxlength="80"></label><label class="kps-field"><span>Serial number</span><input name="serial_number" maxlength="100"></label><label class="kps-field"><span>Condition</span><select name="condition_status">'+statusOptions(['new','good','fair','needs_repair'],'good')+'</select></label><label class="kps-field"><span>Availability</span><select name="availability_status">'+statusOptions(['available','in_use','maintenance','retired'],'available')+'</select></label><label class="kps-field wide"><span>Notes</span><textarea name="notes"></textarea></label><div class="kps-form-actions"><button class="kps-btn primary" type="submit">Add equipment</button></div></form>':'<p class="kps-sub">Your role is view-only for studio equipment.</p>';
  return '<div class="kps-two"><div>'+panel('Register studio equipment','Keep camera bodies, lenses, lights, backdrops and editing equipment on one register.',form)+'</div><div>'+panel('Equipment register','Update availability after use, servicing or retirement.',table(['Equipment','Category','Brand / model','Condition','Availability'],rows,'No equipment has been registered.'))+'</div></div>';
 }
+function renderAudit(){
+ var rows=D.audit.slice(0,250).map(function(a){return '<tr><td>'+dateTime(a.happened_at)+'</td><td><b>'+esc(a.action)+'</b></td><td>'+esc(title(a.entity_table))+'</td><td><small>'+esc(a.entity_id)+'</small></td><td>'+esc((a.changed_fields||[]).join(', ')||'Record created')+'</td><td>'+esc(a.actor_user_id||'System')+'</td></tr>'}).join('');
+ return panel('Photo Studio audit trail','Time-stamped record of changes made to studio bookings, packages, payments, equipment and gallery metadata. Field names are logged; private image contents are not copied into the audit record.',table(['Date / time','Action','Area','Record ID','Changed fields','Actor'],rows,'No studio changes have been logged yet.'));
+}
 function renderReports(){
- var gross=D.bookings.reduce(function(n,b){return n+Number(b.quoted_total||0)},0),received=D.payments.reduce(function(n,p){return n+Number(p.amount||0)},0),outstanding=Math.max(0,gross-received);
+ var gross=D.bookings.reduce(function(n,b){return n+netTotal(b)},0),received=D.payments.reduce(function(n,p){return n+Number(p.amount||0)},0),outstanding=Math.max(0,gross-received);
  var types={};D.bookings.forEach(function(b){types[b.session_type]=(types[b.session_type]||0)+1});
  var typeRows=Object.keys(types).sort().map(function(k){return '<tr><td>'+esc(k)+'</td><td>'+types[k]+'</td></tr>'}).join('');
  var methodTotals={};D.payments.forEach(function(p){methodTotals[p.payment_method]=(methodTotals[p.payment_method]||0)+Number(p.amount||0)});
@@ -162,7 +172,7 @@ function renderReports(){
 function invoice(bookingId){
  var b=D.bookings.find(function(x){return x.id===bookingId});if(!b)return notify('Booking record not found.',true);
  var rows=D.payments.filter(function(p){return p.booking_id===bookingId});
- var paid=rows.reduce(function(n,p){return n+Number(p.amount||0)},0),due=Math.max(0,Number(b.quoted_total||0)-paid);
+ var paid=rows.reduce(function(n,p){return n+Number(p.amount||0)},0),due=Math.max(0,netTotal(b)-paid);
  var w=window.open('','_blank');if(!w)return notify('Allow pop-ups to print this invoice.',true);
  var html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio Invoice '+esc(b.booking_reference)+'</title><style>body{font:14px Arial,sans-serif;color:#1e293b;max-width:850px;margin:35px auto;padding:0 22px}header{display:flex;justify-content:space-between;gap:20px;border-bottom:3px solid #0d8a65;padding-bottom:20px}h1{margin:0;color:#0d7658}small{color:#64748b}.box{border:1px solid #dbe3e9;border-radius:12px;padding:17px;margin:22px 0}.row{display:flex;justify-content:space-between;gap:15px;padding:9px 0;border-bottom:1px solid #edf1f4}table{width:100%;border-collapse:collapse;margin:20px 0}th,td{text-align:left;padding:11px;border-bottom:1px solid #e6ebef}.total{font-size:21px;font-weight:800;color:#087956}.actions{margin:18px 0}@media print{.actions{display:none}body{margin:0;padding:0}}</style></head><body><header><div><h1>'+esc(business().name)+'</h1><p>Photography / Studio Invoice</p></div><div style="text-align:right"><b>INVOICE</b><br>'+esc(b.booking_reference)+'<br><small>Issued '+dateOnly(localDate())+'</small></div></header><section class="box"><b>Bill to</b><p>'+esc(b.client_name)+'<br>'+esc(b.client_phone||'')+'<br>'+esc(b.client_email||'')+'</p><small>Session: '+esc(b.session_type)+' · Shoot: '+dateOnly(b.shoot_date)+' '+esc(b.shoot_time||'')+'</small></section><table><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody><tr><td>'+esc(b.package_name_snapshot||b.session_type)+' session</td><td>'+money(b.quoted_total)+'</td></tr><tr><td>Discount</td><td>- '+money(b.discount_amount)+'</td></tr></tbody></table><section class="box"><div class="row"><span>Agreed total</span><b>'+money(Number(b.quoted_total)-Number(b.discount_amount||0))+'</b></div><div class="row"><span>Payments recorded</span><b>'+money(paid)+'</b></div><div class="row total"><span>Outstanding balance</span><span>'+money(due)+'</span></div></section><h3>Payment receipts</h3><table><thead><tr><th>Receipt</th><th>Date</th><th>Method</th><th>Amount</th></tr></thead><tbody>'+rows.map(function(p){return '<tr><td>'+esc(p.receipt_number)+'</td><td>'+dateTime(p.paid_at)+'</td><td>'+esc(title(p.payment_method))+'</td><td>'+money(p.amount)+'</td></tr>'}).join('')+'</tbody></table><p><small>Generated by Koroma Leone Tech SME Business OS · Payment records are limited to entries saved in this workspace.</small></p><div class="actions"><button onclick="window.print()">Print / Save PDF</button></div></body></html>';
  w.document.open();w.document.write(html);w.document.close();
@@ -178,7 +188,7 @@ async function render(){
  target.innerHTML='<div class="kps-loading">Opening your private Photo Studio workspace…</div>';
  try{
   await loadContext();
-  var body=activeTab==='overview'?renderOverview():activeTab==='bookings'?renderBookings():activeTab==='shoots'?renderShoots():activeTab==='packages'?renderPackages():activeTab==='gallery'?await renderGallery():activeTab==='equipment'?renderEquipment():renderReports();
+  var body=activeTab==='overview'?renderOverview():activeTab==='bookings'?renderBookings():activeTab==='shoots'?renderShoots():activeTab==='packages'?renderPackages():activeTab==='gallery'?await renderGallery():activeTab==='equipment'?renderEquipment():activeTab==='audit'?renderAudit():renderReports();
   target.innerHTML='<div class="kps">'+header()+body+'<div class="kps-footer">Koroma Leone Tech · Photo Studio · Workspace data is separated by business</div></div>';
   wire(target);
  }catch(e){
@@ -215,11 +225,11 @@ function wire(target){
     var p=await c.from('photo_studio_packages').insert(payload);if(p.error)throw p.error;notify('Studio package saved.');
    }else if(type==='booking'){
     var pkg=D.packages.find(function(x){return x.id===values.package_id});
-    var quoted=Number(values.quoted_total||0),deposit=Number(values.deposit_required||0),discount=0;
+    var quoted=Number(values.quoted_total||0),deposit=Number(values.deposit_required||0),discount=Number(values.discount_amount||0);
     if(!values.client_name.trim())throw new Error('Enter the client name.');
-    if(quoted<0||deposit<0||deposit>quoted)throw new Error('Check the quoted fee and deposit amounts.');
+    if(quoted<0||discount<0||discount>quoted||deposit<0||deposit>quoted-discount)throw new Error('Check the quoted fee, discount and deposit amounts.');
     var ref='KLT-PS-'+new Date().getFullYear()+'-'+token().replace(/[^a-z0-9]/gi,'').slice(-7).toUpperCase();
-    var bp={business_id:b.id,booking_reference:ref,client_name:values.client_name.trim(),client_phone:values.client_phone.trim()||null,client_email:values.client_email.trim()||null,session_type:values.session_type,package_id:values.package_id||null,package_name_snapshot:pkg?pkg.name:null,booking_status:values.booking_status,shoot_status:values.shoot_status,shoot_date:values.shoot_date||null,shoot_time:values.shoot_time||null,shoot_location:values.shoot_location.trim()||null,photographer_name:values.photographer_name.trim()||null,quoted_total:quoted,discount_amount:discount,deposit_required:deposit,notes:values.notes.trim()||null,created_by:u};
+    var bp={business_id:b.id,booking_reference:ref,client_name:values.client_name.trim(),client_phone:values.client_phone.trim()||null,client_email:values.client_email.trim()||null,session_type:values.session_type,package_id:values.package_id||null,package_name_snapshot:pkg?pkg.name:null,booking_status:values.booking_status,shoot_status:values.shoot_status,shoot_date:values.shoot_date||null,shoot_time:values.shoot_time||null,shoot_location:values.shoot_location.trim()||null,photographer_name:values.photographer_name.trim()||null,quoted_total:quoted,discount_amount:discount,deposit_required:deposit,client_image_consent:values.client_image_consent||'not_requested',consent_recorded_at:values.client_image_consent&&values.client_image_consent!=='not_requested'?new Date().toISOString():null,consent_method:values.consent_method||null,consent_notes:values.consent_notes.trim()||null,notes:values.notes.trim()||null,created_by:u};
     var bs=await c.from('photo_studio_bookings').insert(bp);if(bs.error)throw bs.error;notify('Booking created: '+ref);
    }else if(type==='payment'){
     var amount=Number(values.amount),bid=values.booking_id;if(!bid||!(amount>0))throw new Error('Select a booking and enter a payment greater than zero.');
