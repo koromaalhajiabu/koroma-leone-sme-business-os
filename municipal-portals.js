@@ -6,18 +6,19 @@ const money=n=>new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',ma
 const qs=new URLSearchParams(location.search),workspace=qs.get('workspace');
 let selectedPortal=qs.get('portal')||'collector';
 const portalLabels={collector:['Collector sign-in','Sign in with the email and password your admin set up for you.'],taxpayer:['e-Filing sign-in','Sign in to view your taxpayer ID, bills, payment history and available payment methods.'],admin:['Admin sign-in','Council administrators and authorised staff sign in with their assigned account.']};
-function setPortalTab(name){selectedPortal=name;document.querySelectorAll('[data-portal]').forEach(b=>b.classList.toggle('active',b.dataset.portal===name));$('loginHeading').textContent=portalLabels[name][0];$('loginDescription').textContent=portalLabels[name][1];$('signUp').classList.toggle('hide',name!=='taxpayer');}
+function setPortalTab(name){selectedPortal=name;document.querySelectorAll('[data-portal]').forEach(b=>b.classList.toggle('active',b.dataset.portal===name));$('loginHeading').textContent=portalLabels[name][0];$('loginDescription').textContent=portalLabels[name][1];}
 document.querySelectorAll('[data-portal]').forEach(b=>b.addEventListener('click',()=>setPortalTab(b.dataset.portal)));
 setPortalTab(['collector','taxpayer','admin'].includes(selectedPortal)?selectedPortal:'collector');
 function say(s){$('status').textContent=s}
-function showPortal(role,title,sub,html){$('login').classList.add('hide');$('portal').classList.remove('hide');$('rolePill').textContent=role.toUpperCase();$('heading').textContent=title;$('subheading').textContent=sub;$('content').innerHTML=html}
+function showPortal(role,title,sub,html){$('login').classList.add('hide');$('portal').classList.remove('hide');$('rolePill').textContent=role.toUpperCase();$('heading').textContent=title;$('subheading').textContent=sub;$('content').innerHTML=html;
+ const change=$('changePassword');if(change)change.onclick=async()=>{const next=prompt('Enter your new password (at least 8 characters):');if(!next)return;if(next.length<8){alert('Use at least 8 characters.');return;}const confirm=prompt('Confirm your new password:');if(next!==confirm){alert('The passwords do not match.');return;}const {error}=await db.auth.updateUser({password:next});if(error){alert(error.message);return;}alert('Your password has been updated.');};}
 async function taxpayerPortal(session){
  const {data:links,error}=await db.from('municipal_revenue_taxpayer_accounts').select('business_id,taxpayer_id').eq('user_id',session.user.id);
  if(error)throw error;
  if(!links?.length){
-  const html='<div class="tile"><h3>Link your taxpayer account</h3><p class="muted">Enter the taxpayer ID printed on your council record. Your signed-in email must match the email registered with the council.</p><form id="linkForm"><div class="field"><label>Taxpayer ID</label><input id="taxpayerNo" required maxlength="80"></div><button class="btn">Link taxpayer account</button></form><p class="muted">If your email or taxpayer ID does not match, contact the council to update your taxpayer record.</p></div>';
+  const html='<div class="tile"><h3>No taxpayer account is linked</h3><p class="muted">Taxpayer accounts are created by authorised council administrators. Contact the council and provide your taxpayer ID and registered email address to have your account set up.</p></div>';
   showPortal('Taxpayer','Taxpayer account setup','Your account will only be linked to a matching council taxpayer record.',html);
-  $('linkForm').onsubmit=async e=>{e.preventDefault();if(!workspace){say('The council workspace has not yet been configured on this portal. Please contact the council.');return;}const {error}=await db.rpc('municipal_link_my_taxpayer_account',{p_business_id:workspace,p_taxpayer_number:$('taxpayerNo').value.trim()});if(error){say(error.message);return;}location.reload();};return;
+  return;
  }
  const link=links[0],[{data:t,error:te},{data:b,error:be},{data:p,error:pe}]=await Promise.all([
   db.from('municipal_revenue_taxpayers').select('taxpayer_number,full_name,taxpayer_type').eq('id',link.taxpayer_id).eq('business_id',link.business_id).single(),
@@ -60,7 +61,7 @@ async function route(session){
  if(selectedPortal!=='taxpayer'){showPortal('Access restricted','Use the e-Filing tab','Taxpayer accounts can only access the e-Filing portal.','<p class="muted">Your role does not match the selected portal.</p>');return;}await taxpayerPortal(session);
 }
 $('loginForm').onsubmit=async e=>{e.preventDefault();$('signIn').disabled=true;say('Signing in…');try{const {data,error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;await route(data.session);}catch(err){say(err.message||'Sign-in failed.');$('portal').classList.add('hide');$('login').classList.remove('hide');}finally{$('signIn').disabled=false;}};
-$('signUp').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value;if(!email||password.length<8){say('Enter your email and a password of at least 8 characters.');return;}try{const {error}=await db.auth.signUp({email,password,options:{emailRedirectTo:location.href}});if(error)throw error;say('Account created. Check your email to verify the address, then sign in and link your taxpayer ID.');}catch(e){say(e.message);}};
+
 $('logout').onclick=async()=>{await db.auth.signOut();location.reload();};
 db.auth.getSession().then(async({data,error})=>{if(error)throw error;if(data.session)await route(data.session);}).catch(e=>say(e.message));
 })();
