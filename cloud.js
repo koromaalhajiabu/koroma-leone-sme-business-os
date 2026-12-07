@@ -2694,7 +2694,8 @@
       // obtain the client. RPC authorization and RLS remain enforced by Supabase.
       window.whiteLionCloud = {
         getClient: () => client,
-        getSession: () => session,\n        getPlatformAccessStatus: async () => { const {data,error}=await client.rpc('get_my_platform_access_status'); if(error) throw error; return data || {}; },
+        getSession: () => session,
+        getPlatformAccessStatus: async () => { const {data,error}=await client.rpc('get_my_platform_access_status'); if(error) throw error; return data || {}; },
         getActiveBusiness: () => activeBusiness,
         getSelectedBranch: () => selectedBranch,
         getBranches: () => (window.__wlBranches || []).filter(b => b.is_active),
