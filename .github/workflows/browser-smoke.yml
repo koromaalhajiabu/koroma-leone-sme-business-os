@@ -65,3 +65,30 @@ jobs:
             browser-desktop.png
           if-no-files-found: warn
           retention-days: 7
+
+  support-ticket-page-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: npm install --no-save playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Serve the current branch build locally
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/support-ticket-http.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/customer-support/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/customer-support/index.html >/dev/null
+      - name: Verify support ticket centre page on a mobile viewport
+        env:
+          WHITE_LION_SMOKE_URL: http://127.0.0.1:4173/
+        run: node scripts/support-ticket-smoke.mjs
