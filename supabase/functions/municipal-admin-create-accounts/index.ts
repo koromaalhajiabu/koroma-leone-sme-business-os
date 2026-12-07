@@ -210,6 +210,16 @@ Deno.serve(async (req: Request) => {
       createdAssignmentId = assignment.id;
     }
 
+    const { error: auditError } = await admin.from("municipal_revenue_audit_events").insert({
+      business_id: businessId,
+      actor_user_id: auth.user.id,
+      event_type: "collector_account_provisioned",
+      entity_table: "business_members",
+      entity_id: targetUser.id,
+      details: { employee_number: employeeNumber, role: "revenue_collector", invitation_sent: inviteSent },
+    });
+    if (auditError) throw auditError;
+
     return respond({
       ok: true, type: "collector", employee_number: collector.employee_number, email,
       invite_sent: inviteSent,
