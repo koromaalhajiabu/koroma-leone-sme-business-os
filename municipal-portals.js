@@ -6,7 +6,7 @@ const money=n=>new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',ma
 const FCC_WORKSPACE_ID='24baf786-0cd0-4de5-bd82-c48945c4a2d9';
 const qs=new URLSearchParams(location.search),workspace=qs.get('workspace')||FCC_WORKSPACE_ID;
 let selectedPortal=qs.get('portal')||'collector';
-const portalLabels={collector:['Collector sign-in','Sign in with the email and password your admin set up for you.'],taxpayer:['e-Filing sign-in','Sign in to view your taxpayer ID, bills, payment history and available payment methods.'],admin:['Admin sign-in','Council administrators and authorised staff sign in with their assigned account.']};
+const portalLabels={collector:['Collector sign-in','No self-registration. An authorised Council administrator creates your collector account and sends an invitation to your registered email. Open that invitation, set your password, then sign in here.'],taxpayer:['Taxpayer e-Filing sign-in','No self-registration. The Council administrator creates your taxpayer record and account, then sends an email invitation to set your password. Sign in here after accepting the invitation.'],admin:['Council administrator sign-in','Only authorised Council administrators and staff with assigned access can sign in here.']};
 function setPortalTab(name){selectedPortal=name;document.querySelectorAll('[data-portal]').forEach(b=>b.classList.toggle('active',b.dataset.portal===name));$('loginHeading').textContent=portalLabels[name][0];$('loginDescription').textContent=portalLabels[name][1];}
 document.querySelectorAll('[data-portal]').forEach(b=>b.addEventListener('click',()=>setPortalTab(b.dataset.portal)));
 setPortalTab(['collector','taxpayer','admin'].includes(selectedPortal)?selectedPortal:'collector');
@@ -17,7 +17,7 @@ async function taxpayerPortal(session){
  const {data:links,error}=await db.from('municipal_revenue_taxpayer_accounts').select('business_id,taxpayer_id').eq('user_id',session.user.id).eq('business_id',workspace);
  if(error)throw error;
  if(!links?.length){
-  const html='<div class="tile"><h3>No taxpayer account is linked</h3><p class="muted">Taxpayer accounts are created by authorised council administrators. Contact the council and provide your taxpayer ID and registered email address to have your account set up.</p></div>';
+  const html='<div class="tile"><h3>No taxpayer account is linked</h3><p class="muted">Taxpayers cannot register themselves in this system. An authorised Council administrator must create your taxpayer record and link your account. Contact the Council with your taxpayer ID and registered email address. The Council will send an invitation to your email so you can set your password.</p></div>';
   showPortal('Taxpayer','Taxpayer account setup','Your account will only be linked to a matching council taxpayer record.',html);
   return;
  }
@@ -68,7 +68,8 @@ async function route(session){
  }
  if(m&&['revenue_collector','collector_supervisor'].includes(m.role)){if(selectedPortal!=='collector'){showPortal('Access restricted','Use the Collector tab','This account is assigned to the revenue collector portal.','<p class="muted">Your role does not match the selected portal.</p>');return;}await staffPortal(session,m);return;}
  if(m&&['accountant','cashier','internal_auditor','read_only_officer','viewer'].includes(m.role)){showPortal('Council Staff','Restricted staff portal','Your account is authenticated, but it does not have council administrator permissions.','<div class="tile"><h3>Limited access</h3><p class="muted">Your assigned role does not permit entry to the council administration portal. Contact an authorised council administrator if your access needs to change.</p></div>');return;}
- if(selectedPortal!=='taxpayer'){showPortal('Access restricted','Use the e-Filing tab','Taxpayer accounts can only access the e-Filing portal.','<p class="muted">Your role does not match the selected portal.</p>');return;}await taxpayerPortal(session);
+ if(!m&&selectedPortal==='collector'){showPortal('Collector','No collector account found','Revenue collector accounts are created only by authorised Council administrators.','<div class="tile"><h3>Collector account required</h3><p class="muted">You cannot register yourself here. Ask your Council administrator to create your collector record, assign your ward or zone, and send an invitation to your registered email address. Accept the invitation and set your password before signing in.</p></div>');return;}
+ if(selectedPortal!=='taxpayer'){showPortal('Access restricted','Administrator access required','Only authorised Council administrators and assigned staff can use the selected portal.','<p class="muted">Contact the Council administrator if you believe you should have access.</p>');return;}await taxpayerPortal(session);
 }
 $('loginForm').onsubmit=async e=>{e.preventDefault();$('signIn').disabled=true;say('Signing in…');try{const {data,error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;await route(data.session);}catch(err){say(err.message||'Sign-in failed.');$('portal').classList.add('hide');$('login').classList.remove('hide');}finally{$('signIn').disabled=false;}};
 
