@@ -198,7 +198,7 @@ function renderEditor(){
  panel('Text & animation','Add a title and export a short motion-photo clip.','<label class="kps-field"><span>Text overlay</span><input id="kpsEditorText" maxlength="70" placeholder="Name / event title"></label><label class="kps-field" style="margin-top:9px"><span>Text colour</span><input type="color" id="kpsEditorTextColor" value="#ffffff"></label><button class="kps-btn soft" type="button" id="kpsApplyText" style="margin-top:9px">Apply text</button><p class="kps-sub" style="margin-top:12px">Animation exports a five-second WebM zoom effect where supported by the browser. It is not AI-generated motion.</p><button class="kps-btn primary" type="button" id="kpsAnimatePhoto2">Create animated photo</button>')+'</div></div>';
 }
 function editorStatus(t,bad){var e=document.getElementById('kpsEditorStatus');if(e){e.textContent=t;e.style.color=bad?'#b33b43':''}}
-function imageFromFile(file){return new Promise(function(resolve,reject){var url=URL.createObjectURL(file),img=new Image();img.onload=function(){resolve({img:img,url:url})};img.onerror=function(){URL.revokeObjectURL(url);reject(new Error('Could not open that image file.'))};img.src=url})}
+function imageFromFile(file){return new Promise(function(resolve,reject){var url=URL.createObjectURL(file),img=new Image();img.onload=function(){var scale=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);resolve({img:c,url:url})};img.onerror=function(){URL.revokeObjectURL(url);reject(new Error('Could not open that image file.'))};img.src=url})}
 function oriented(source){
  var w=source.naturalWidth||source.width,h=source.naturalHeight||source.height,swap=Math.abs(editor.rotation)%180===90,c=document.createElement('canvas');c.width=swap?h:w;c.height=swap?w:h;
  var x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(editor.rotation*Math.PI/180);x.scale(editor.flip?-1:1,1);x.drawImage(source,-w/2,-h/2,w,h);return c
@@ -213,7 +213,7 @@ function drawEditor(){
   else if(mode==='sunset'){var g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#f5b56b');g.addColorStop(.5,'#d87575');g.addColorStop(1,'#36436c');ctx.fillStyle=g;ctx.fillRect(0,0,w,h)}
   else{var colors={white:'#fff',warm:'#d9c3ac',cool:'#cbd4df',navy:'#15233d',teal:'#0d725f'};ctx.fillStyle=colors[mode]||'#e9edf2';ctx.fillRect(0,0,w,h)}
   var layer=document.createElement('canvas');layer.width=w;layer.height=h;var l=layer.getContext('2d');l.filter='brightness('+editor.brightness+'%) contrast('+editor.contrast+'%) saturate('+editor.saturation+'%) blur('+editor.smooth+'px)';l.drawImage(subject,0,0);ctx.drawImage(layer,0,0);
- }else{ctx.filter='brightness('+editor.brightness+'%) contrast('+editor.contrast+'%) saturate('+editor.saturation+'%) blur('+editor.smooth+'px)';ctx.drawImage(subject,0,0)}
+ }else{ctx.filter='brightness('+editor.brightness+'%) contrast('+editor.contrast+'%) saturate('+editor.saturation+'%) blur('+editor.smooth+'px)';ctx.drawImage(editor.cutout&&mode==='original'?oriented(editor.image):subject,0,0)}
  if(editor.warmth){ctx.save();ctx.globalCompositeOperation='soft-light';ctx.fillStyle='rgba(255,153,70,'+(editor.warmth/100)+')';ctx.fillRect(0,0,w,h);ctx.restore()}
  var ratio=editor.ratio==='passport'?35/45:editor.ratio==='original'?w/h:Number((editor.ratio||'1:1').split(':')[0])/Number((editor.ratio||'1:1').split(':')[1]),cw=w,ch=h;
  if(w/h>ratio)cw=Math.round(h*ratio);else ch=Math.round(w/ratio);
@@ -279,7 +279,7 @@ function wire(target){
  target.dataset.kpsBound='yes';
  target.addEventListener('click',async function(ev){
   var tab=ev.target.closest('[data-kps-tab]');if(tab){activeTab=tab.getAttribute('data-kps-tab');render();return}
-  if(ev.target.closest('[data-kps-rotate]')){editor.rotation=(editor.rotation+Number(ev.target.closest('[data-kps-rotate]').getAttribute('data-kps-rotate')+360)%360;drawEditor();return}
+  if(ev.target.closest('[data-kps-rotate]')){editor.rotation=(editor.rotation+Number(ev.target.closest('[data-kps-rotate]').getAttribute('data-kps-rotate')||0)+360)%360;drawEditor();return}
   if(ev.target.closest('[data-kps-flip]')){editor.flip=!editor.flip;drawEditor();return}
   if(ev.target.closest('#kpsRemoveBackground')){try{await cutoutPortrait()}catch(e){editorStatus(e.message,true);notify(e.message,true)}return}
   if(ev.target.closest('#kpsResetEditor')){if(editor.image){editor.cutout=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.text='';editor.bgImage=null;editor.bgUrl='';target.querySelectorAll('[data-kps-adjust]').forEach(function(x){x.value=x.dataset.kpsAdjust==='brightness'||x.dataset.kpsAdjust==='contrast'||x.dataset.kpsAdjust==='saturation'?100:0});var crop=target.querySelector('#kpsCropRatio');if(crop)crop.value='original';var bg=target.querySelector('#kpsBgMode');if(bg)bg.value='original';drawEditor();editorStatus('Edits reset. The original photograph is still unchanged.')}return}
@@ -292,6 +292,7 @@ function wire(target){
   var del=ev.target.closest('[data-kps-gallery-delete]');if(del){if(!confirm('Remove this image from the private gallery?'))return;var item=D.gallery.find(function(x){return x.id===del.dataset.kpsGalleryDelete});if(!item)return;try{var rm=await client().storage.from('klt-photo-studio').remove([item.storage_path]);if(rm.error)throw rm.error;var dr=await client().from('photo_studio_gallery_items').delete().eq('id',item.id).eq('business_id',business().id);if(dr.error)throw dr.error;notify('Image removed from the gallery.');await render()}catch(e){notify(e.message,true)}return}
   if(ev.target.closest('[data-kps-export]')){exportBookings();return}
  });
+ target.addEventListener('input',function(ev){var el=ev.target;if(el.matches('[data-kps-adjust]')){var key=el.dataset.kpsAdjust;editor[key]=Number(el.value);var val=target.querySelector('#kpsVal'+key);if(val)val.textContent=el.value+(key==='brightness'||key==='contrast'||key==='saturation'?'%':'');drawEditor();}});
  target.addEventListener('change',async function(ev){
   var el=ev.target;
   if(el.matches('#kpsEditorFile')){try{var f=el.files&&el.files[0];if(!f)return;if(f.size>20*1024*1024)throw new Error('Choose an image smaller than 20 MB.');if(!/^image\\/(jpeg|png|webp|avif)$/.test(f.type))throw new Error('Use a JPG, PNG, WebP or AVIF image.');var loaded=await imageFromFile(f);if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=f.name;editor.cutout=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.text='';drawEditor();editorStatus('Photo loaded locally. Adjust the image or remove the portrait background.');}catch(e){notify(e.message,true)}return}
