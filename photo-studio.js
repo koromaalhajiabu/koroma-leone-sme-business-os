@@ -380,6 +380,11 @@ async function render(){
   var body=activeTab==='overview'?renderOverview():activeTab==='bookings'?renderBookings():activeTab==='shoots'?renderShoots():activeTab==='editor'?renderEditor():activeTab==='packages'?renderPackages():activeTab==='gallery'?await renderGallery():activeTab==='equipment'?renderEquipment():activeTab==='audit'?renderAudit():renderReports();
   target.innerHTML='<div class="kps">'+header()+body+'<div class="kps-footer">Koroma Leone Tech · Photo Studio · Workspace data is separated by business</div></div>';
   var quotaNote=document.getElementById('kpsAiQuotaNote');if(quotaNote)quotaNote.textContent=aiQuotaSummary();
+  if(activeTab==='editor'&&!manager()){
+   var aiForm=target.querySelector('#kpsAiEditForm');
+   if(aiForm)aiForm.querySelectorAll('input,select,textarea,button').forEach(function(control){control.disabled=true});
+   var aiStatus=target.querySelector('#kpsAiStatus');if(aiStatus)aiStatus.textContent='AI editing is restricted to the studio owner and authorised managers. You can still use the local photo tools and export images.';
+  }
   wire(target);
   if(activeTab==='editor')drawEditor();
  }catch(e){
