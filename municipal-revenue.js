@@ -6,7 +6,8 @@ const $=id=>document.getElementById(id);
 const money=v=>new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(v||0));
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sections={
- overview:{label:'Overview',icon:'▦'},\n readiness:{label:'Demonstration & readiness',icon:'✓'},
+ overview:{label:'Overview',icon:'▦'},
+ readiness:{label:'Demonstration & readiness',icon:'✓'},
  access:{label:'Council access & roles',icon:'♙'},
  epay:{label:'E-Pay',icon:'↗'},
  wards:{label:'Wards',icon:'⌖',table:'municipal_revenue_wards',fields:[['name','Ward name','text',true],['code','Ward code','text']]},
