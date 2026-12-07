@@ -371,6 +371,8 @@ function wire(target){
  target.dataset.kpsBound='yes';
  target.addEventListener('click',async function(ev){
   var tab=ev.target.closest('[data-kps-tab]');if(tab){activeTab=tab.getAttribute('data-kps-tab');render();return}
+  if(ev.target.closest('#kpsClearMask')){resetEditorMask();return}
+  if(ev.target.closest('#kpsUndoAi')){undoLastAiEdit();return}
   if(ev.target.closest('[data-kps-rotate]')){editor.rotation=(editor.rotation+Number(ev.target.closest('[data-kps-rotate]').getAttribute('data-kps-rotate')||0)+360)%360;drawEditor();return}
   if(ev.target.closest('[data-kps-flip]')){editor.flip=!editor.flip;drawEditor();return}
   var editGallery=ev.target.closest('[data-kps-edit-gallery]');if(editGallery){var galleryItem=D.gallery.find(function(x){return x.id===editGallery.dataset.kpsEditGallery});if(!galleryItem)return;try{var dl=await client().storage.from('klt-photo-studio').download(galleryItem.storage_path);if(dl.error)throw dl.error;var loaded=await imageFromFile(dl.data);if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=galleryItem.file_name;editor.cutout=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.text='';activeTab='editor';await render();editorStatus('Gallery image loaded into the editor. Your saved original remains in the gallery.')}catch(e){notify(e.message,true)}return}
@@ -386,9 +388,24 @@ function wire(target){
   var del=ev.target.closest('[data-kps-gallery-delete]');if(del){if(!confirm('Remove this image from the private gallery?'))return;var item=D.gallery.find(function(x){return x.id===del.dataset.kpsGalleryDelete});if(!item)return;try{var rm=await client().storage.from('klt-photo-studio').remove([item.storage_path]);if(rm.error)throw rm.error;var dr=await client().from('photo_studio_gallery_items').delete().eq('id',item.id).eq('business_id',business().id);if(dr.error)throw dr.error;notify('Image removed from the gallery.');await render()}catch(e){notify(e.message,true)}return}
   if(ev.target.closest('[data-kps-export]')){exportBookings();return}
  });
+ var maskOverlay=target.querySelector('#kpsMaskOverlay');
+ if(maskOverlay){
+  maskOverlay.addEventListener('pointerdown',function(ev){
+   if(!editor.image||!editor.maskCanvas)return;
+   ev.preventDefault();editor.painting=true;editor.maskLastPoint=null;
+   try{maskOverlay.setPointerCapture(ev.pointerId)}catch(e){}
+   paintEditorMask(ev);
+  });
+  maskOverlay.addEventListener('pointermove',function(ev){if(!editor.painting)return;ev.preventDefault();paintEditorMask(ev)});
+  var stopMaskPaint=function(){editor.painting=false;editor.maskLastPoint=null};
+  maskOverlay.addEventListener('pointerup',stopMaskPaint);
+  maskOverlay.addEventListener('pointercancel',stopMaskPaint);
+  maskOverlay.addEventListener('lostpointercapture',stopMaskPaint);
+ }
  target.addEventListener('input',function(ev){var el=ev.target;if(el.matches('[data-kps-adjust]')){var key=el.dataset.kpsAdjust;editor[key]=Number(el.value);var val=target.querySelector('#kpsVal'+key);if(val)val.textContent=el.value+(key==='brightness'||key==='contrast'||key==='saturation'?'%':'');drawEditor();}});
  target.addEventListener('change',async function(ev){
   var el=ev.target;
+  if(el.matches('#kpsAiOperation')){var mode=el.value;var help=target.querySelector('#kpsAiPrompt');if(help){var examples={generative_edit:'Describe the full image edit you need. State what must stay unchanged.',background_replacement:'Replace the background with a realistic location of your choice. Preserve the person, clothing, pose, lighting and proportions.',object_removal:'Remove the unwanted object cleanly and reconstruct the background naturally. Keep the rest of the image unchanged.',photo_restoration:'Restore fading, scratches, dust and age damage. Preserve the original person, facial features, clothing and historical character.',portrait_retouch:'Apply subtle professional portrait retouching: natural skin texture, balanced exposure, controlled highlights and realistic colour. Do not alter identity or facial structure.',product_enhancement:'Create a clean commercial product photograph with accurate shape, colour, material, natural shadows and a professional background.'};help.placeholder=examples[mode]||help.placeholder;}return}
   if(el.matches('#kpsEditorFile')){try{var f=el.files&&el.files[0];if(!f)return;if(f.size>20*1024*1024)throw new Error('Choose an image smaller than 20 MB.');if(!/^image\/(jpeg|png|webp|avif)$/.test(f.type))throw new Error('Use a JPG, PNG, WebP or AVIF image.');var loaded=await imageFromFile(f);if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=f.name;editor.cutout=null;editor.maskCanvas=null;editor.maskHasEdits=false;editor.maskLastPoint=null;editor.aiHistory=[];editor.activeVideoJob=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.text='';drawEditor();editorStatus('Photo loaded locally. Adjust the image or remove the portrait background.');}catch(e){notify(e.message,true)}return}
   if(el.matches('#kpsBgFile')){try{var bf=el.files&&el.files[0];if(!bf)return;var bg=await imageFromFile(bf);if(editor.bgUrl)URL.revokeObjectURL(editor.bgUrl);editor.bgImage=bg.img;editor.bgUrl=bg.url;var mode=target.querySelector('#kpsBgMode');if(mode)mode.value='custom';drawEditor();editorStatus('Custom location background loaded. Remove the portrait background to composite it behind the subject.');}catch(e){notify(e.message,true)}return}
   if(el.matches('[data-kps-adjust]')){var key=el.dataset.kpsAdjust;editor[key]=Number(el.value);var val=target.querySelector('#kpsVal'+key);if(val)val.textContent=el.value+(key==='brightness'||key==='contrast'||key==='saturation'?'%':'');drawEditor();return}
@@ -403,6 +420,13 @@ function wire(target){
  target.addEventListener('submit',async function(ev){
   var form=ev.target.closest('form');
   if(form&&form.id==='kpsSaveEditedForm'){ev.preventDefault();if(busy)return;busy=true;try{await saveEdited(form)}catch(e){notify(e.message,true)}finally{busy=false}return}
+  if(form&&form.id==='kpsAiEditForm'){
+   ev.preventDefault();if(busy)return;busy=true;
+   var aiButton=form.querySelector('#kpsRunAi');if(aiButton){aiButton.disabled=true;aiButton.textContent='Processing securely…'}
+   try{await runPhotoStudioAi(form)}catch(e){setAiStatus(e.message||'AI editing failed.',true);notify(e.message||'AI editing failed.',true)}
+   finally{busy=false;if(aiButton){aiButton.disabled=false;aiButton.textContent='Run AI edit'}}
+   return;
+  }
   if(!form||!form.matches('[data-kps-form]'))return;ev.preventDefault();if(busy)return;busy=true;
   var submit=form.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
   try{
