@@ -154,7 +154,7 @@ Deno.serve(async (req: Request) => {
     if (action === "create_taxpayer") {
       const { data: taxpayer, error: taxpayerError } = await admin.from("municipal_revenue_taxpayers")
         .insert({
-          business_id: businessId, taxpayer_number: taxpayerNumber, full_name: fullName,
+          business_id: businessId, created_by: auth.user.id, taxpayer_number: taxpayerNumber, full_name: fullName,
           phone, email, address: String(body.address || "").trim().slice(0, 300) || null,
           taxpayer_type: String(body.taxpayer_type || "individual"),
           ward_id: wardId, zone_id: zoneId,
