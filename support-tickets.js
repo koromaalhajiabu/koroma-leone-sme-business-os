@@ -227,15 +227,15 @@
         });
         if (upload.error) throw upload.error;
       }
-      const created = await state.client.rpc('create_platform_support_ticket', {
-        p_business_id:businessId,
-        p_category:category,
-        p_subject:subject,
-        p_message:message,
-        p_attachment_path:uploadedPath
-      });
+      const created = await state.client.from('platform_support_tickets').insert({
+        business_id:businessId,
+        category:category,
+        subject:subject,
+        description:message,
+        attachment_path:uploadedPath
+      }).select('id').single();
       if (created.error) throw created.error;
-      state.selectedId = created.data;
+      state.selectedId = created.data.id;
       form.reset();
       setStatus('Your request has been submitted. A ticket reference has been created.');
       await loadTickets();
@@ -260,9 +260,9 @@
     const button = event.currentTarget.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
-      const result = await state.client.rpc('post_platform_support_reply', {
-        p_ticket_id:state.selectedId,
-        p_message:message
+      const result = await state.client.from('platform_support_ticket_messages').insert({
+        ticket_id:state.selectedId,
+        message:message
       });
       if (result.error) throw result.error;
       setStatus('Reply sent.');
