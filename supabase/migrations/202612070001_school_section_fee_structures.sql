@@ -61,7 +61,7 @@ create policy school_fee_structures_manager_write on public.school_fee_structure
 drop policy if exists school_fee_structures_member_read on public.school_fee_structures;
 create policy school_fee_structures_member_read on public.school_fee_structures
   for select to authenticated using (is_business_member(business_id));
-grant select, insert, update, delete on public.school_fee_structures to authenticated;
+revoke all on public.school_fee_structures from anon, public;\ngrant select, insert, update, delete on public.school_fee_structures to authenticated;
 
 
 -- Retain the originating fee schedule on each generated invoice.
