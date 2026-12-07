@@ -26,6 +26,66 @@ details{border-top:1px solid var(--line);padding:13px 0}details:first-of-type{bo
 .tag{display:inline-block;background:#edf6f0;color:var(--green);padding:3px 9px;border-radius:30px;font-size:12px;font-weight:700}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:25px 15px 35px}
 @media(min-width:700px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}.cols section{margin:0}}
+
+/* Private support-ticket workspace */
+.support-ticket-centre{margin:22px 0 28px;background:#f8fbf9;border:1px solid var(--line);border-radius:18px;padding:20px}
+.st-centre-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.st-centre-head h2{margin:0 0 4px}.st-centre-head p{margin:0;color:var(--muted);font-size:13px}
+#st-signed-in{font-size:11px;color:var(--green);font-weight:700;overflow-wrap:anywhere}
+#st-app-status{min-height:22px;margin:8px 0 13px;color:var(--green);font-size:13px}
+#st-app-status.st-error{color:#a12d2d}
+.st-gate,.st-empty{padding:16px;border:1px dashed #cbd9cf;border-radius:12px;background:#fff;color:var(--muted);font-size:13px}
+.st-gate a,.st-attachment a{color:var(--green);font-weight:800}
+.st-grid,.st-inbox-grid{display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:14px;align-items:start}
+.st-card,.st-thread{min-width:0;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+.st-card h3,.st-thread h3{margin:0 0 10px;color:var(--green);font-size:17px}
+.st-form{display:grid;gap:10px}
+.st-form label,.st-reply-form label,.st-admin-controls label{display:grid;gap:5px;font-weight:700;font-size:12px;color:#40564a}
+.st-form input,.st-form select,.st-form textarea,.st-reply-form textarea,.st-admin-controls select,.st-toolbar select{width:100%;min-width:0;box-sizing:border-box;border:1px solid #d6e3da;border-radius:9px;background:#fff;color:#203b2b;padding:10px 11px;font:inherit;font-size:14px}
+.st-form textarea,.st-reply-form textarea{resize:vertical;min-height:105px}
+.st-form small,.st-file-note,.st-attachment small{font-size:11px;color:var(--muted);font-weight:400}
+.st-form button,.st-reply-form button,.st-admin-controls button,.st-toolbar button{justify-self:start}
+.st-list{display:grid;gap:8px;max-height:420px;overflow:auto}
+.st-ticket-item{display:grid;gap:5px;width:100%;padding:11px;border:1px solid #e1ebe4;border-radius:10px;background:#fff;color:var(--ink);text-align:left;cursor:pointer}
+.st-ticket-item[aria-current="true"]{border-color:#0d7544;background:#eff8f2;box-shadow:inset 3px 0 #0d7544}
+.st-ticket-item-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.st-ticket-item strong,.st-ticket-ref{font-size:12px;letter-spacing:.3px;color:var(--green)}
+.st-ticket-subject{font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.st-ticket-item small{font-size:10px;color:var(--muted)}
+.st-requester{overflow-wrap:anywhere}
+.st-status-pill{display:inline-flex;align-items:center;padding:4px 8px;border-radius:30px;background:#edf2ef;color:#40564a;font-size:10px;font-weight:800;white-space:nowrap}
+.st-status-submitted{background:#edf4ff;color:#24548b}.st-status-in_progress{background:#fff5dd;color:#855d12}.st-status-resolved{background:#eaf8ed;color:#246b38}.st-status-closed{background:#f1f1f1;color:#666}
+.st-thread{margin-top:14px}
+.st-thread-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);padding-bottom:12px}
+.st-thread-head h3{margin:5px 0;font-size:18px;overflow-wrap:anywhere}
+.st-thread-head p{margin:2px 0;color:var(--muted);font-size:11px}
+.st-requester-line{overflow-wrap:anywhere}
+.st-ticket-description{padding:12px 0;border-bottom:1px solid var(--line);font-size:13px}
+.st-ticket-description p{margin:6px 0;white-space:normal;overflow-wrap:anywhere}
+.st-attachment{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0 0}
+.st-attachment-note{font-size:11px;color:var(--muted)}
+.st-conversation{display:grid;gap:9px;padding:12px 0}
+.st-conversation h4{margin:0;color:var(--green);font-size:13px}
+.st-message{padding:11px 12px;border:1px solid #e4ece6;border-radius:11px;background:#fbfdfb}
+.st-message.st-from-developer{background:#f0f7ff;border-color:#dce9f7}
+.st-message-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:7px;font-size:11px}
+.st-message-meta strong{color:var(--green)}
+.st-message-meta time{color:var(--muted);font-size:10px}
+.st-message p{margin:6px 0 0;font-size:13px;overflow-wrap:anywhere}
+.st-reply-form{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.st-closed-note{padding:10px;background:#f4f5f4;border-radius:9px;color:var(--muted);font-size:12px}
+.st-admin-controls{display:flex;flex-wrap:wrap;align-items:end;gap:9px;padding:12px 0;border-bottom:1px solid var(--line)}
+.st-admin-controls label{min-width:125px;flex:1}
+.st-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.st-toolbar h3{margin:0}
+.st-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}
+.st-metric{padding:12px;border:1px solid var(--line);border-radius:11px;background:#fff}
+.st-metric span{display:block;font-size:10px;color:var(--muted)}
+.st-metric strong{display:block;margin-top:3px;font-size:22px;color:var(--green)}
+.st-inbox-grid{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+.st-inbox-grid .st-thread{margin:0}
+@media(max-width:760px){.support-ticket-centre{padding:13px}.st-grid,.st-inbox-grid{grid-template-columns:1fr}.st-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.st-list{max-height:300px}.st-centre-head{display:block}.st-centre-head #st-signed-in{display:block;margin-top:6px}.st-thread-head{flex-direction:column}}
+
 </style>
 </head>
 <body>
@@ -37,6 +97,79 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:25px 15px 35p
 </div></header>
 <main class="wrap">
 <div class="intro"><span class="tag">Customer guide</span><p>For the best experience, use the latest version of your browser and keep your sign-in details private. The features available to you depend on your subscription, business setup and assigned permissions.</p></div>
+
+<section id="support-ticket-centre" class="support-ticket-centre">
+  <div class="st-centre-head">
+    <div><h2>Support Ticket Centre</h2><p>Submit a request, follow replies and track progress from one place.</p></div>
+    <span id="st-signed-in"></span>
+  </div>
+  <div id="st-app-status" role="status" aria-live="polite">Preparing secure support access…</div>
+  <div id="st-auth-gate" class="st-gate" hidden>
+    Sign in to your Koroma Leone Tech account to submit a support request or view your tickets.
+    <a href="../index.html">Return to sign in</a>.
+  </div>
+  <div id="st-customer-panel" hidden>
+    <div class="st-grid">
+      <div class="st-card">
+        <h3>Submit a support request</h3>
+        <form id="st-new-ticket" class="st-form">
+          <label for="st-business">Business workspace (optional)
+            <select id="st-business"><option value="">General account support (no workspace)</option></select>
+          </label>
+          <label for="st-category">Request category
+            <select id="st-category" required>
+              <option value="account_access">Account access</option>
+              <option value="billing_payments">Billing and payments</option>
+              <option value="technical_issue">Technical issue</option>
+              <option value="data_sync">Data and synchronisation</option>
+              <option value="training">Training and how-to</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label for="st-subject">Subject
+            <input id="st-subject" maxlength="160" minlength="4" required placeholder="Briefly describe the issue">
+          </label>
+          <label for="st-message">What do you need help with?
+            <textarea id="st-message" maxlength="5000" minlength="10" required placeholder="Describe what happened and the steps you took. Do not include passwords, PINs or verification codes."></textarea>
+          </label>
+          <label for="st-attachment">Screenshot (optional)
+            <input id="st-attachment" class="st-file" type="file" accept="image/png,image/jpeg,image/webp">
+            <small class="st-file-note">JPG, PNG or WebP · maximum 5 MB. Hide passwords and sensitive financial information.</small>
+          </label>
+          <button class="btn primary" type="submit">Submit support request</button>
+        </form>
+      </div>
+      <div class="st-card">
+        <div class="st-toolbar"><h3>Your support requests</h3><button class="btn small" id="st-refresh-customer" type="button">Refresh</button></div>
+        <div id="st-customer-list" class="st-list"><div class="st-empty">Your requests will appear here.</div></div>
+      </div>
+    </div>
+    <div id="st-customer-thread" class="st-thread"><div class="st-empty">Select a support request to read the conversation.</div></div>
+  </div>
+  <div id="st-developer-panel" hidden>
+    <div class="st-metrics">
+      <div class="st-metric"><span>All tickets loaded</span><strong id="st-total-count">0</strong></div>
+      <div class="st-metric"><span>Submitted / in progress</span><strong id="st-open-count">0</strong></div>
+      <div class="st-metric"><span>Resolved</span><strong id="st-resolved-count">0</strong></div>
+      <div class="st-metric"><span>Closed</span><strong id="st-closed-count">0</strong></div>
+    </div>
+    <div class="st-inbox-grid">
+      <div class="st-card">
+        <div class="st-toolbar"><h3>Developer support queue</h3><button class="btn small" id="st-refresh-developer" type="button">Refresh</button></div>
+        <label class="st-filter-label" for="st-developer-filter">Filter tickets</label>
+        <select id="st-developer-filter" class="st-filter">
+          <option value="all">All statuses</option>
+          <option value="submitted">Submitted</option>
+          <option value="in_progress">In progress</option>
+          <option value="resolved">Resolved</option>
+          <option value="closed">Closed</option>
+        </select>
+        <div id="st-developer-list" class="st-list" style="margin-top:10px"><div class="st-empty">Support queue will appear here.</div></div>
+      </div>
+      <div id="st-developer-thread" class="st-thread"><div class="st-empty">Select a ticket from the queue to review and respond.</div></div>
+    </div>
+  </div>
+</section>
 <section id="faq">
 <h2>Frequently asked questions</h2>
 <details open><summary>What is Koroma Leone Tech Business OS?</summary><p>It is a business operations platform from Koroma Leone Tech. Depending on the modules enabled for your workspace, it can help you manage sales, products and inventory, purchases, customers, suppliers, expenses, accounting records, employees and branch operations.</p></details>
@@ -118,5 +251,6 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:25px 15px 35p
 </section>
 </main>
 <footer>Koroma Leone Tech · Koroma Leone Tech Business Operating System<br>Designed by Alhaji Abu Koroma</footer>
+<script src="../support-tickets.js?v=1" defer></script>
 </body>
 </html>
