@@ -26,7 +26,7 @@ const APP_SHELL=[
   './student-portal.js?v=5',
   './campus-management.js?v=4',
   './hospital-management.js?v=9',
-  './photo-studio.js?v=1',
+  './photo-studio.js?v=2',
   './municipal-revenue.js?v=12','./municipal-portals.html','./municipal-portals.js?v=9',
   './fcc-epay.html','./fcc-epay.js?v=1',
   './travel-agency.js?v=20',
