@@ -747,11 +747,12 @@
     }
     $('wlCloudAuth').hidden = true; $('wlCloudWork').hidden = false;
     const previouslySelectedId = activeBusiness?.id;
+    const requestedWorkspaceId = new URLSearchParams(window.location.search).get('workspace');
     window.__wlBusinesses = businesses;
     $('wlBusinessSelect').innerHTML = businesses.length
       ? businesses.map(b => `<option value="${b.id}">${esc(b.name)} — ${esc(b.role)}</option>`).join('')
       : '<option value="">No business workspace yet</option>';
-    if (businesses.length) await selectBusiness(businesses.find(b => b.id === previouslySelectedId) || businesses[0]);
+    if (businesses.length) await selectBusiness(businesses.find(b => b.id === requestedWorkspaceId) || businesses.find(b => b.id === previouslySelectedId) || businesses[0]);
     else if (isDeveloper) say('Developer account verified. Create or manage customer workspaces from the Developer Console.');
     else say('Your account is approved. Your business workspace is being prepared by the Koroma Leone platform developer.');
   }
