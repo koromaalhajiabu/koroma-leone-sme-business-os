@@ -115,6 +115,21 @@ jobs:
           python3 scripts/validate_supabase_backup.py --root /tmp/recovery-package/backup --report /tmp/recovery-validation.json
           python3 - <<'PY'
           import json
+          from pathlib import Path
+          root = Path("/tmp/recovery-package/backup")
+          required_sql = [
+              root / "database" / "roles.sql",
+              root / "database" / "schema.sql",
+              root / "database" / "data.sql",
+          ]
+          missing = [str(path.relative_to(root)) for path in required_sql if not path.is_file() or path.stat().st_size == 0]
+          if missing:
+              raise SystemExit(
+                  "INCOMPLETE BACKUP: PostgreSQL logical export is missing or empty: "
+                  + ", ".join(missing)
+                  + ". The package may contain REST/Auth/Storage data, but it is not eligible for a full database recovery drill. "
+                    "Update the protected SUPABASE_DB_URL GitHub Actions secret and create a new backup."
+              )
           report = json.load(open("/tmp/recovery-validation.json", encoding="utf-8"))
           if report.get("overall_status") != "pass":
               raise SystemExit("Backup package validation failed.")
