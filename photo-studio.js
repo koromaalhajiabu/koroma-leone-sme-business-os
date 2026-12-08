@@ -3,7 +3,7 @@
 'use strict';
 var AI_EDITING_PAUSED = true; // Legacy OpenAI editor remains paused; Gemini has its own secure endpoint.
 if(window.KoromaPhotoStudio)return;
-var activeTab='overview',activeBusinessId='',D={packages:[],bookings:[],payments:[],equipment:[],gallery:[],audit:[],aiUsage:[]},membershipRole='viewer',busy=false,geminiResultDataUrl='';
+var activeTab='overview',activeBusinessId='',D={packages:[],bookings:[],payments:[],equipment:[],gallery:[],audit:[],aiUsage:[]},membershipRole='viewer',busy=false;
 var editor={image:null,imageUrl:'',fileName:'',cutout:null,bgImage:null,bgUrl:'',rotation:0,flip:false,ratio:'original',brightness:100,contrast:100,saturation:100,warmth:0,smooth:0,exposure:0,vibrance:0,temperature:0,tint:0,straighten:0,cropX:0,cropY:0,showOriginal:false,text:'',textColor:'#ffffff',background:'#e9edf2',maskCanvas:null,maskHasEdits:false,painting:false,maskLastPoint:null,activeTool:'heal',retouchSize:28,retouchOpacity:85,retouchHardness:62,retouchCanvas:null,retouchWorking:null,retouchPainting:false,retouchLastPoint:null,retouchCurrentStroke:[],retouchStrokes:[],retouchRedo:[],cloneSource:null,cloneSourceMode:false,cloneOffset:null,previewScheduled:false,aiHistory:[],activeVideoJob:null,aiReference:null,aiReferenceUrl:''};
 var segmentationEngine=null;
 var root=function(){return document.getElementById('view')};
@@ -209,39 +209,59 @@ function aiQuotaSummary(){
  var own=today.filter(function(x){return x.user_id===(session()&&session().user&&session().user.id)}).length;
  return 'Usage allowance · '+own+'/10 edits for your account today · '+today.length+'/40 for this studio today · '+rows.filter(function(x){return new Date(x.created_at).getTime()>=monthStart}).length+'/500 this month. Limits reset using Sierra Leone time.';
 }
-function geminiQuotaSummary(){
- if(!manager())return 'Gemini AI tools are restricted to the studio owner and authorised managers.';
- var now=new Date(),dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime(),monthStart=new Date(now.getFullYear(),now.getMonth(),1).getTime();
- var rows=D.aiUsage||[],today=rows.filter(function(x){return new Date(x.created_at).getTime()>=dayStart});
- var own=today.filter(function(x){return x.user_id===(session()&&session().user&&session().user.id)}).length;
- return 'Usage safeguard · '+own+'/10 requests for your account today · '+today.length+'/40 for this studio today · '+rows.filter(function(x){return new Date(x.created_at).getTime()>=monthStart}).length+'/500 this month.';
+function setFreeGeminiStatus(message,bad){
+ var e=document.getElementById('kpsFreeGeminiStatus');
+ if(e){e.textContent=message;e.style.color=bad?'#b33b43':''}
+}
+function buildFreeGeminiPrompt(){
+ var brief=(document.getElementById('kpsFreeGeminiBrief')||{}).value||'';
+ brief=brief.trim();
+ if(brief.length<4)throw new Error('Describe the image you want to create first.');
+ var style=(document.getElementById('kpsFreeGeminiStyle')||{}).value||'photorealistic commercial photography';
+ var ratio=(document.getElementById('kpsFreeGeminiRatio')||{}).value||'1:1 square composition';
+ var prompt='Create an original, high-quality '+style+' image.\n\n'+
+ 'SUBJECT AND SCENE: '+brief+'\n\n'+
+ 'COMPOSITION: Use a clear focal subject, balanced framing, deliberate visual hierarchy and a professional '+ratio+' layout. Keep important subjects comfortably inside the frame.\n\n'+
+ 'LIGHTING AND COLOUR: Use believable, well-controlled lighting, natural shadows, a cohesive colour palette and accurate material textures.\n\n'+
+ 'DETAIL AND FINISH: Produce crisp, coherent details, realistic anatomy and perspective where applicable, clean edges and a polished professional finish suitable for publication.\n\n'+
+ 'QUALITY CONTROLS: Follow the brief closely. Avoid distorted faces or hands, duplicated objects, random lettering, misspellings, unintended logos, borders and watermarks. Do not add text unless it is explicitly requested in the brief.';
+ var output=document.getElementById('kpsFreeGeminiPrompt');
+ if(output){output.value=prompt;output.focus()}
+ setFreeGeminiStatus('Your prompt is ready. Copy it, open Gemini, paste it into the chat and ask Gemini to create the image.');
+ return prompt;
+}
+async function copyFreeGeminiPrompt(){
+ var output=document.getElementById('kpsFreeGeminiPrompt');
+ if(!output||!output.value.trim())throw new Error('Build your image prompt first.');
+ try{
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+   await navigator.clipboard.writeText(output.value);
+   setFreeGeminiStatus('Prompt copied. Open Gemini and paste it into the message box.');
+   return;
+  }
+ }catch(e){}
+ output.focus();output.select();
+ setFreeGeminiStatus('The prompt is selected. Use Copy from your phone menu, then paste it into Gemini.');
 }
 function renderGeminiStudio(){
- return panel('Gemini AI Image Studio','Generate original images, refine prompts and edit an uploaded photograph with Gemini.', 
-  '<div class="kps-gemini-note"><b>Online AI creation.</b> Type a brief and generate a stronger prompt, then create an image. You can also upload a photo or use the current editor image for an AI edit. Images are sent to Google Gemini only when you submit an AI request.</div>'+
-  '<p class="kps-sub" id="kpsGeminiQuotaNote">'+geminiQuotaSummary()+'</p>'+
-  '<form id="kpsGeminiForm" class="kps-ai-form">'+
-   '<label class="kps-field"><span>Image brief / prompt *</span><textarea id="kpsGeminiPrompt" name="prompt" required minlength="8" maxlength="4000" placeholder="Example: A premium commercial portrait of a Sierra Leonean entrepreneur in a modern Freetown office, natural window light, elegant navy suit, clean composition, realistic photography."></textarea></label>'+
-   '<label class="kps-field"><span>Visual direction for prompt assistant</span><select id="kpsGeminiStyle"><option>Photorealistic commercial photography</option><option>Luxury editorial photography</option><option>Product advertising</option><option>Social media campaign design</option><option>Clean corporate illustration</option><option>3D illustration</option><option>Fine-art portrait</option><option>Architectural visualisation</option></select></label>'+
-   '<div class="kps-actions"><button class="kps-btn soft" type="button" id="kpsGeminiImprovePrompt">✧ Improve prompt with Gemini</button></div>'+
-   '<div class="kps-editor-controls">'+
-    '<label class="kps-field"><span>Image model</span><select name="model" id="kpsGeminiModel"><option value="gemini-3.1-flash-lite-image">Gemini Flash Lite Image · lowest cost · 1K</option><option value="gemini-nano-banana-2.1">Gemini Nano Banana 2.1 · higher detail · 1K–4K</option></select></label>'+
-    '<label class="kps-field"><span>Aspect ratio</span><select name="aspect_ratio"><option value="1:1">Square · 1:1</option><option value="4:5">Portrait · 4:5</option><option value="3:2">Landscape · 3:2</option><option value="2:3">Portrait · 2:3</option><option value="16:9">Wide · 16:9</option><option value="9:16">Story · 9:16</option><option value="4:3">Landscape · 4:3</option><option value="3:4">Portrait · 3:4</option><option value="5:4">Landscape · 5:4</option><option value="21:9">Ultrawide · 21:9</option></select></label>'+
-    '<label class="kps-field"><span>Resolution</span><select name="image_size" id="kpsGeminiSize"><option value="1K">1K · standard</option><option value="2K">2K · detailed</option><option value="4K">4K · maximum</option></select></label>'+
-    '<label class="kps-field"><span>Optional source photograph</span><input type="file" id="kpsGeminiSource" accept="image/jpeg,image/png,image/webp"><small>Leave empty for text-to-image generation.</small></label>'+
-   '</div>'+
-   '<label class="kps-field"><span><input type="checkbox" id="kpsGeminiUseCurrent"> Use the photograph currently open in the editor instead</span></label>'+
-   '<label class="kps-field"><span><input type="checkbox" id="kpsGeminiConsent"> I have the right and the client’s permission to send this photograph to Google Gemini for editing.</span></label>'+
-   '<div class="kps-actions"><button class="kps-btn primary" type="submit" id="kpsGeminiGenerate">Generate AI image</button></div>'+
-   '<div class="kps-ai-status" id="kpsGeminiStatus" aria-live="polite">Prompt improvement and image generation are separate requests. Your Google API key is never stored in this browser.</div>'+
-  '</form>'+
-  '<div class="kps-gemini-pricing">Prompt improvement uses Gemini Flash Lite text and may be available within Google’s free API tier, subject to quotas. Image generation has no free API tier. Google charges apply; the lowest-cost 1K image model is approximately US$0.0336 for 1K, US$0.0504 for 2K and US$0.113 for 4K using Nano Banana 2.1; rates can change.</div>'+
-  '<div id="kpsGeminiResult" class="kps-gemini-result" hidden><img id="kpsGeminiPreview" alt="AI-generated Gemini result"><div class="kps-actions"><button class="kps-btn primary" type="button" id="kpsGeminiUseResult">Open in editor</button><button class="kps-btn soft" type="button" id="kpsGeminiDownload">Download PNG</button></div></div>'
+ return panel('Free Gemini Image Generator','Create prompts here, generate images in the free Gemini app, then import them into Photo Studio.',
+  '<div class="kps-gemini-note"><b>No Gemini API key or API billing is required for this workflow.</b> Prompt preparation happens locally in this website. Image generation happens in the Gemini app under the free Nano Banana 2 access, subject to Google account limits and availability in your region.</div>'+
+  '<div class="kps-form">'+
+   '<label class="kps-field wide"><span>Describe the image you want *</span><textarea id="kpsFreeGeminiBrief" minlength="4" maxlength="2000" placeholder="Example: A premium advertising photograph of a Sierra Leonean coffee brand, with a beautifully packaged coffee bag on a wooden table, green hills in the background and warm morning light."></textarea></label>'+
+   '<label class="kps-field"><span>Visual style</span><select id="kpsFreeGeminiStyle"><option value="photorealistic commercial photography">Photorealistic commercial photography</option><option value="luxury editorial photography">Luxury editorial photography</option><option value="cinematic photography">Cinematic photography</option><option value="professional product advertising">Product advertising</option><option value="clean corporate illustration">Corporate illustration</option><option value="high-quality 3D illustration">3D illustration</option><option value="watercolour fine-art illustration">Watercolour illustration</option><option value="architectural visualisation">Architectural visualisation</option><option value="fashion editorial photography">Fashion photography</option><option value="minimalist poster design">Poster design</option></select></label>'+
+   '<label class="kps-field"><span>Image layout</span><select id="kpsFreeGeminiRatio"><option value="1:1 square">Square · 1:1</option><option value="4:5 portrait">Portrait post · 4:5</option><option value="3:2 landscape">Landscape · 3:2</option><option value="2:3 portrait">Portrait · 2:3</option><option value="16:9 widescreen">Widescreen · 16:9</option><option value="9:16 vertical story">Vertical story · 9:16</option><option value="4:3 landscape">Landscape · 4:3</option></select></label>'+
+  '</div>'+
+  '<div class="kps-actions" style="margin-top:12px"><button class="kps-btn primary" type="button" id="kpsFreeGeminiBuild">Build professional prompt</button></div>'+
+  '<label class="kps-field" style="margin-top:12px"><span>Ready-to-use Gemini prompt</span><textarea id="kpsFreeGeminiPrompt" rows="8" maxlength="4000" placeholder="Your generated prompt will appear here. You can edit it before copying."></textarea></label>'+
+  '<div class="kps-actions"><button class="kps-btn soft" type="button" id="kpsFreeGeminiCopy">Copy prompt</button><a class="kps-btn primary" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" id="kpsFreeGeminiOpen">Open free Gemini ↗</a></div>'+
+  '<div class="kps-gemini-steps"><b>How to use it</b><ol><li>Build and copy your prompt.</li><li>Open Gemini and paste the prompt. Select image creation and generate with Nano Banana 2.</li><li>Download the generated image to your phone.</li><li>Return here and import the downloaded image below.</li></ol></div>'+
+  '<div class="kps-gemini-import"><label class="kps-field"><span>Import your Gemini image into Photo Studio</span><input type="file" id="kpsFreeGeminiImport" accept="image/png,image/jpeg,image/webp,image/avif"><small>Choose the image you downloaded from Gemini. It will load into the editing canvas above.</small></label><div class="kps-ai-status" id="kpsFreeGeminiStatus" aria-live="polite">No API key required. Google may apply free usage limits to Gemini image creation.</div></div>'+
+  '<p class="kps-sub" style="margin-top:12px">Free Gemini image generation has usage limits. Google may change availability or limits; paid Google AI plans are optional for higher limits and additional models.</p>'
  );
 }
 function renderEditor(){
  var choices=D.bookings.map(function(b){return '<option value="'+esc(b.id)+'">'+esc(b.booking_reference+' · '+b.client_name)+'</option>'}).join('');
- return '<div class="kps-ai-note"><b>Free local editing mode.</b> No subscription, API credits or per-photo fee is required for the on-device editor. Adjustments, retouch brushes, portrait cut-out, background presets, text, motion-photo export and PNG/JPG export run locally. Gemini prompt generation and AI image creation are available in the online Gemini panel below when its secure API key is configured. Local editing remains free.</div>'+
+ return '<div class="kps-ai-note"><b>Free local editing mode.</b> No subscription, API credits or per-photo fee is required for the on-device editor. Adjustments, retouch brushes, portrait cut-out, background presets, text, motion-photo export and PNG/JPG export run locally. Use the free Gemini workflow below to prepare prompts and import generated images. Image creation is completed in the Gemini app; no Gemini API key or API billing is needed.</div>'+
  '<div class="kps-editor-grid"><div>'+panel('Editing canvas','Upload a photo, edit a copy and export the finished result.','<div class="kps-editor-source"><input type="file" id="kpsEditorFile" accept="image/jpeg,image/png,image/webp,image/avif" aria-label="Choose a photograph"><span class="kps-sub">JPG · PNG · WebP · AVIF · up to 20 MB</span></div><p class="kps-editor-preview-note">Upload a photo, choose a retouch tool below, then paint directly on the image. All brush edits are reversible and stay on this device until export.</p><section class="kps-retouch-console" aria-label="Professional photo retouch tools"><div class="kps-retouch-head"><div><b>Professional retouch</b><small>Paint directly on the photograph. Healing and clone edits stay local to this device.</small></div><span class="kps-pill">Non-destructive</span></div><div class="kps-retouch-tools"><button type="button" class="kps-retouch-tool active" data-kps-tool="heal" aria-pressed="true"><span>✦</span><b>Spot heal</b><small>Auto repair blemishes</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="heal-brush" aria-pressed="false"><span>✚</span><b>Healing brush</b><small>Sample and blend detail</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="patch" aria-pressed="false"><span>▱</span><b>Patch</b><small>Repair larger areas</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="clone" aria-pressed="false"><span>⊙</span><b>Clone stamp</b><small>Copy clean detail</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="dodge" aria-pressed="false"><span>☼</span><b>Dodge</b><small>Lighten details</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="burn" aria-pressed="false"><span>◐</span><b>Burn</b><small>Darken details</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="blur" aria-pressed="false"><span>◌</span><b>Blur</b><small>Soften local areas</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="sharpen" aria-pressed="false"><span>✧</span><b>Sharpen</b><small>Restore detail</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="red-eye" aria-pressed="false"><span>◉</span><b>Red-eye</b><small>Correct red pupils</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="smudge" aria-pressed="false"><span>↝</span><b>Smudge</b><small>Blend nearby pixels</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="sponge" aria-pressed="false"><span>◉</span><b>Sponge</b><small>Boost local colour</small></button><button type="button" class="kps-retouch-tool" data-kps-tool="whiten" aria-pressed="false"><span>✧</span><b>Teeth whiten</b><small>Lighten and reduce yellow</small></button>'+(AI_EDITING_PAUSED?'<button type="button" class="kps-retouch-tool" disabled aria-disabled="true" title="AI selection is paused until API credits are available"><span>▧</span><b>AI selection</b><small>Paused · API credits required</small></button>':'<button type="button" class="kps-retouch-tool" data-kps-tool="ai-mask" aria-pressed="false"><span>▧</span><b>AI selection</b><small>Paint edit area</small></button>')+'</div><div class="kps-retouch-settings"><label class="kps-field"><span>Brush size <b id="kpsRetouchSizeValue">28 px</b></span><input type="range" id="kpsRetouchSize" min="6" max="110" value="28" class="kps-slider"></label><label class="kps-field"><span>Opacity <b id="kpsRetouchOpacityValue">85%</b></span><input type="range" id="kpsRetouchOpacity" min="10" max="100" value="85" class="kps-slider"></label><label class="kps-field"><span>Edge softness <b id="kpsRetouchHardnessValue">62%</b></span><input type="range" id="kpsRetouchHardness" min="10" max="100" value="62" class="kps-slider"></label></div><div class="kps-retouch-actions"><button class="kps-btn soft" type="button" id="kpsHealSourceMode">＋ Set healing source</button><button class="kps-btn soft" type="button" id="kpsCloneSourceMode">＋ Set clone source</button><button class="kps-btn soft" type="button" id="kpsRetouchUndo" disabled>↶ Undo brush</button><button class="kps-btn soft" type="button" id="kpsRetouchRedo" disabled>↷ Redo brush</button><button class="kps-btn soft" type="button" id="kpsClearRetouch">Clear retouch</button></div><div class="kps-retouch-status" id="kpsRetouchStatus" aria-live="polite">Spot Healing selected. Paint over dust, pimples and small distractions.</div><div class="kps-retouch-source"><small id="kpsCloneSourceStatus">Clone source: not set</small></div></section><div class="kps-editor-stage"><div class="kps-editor-layer" id="kpsEditorLayer"><canvas id="kpsEditorCanvas" width="800" height="520"></canvas><canvas id="kpsMaskOverlay" aria-label="Paint the area to change with AI"></canvas><div class="kps-retouch-cursor" id="kpsRetouchCursor" aria-hidden="true"></div></div></div><p class="kps-editor-preview-note" id="kpsEditorStatus">Choose a photograph to begin. Your original file will not be changed.</p><div class="kps-editor-toolbar"><button class="kps-btn soft" type="button" id="kpsCompareOriginal">◉ Hold to compare original</button><button class="kps-btn soft" type="button" data-kps-rotate="-90">↶ Rotate left</button><button class="kps-btn soft" type="button" data-kps-rotate="90">↷ Rotate right</button><button class="kps-btn soft" type="button" data-kps-flip>⇋ Flip</button><button class="kps-btn soft" type="button" id="kpsRemoveBackground">✂ Remove portrait background</button><button class="kps-btn soft" type="button" id="kpsResetEditor">Reset edits</button></div><div class="kps-actions"><button class="kps-btn primary" type="button" id="kpsExportPng">Export PNG</button><button class="kps-btn" type="button" id="kpsExportJpg">Export JPG</button><button class="kps-btn" type="button" id="kpsAnimatePhoto">Create photo animation</button></div>')+
  panel('Save finished photo','Save a new final image to a client booking.','<form id="kpsSaveEditedForm" class="kps-form"><label class="kps-field wide"><span>Client booking *</span><select name="booking_id" required><option value="">Select a booking</option>'+choices+'</select></label><label class="kps-field wide"><span>Caption</span><input name="caption" maxlength="160" placeholder="Final edited portrait"></label><div class="kps-form-actions"><button class="kps-btn primary" type="submit">Save to private gallery</button></div></form>')+
  '</div><div>'+panel('Polish & retouch','Adjust light, colour, warmth and soft focus.','<div class="kps-editor-controls">'+
@@ -435,85 +455,20 @@ function paintEditorMask(ev){
  display.save();display.strokeStyle='rgba(227,49,49,.38)';display.fillStyle='rgba(227,49,49,.38)';display.lineCap='round';display.lineJoin='round';display.lineWidth=size;display.beginPath();display.moveTo(last.x,last.y);display.lineTo(point.x,point.y);display.stroke();display.beginPath();display.arc(point.x,point.y,size/2,0,Math.PI*2);display.fill();display.restore();
  editor.maskLastPoint=point;editor.maskHasEdits=true;
 }
-async function invokePhotoStudioGemini(payload){
- var timeoutId=null;
- try{
-  var invokePromise=client().functions.invoke('photo-studio-gemini',{body:payload,timeout:145000});
-  var timeoutPromise=new Promise(function(resolve,reject){
-   timeoutId=window.setTimeout(function(){reject(new Error('Gemini did not finish within 145 seconds. Your editor image is unchanged. Check your connection and retry.'))},145000);
-  });
-  var result=await Promise.race([invokePromise,timeoutPromise]);
-  if(result.error){
-   var message=result.error.message||'Gemini could not complete the request.';
-   if(result.error.context&&typeof result.error.context.json==='function'){
-    try{var body=await result.error.context.json();if(body&&body.error)message=body.error}catch(e){}
-   }
-   throw new Error(message);
-  }
-  if(!result.data)throw new Error('The secure Gemini service returned no result.');
-  return result.data;
- }finally{if(timeoutId!==null)window.clearTimeout(timeoutId)}
-}
-function setGeminiStatus(message,bad){
- var e=document.getElementById('kpsGeminiStatus');if(e){e.textContent=message;e.style.color=bad?'#b33b43':''}
-}
-async function improvePhotoStudioPrompt(){
- if(!manager())throw new Error('Only the studio owner or an authorised manager can use Gemini.');
- var field=document.getElementById('kpsGeminiPrompt'),brief=field?field.value.trim():'';
- if(brief.length<4)throw new Error('Enter a short image idea first.');
- setGeminiStatus('Gemini is refining your prompt…');
- var result=await invokePhotoStudioGemini({
-  action:'generate_prompt',business_id:business().id,brief:brief,
-  style:(document.getElementById('kpsGeminiStyle')||{}).value||'Photorealistic'
- });
- if(!result.prompt)throw new Error('Gemini returned no improved prompt.');
- field.value=result.prompt;
- setGeminiStatus('Prompt improved. Review or edit it, then generate your image.');
-}
-async function runPhotoStudioGemini(form){
- if(!manager())throw new Error('Only the studio owner or an authorised manager can use Gemini.');
- var values=Object.fromEntries(new FormData(form).entries()),prompt=String(values.prompt||'').trim();
- if(prompt.length<8)throw new Error('Write an image prompt of at least 8 characters.');
- var fileInput=document.getElementById('kpsGeminiSource'),useCurrent=!!(document.getElementById('kpsGeminiUseCurrent')&&document.getElementById('kpsGeminiUseCurrent').checked);
- var file=fileInput&&fileInput.files&&fileInput.files[0],sourceData=null,temporaryUrl='';
- if(file&&useCurrent)throw new Error('Choose either an uploaded photograph or the current editor photograph, not both.');
- if(file){
-  if(!/^image\/(jpeg|png|webp)$/i.test(file.type))throw new Error('Choose a JPG, PNG or WebP source photograph.');
-  var loaded=await imageFromFile(file);temporaryUrl=loaded.url;
-  try{sourceData=aiOptimisedImageDataUrl(loaded.img).dataUrl}finally{URL.revokeObjectURL(temporaryUrl)}
- }else if(useCurrent){
-  if(!editor.outputCanvas)throw new Error('Open a photograph in the editor first.');
-  sourceData=aiOptimisedImageDataUrl(editor.outputCanvas).dataUrl;
- }
- var consent=!!(document.getElementById('kpsGeminiConsent')&&document.getElementById('kpsGeminiConsent').checked);
- if(sourceData&&!consent)throw new Error('Confirm that you have permission to send this photograph to Gemini.');
- setGeminiStatus(sourceData?'Uploading the source photograph securely to Gemini…':'Sending your prompt to Gemini image generation…');
- var result=await invokePhotoStudioGemini({
-  action:'generate_image',business_id:business().id,prompt:prompt,
-  model:String(values.model||'gemini-3.1-flash-lite-image'),
-  aspect_ratio:String(values.aspect_ratio||'1:1'),
-  image_size:String(values.image_size||'1K'),
-  image_data_url:sourceData,
-  client_consent:!!sourceData&&consent
- });
- if(!result.image_data_url)throw new Error('Gemini returned no image.');
- geminiResultDataUrl=result.image_data_url;
- var box=document.getElementById('kpsGeminiResult'),preview=document.getElementById('kpsGeminiPreview');
- if(preview)preview.src=geminiResultDataUrl;
- if(box)box.hidden=false;
- setGeminiStatus((result.operation==='image_editing'?'Gemini edited the photograph. ':'Gemini image created. ')+'You can open it in the editor or download the PNG.');
-}
-async function useGeminiImageInEditor(){
- if(!geminiResultDataUrl)throw new Error('Generate an image first.');
- var response=await fetch(geminiResultDataUrl),blob=await response.blob();
- var loaded=await imageFromFile(new File([blob],'koroma-gemini-image.png',{type:blob.type||'image/png'}));
+async function importFreeGeminiImage(file){
+ if(!file)throw new Error('Choose an image downloaded from Gemini.');
+ if(!/^image\/(png|jpeg|webp|avif)$/i.test(file.type))throw new Error('Choose a PNG, JPG, WebP or AVIF image.');
+ if(file.size>20*1024*1024)throw new Error('The selected image is larger than 20 MB. Download a smaller copy and try again.');
+ setFreeGeminiStatus('Loading the downloaded image into Photo Studio…');
+ var loaded=await imageFromFile(file);
  if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);
- editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName='koroma-gemini-image.png';editor.cutout=null;
+ editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=file.name||'gemini-image';editor.cutout=null;
  editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;
  editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.text='';
- editor.maskCanvas=null;editor.maskHasEdits=false;clearRetouchHistory();drawEditor();
+ editor.maskCanvas=null;editor.maskHasEdits=false;editor.aiHistory=[];clearRetouchHistory();
+ drawEditor();
  var undo=document.getElementById('kpsUndoAi');if(undo)undo.disabled=true;
- setGeminiStatus('Generated image loaded into the editing canvas. You can continue editing, export it or save it to the client gallery.');
+ setFreeGeminiStatus('Gemini image imported. Use the Photo Studio editing tools, then export or save it to your client gallery.');
 }
 async function invokePhotoStudioAi(payload){
  var timeoutId=null;
@@ -694,20 +649,16 @@ function wire(target){
  target.addEventListener('pointerup',function(ev){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});
  target.addEventListener('pointercancel',function(){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});target.addEventListener('pointerleave',function(){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}var cursor=document.getElementById('kpsRetouchCursor');if(cursor)cursor.style.display='none'});
  target.addEventListener('change',function(ev){
-  if(ev.target&&ev.target.id==='kpsGeminiModel'){
-   var size=document.getElementById('kpsGeminiSize'),lite=ev.target.value==='gemini-3.1-flash-lite-image';
-   if(size){Array.prototype.forEach.call(size.options,function(option){option.disabled=lite&&option.value!=='1K'});if(lite)size.value='1K'}
+  if(ev.target&&ev.target.id==='kpsFreeGeminiImport'&&ev.target.files&&ev.target.files[0]){
+   var importedFile=ev.target.files[0];
+   importFreeGeminiImage(importedFile).catch(function(error){setFreeGeminiStatus(error.message||'Could not import the Gemini image.',true);notify(error.message||'Could not import the Gemini image.',true)});
   }
-  if(ev.target&&ev.target.id==='kpsGeminiSource'&&ev.target.files&&ev.target.files.length){var current=document.getElementById('kpsGeminiUseCurrent');if(current)current.checked=false}
-  if(ev.target&&ev.target.id==='kpsGeminiUseCurrent'&&ev.target.checked){var source=document.getElementById('kpsGeminiSource');if(source)source.value=''}
  });
  target.addEventListener('click',async function(ev){
-  var improveGemini=ev.target.closest('#kpsGeminiImprovePrompt');
-  if(improveGemini){ev.preventDefault();if(busy)return;busy=true;improveGemini.disabled=true;improveGemini.textContent='Improving prompt…';try{await improvePhotoStudioPrompt()}catch(e){setGeminiStatus(e.message||'Prompt generation failed.',true);notify(e.message||'Prompt generation failed.',true)}finally{busy=false;improveGemini.disabled=false;improveGemini.textContent='✧ Improve prompt with Gemini'}return}
-  var useGemini=ev.target.closest('#kpsGeminiUseResult');
-  if(useGemini){ev.preventDefault();if(busy)return;busy=true;useGemini.disabled=true;try{await useGeminiImageInEditor()}catch(e){setGeminiStatus(e.message||'Could not open generated image.',true);notify(e.message||'Could not open generated image.',true)}finally{busy=false;useGemini.disabled=false}return}
-  var downloadGemini=ev.target.closest('#kpsGeminiDownload');
-  if(downloadGemini){ev.preventDefault();if(!geminiResultDataUrl)return;var da=document.createElement('a');da.href=geminiResultDataUrl;da.download='koroma-gemini-image.png';document.body.appendChild(da);da.click();da.remove();return}
+  var buildFreeGemini=ev.target.closest('#kpsFreeGeminiBuild');
+  if(buildFreeGemini){ev.preventDefault();try{buildFreeGeminiPrompt()}catch(error){setFreeGeminiStatus(error.message||'Could not build the prompt.',true);notify(error.message||'Could not build the prompt.',true)}return}
+  var copyFreeGemini=ev.target.closest('#kpsFreeGeminiCopy');
+  if(copyFreeGemini){ev.preventDefault();copyFreeGeminiPrompt().catch(function(error){setFreeGeminiStatus(error.message||'Could not copy the prompt.',true)});return}
   var toolButton=ev.target.closest('[data-kps-tool]');if(toolButton){editor.activeTool=toolButton.dataset.kpsTool;editor.cloneSourceMode=false;if(editor.activeTool!=='ai-mask'){var mo=target.querySelector('#kpsMaskOverlay');if(mo&&editor.maskCanvas)mo.getContext('2d').clearRect(0,0,mo.width,mo.height)}updateRetouchToolUi();if(editor.activeTool==='ai-mask'){refreshMaskPreview();retouchStatus('AI selection active. Paint the area the AI should change, then submit the AI edit.')}else{var messages={heal:'Spot Healing selected. Paint over dust, pimples and small distractions.','heal-brush':'Healing Brush selected. Set a clean source point, then paint over the damaged area.',patch:'Patch tool selected. Set a clean source point, then brush over the larger area to repair.',clone:'Clone Stamp selected. Set a clean source point, then paint over the area to repair.',dodge:'Dodge selected. Paint to lighten a local area.',burn:'Burn selected. Paint to deepen shadows locally.',blur:'Blur selected. Paint to soften a distracting detail.',sharpen:'Sharpen selected. Paint to bring out local detail.','red-eye':'Red-eye correction selected. Paint over the affected pupil.',smudge:'Smudge selected. Drag gently to blend nearby pixels.',sponge:'Sponge selected. Paint to increase local colour saturation.',whiten:'Teeth Whitening selected. Use a small brush and low opacity over teeth only.'};retouchStatus(messages[editor.activeTool]||'Retouch tool selected.')}return}
   if(ev.target.closest('#kpsCloneSourceMode')){editor.activeTool='clone';editor.cloneSourceMode=true;updateRetouchToolUi();retouchStatus('Tap a clean area of the photo to choose the Clone Stamp source point.');return}
   if(ev.target.closest('#kpsHealSourceMode')){editor.activeTool='heal-brush';editor.cloneSourceMode=true;updateRetouchToolUi();retouchStatus('Tap a clean area of the photo to sample texture for the Healing Brush.');return}
@@ -785,13 +736,6 @@ function wire(target){
  target.addEventListener('submit',async function(ev){
   var form=ev.target.closest('form');
   if(form&&form.id==='kpsSaveEditedForm'){ev.preventDefault();if(busy)return;busy=true;try{await saveEdited(form)}catch(e){notify(e.message,true)}finally{busy=false}return}
-  if(form&&form.id==='kpsGeminiForm'){
-   ev.preventDefault();if(busy)return;busy=true;
-   var gemButton=form.querySelector('#kpsGeminiGenerate');if(gemButton){gemButton.disabled=true;gemButton.textContent='Generating securely…'}
-   try{await runPhotoStudioGemini(form)}catch(e){setGeminiStatus(e.message||'Gemini image generation failed.',true);notify(e.message||'Gemini image generation failed.',true)}
-   finally{busy=false;if(gemButton){gemButton.disabled=false;gemButton.textContent='Generate AI image'}}
-   return;
-  }
   if(form&&form.id==='kpsAiEditForm'){
    ev.preventDefault();if(AI_EDITING_PAUSED){setAiStatus('AI editing is paused because the connected API account has no available credits. Local editing and export are still available.',true);return}if(busy)return;busy=true;
    var aiButton=form.querySelector('#kpsRunAi');if(aiButton){aiButton.disabled=true;aiButton.textContent='Processing securely…'}
