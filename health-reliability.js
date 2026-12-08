@@ -186,14 +186,15 @@
       } catch (_) {}
 
       const latestFailure = runs.find(run => run.conclusion === 'failure') || null;
+      const dbPreflightStep = backupSteps.find(step => step.name.toLowerCase().includes('validate postgresql connection username and host')) || null;
       const dbDumpStep = backupSteps.find(step => step.name.toLowerCase().includes('create postgresql logical database export')) || null;
       const dbDumpFailureStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql export failure')) || null;
       const dbDumpNotConfiguredStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql export not configured')) || null;
       const packageValidationStep = backupSteps.find(step => step.name.toLowerCase().includes('validate backup contents before encryption')) || null;
       const encryptedRecheckStep = backupSteps.find(step => step.name.toLowerCase().includes('encrypt, authenticate and re-open')) || null;
-      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,localRecoveryDrill,historyCount:runs.length};
+      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbPreflightStep,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,localRecoveryDrill,historyCount:runs.length};
     } catch (error) {
-      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,localRecoveryDrill:null,error:error.message,historyCount:0};
+      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbPreflightStep:null,dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,localRecoveryDrill:null,error:error.message,historyCount:0};
     }
   }
   async function refreshBackupCard() {
@@ -225,17 +226,20 @@
       ? 'Backup contents passed the resource, row-count, Auth metadata, Storage object-count and migration checks. The encrypted archive passed checksum/HMAC verification, decryption and a second package validation.'
       : 'Package validation and encrypted re-open evidence are not confirmed for this run. Older backup runs predate the validation workflow.';
 
+    const databasePreflightFailed = backup.dbPreflightStep?.conclusion === 'failure';
     const databaseExportFailed = backup.dbDumpFailureStep?.conclusion === 'success';
     const databaseNotConfigured = backup.dbDumpNotConfiguredStep?.conclusion === 'success' || backup.dbDumpStep?.conclusion === 'skipped';
-    const databaseStatus = !backup.live ? 'neutral' : databaseExportFailed || databaseNotConfigured ? 'warn'
+    const databaseStatus = !backup.live ? 'neutral' : databasePreflightFailed || databaseExportFailed || databaseNotConfigured ? 'warn'
       : backup.dbDumpStep?.conclusion === 'success' ? 'pass' : 'neutral';
-    const databaseText = databaseExportFailed
-      ? 'The PostgreSQL export was attempted but the database connection was rejected. The REST and Storage backup can still be retained, but this run cannot be used for the database recovery drill. Check the SUPABASE_DB_URL secret; a Session Pooler URI must use the postgres.<project-ref> username.'
-      : databaseNotConfigured
-        ? 'PostgreSQL SQL export is not configured. Add the SUPABASE_DB_URL GitHub Actions secret and run a new backup. REST JSON and migrations alone are not a full SQL restore package.'
-        : backup.dbDumpStep?.conclusion === 'success'
-          ? 'PostgreSQL roles, schema and data SQL exports were created for this backup.'
-          : 'PostgreSQL SQL export status is not available for this run.';
+    const databaseText = databasePreflightFailed
+      ? 'The connection preflight rejected the database URI before export. For this project’s Session Pooler, use username postgres.nclncqlgnxnijlumznnt and the current database password (URL-encode reserved characters). The encrypted REST/Storage package is retained, but this is not a complete SQL backup.'
+      : databaseExportFailed
+        ? 'The PostgreSQL export failed after URI preflight. Check the current database password and connection settings in Supabase Database Settings, then update SUPABASE_DB_URL. The encrypted REST/Storage package is retained, but this is not a complete SQL backup.'
+        : databaseNotConfigured
+          ? 'PostgreSQL SQL export is not configured. Add the SUPABASE_DB_URL GitHub Actions secret and run a new backup. REST JSON and migrations alone are not a full SQL restore package.'
+          : backup.dbDumpStep?.conclusion === 'success'
+            ? 'PostgreSQL roles, schema and data SQL exports were created for this backup.'
+            : 'PostgreSQL SQL export status is not available for this run.';
 
     const latest = backup.restoreDrill;
     const restoreStatus = !backup.live ? 'neutral' : latest?.conclusion === 'success' ? 'pass'
@@ -263,7 +267,7 @@
     host.innerHTML =
       '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup workflow</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + (previousFailureText ? ' ' + esc(previousFailureText) : '') + (backup.live ? '' : ' Live GitHub history unavailable; the displayed run is only a historical reference.') + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Package integrity &amp; encryption</b><span class="hr-state ' + statusClass(validationStatus) + '">' + statusLabel(validationStatus) + '</span></div><p>' + esc(validationText) + '</p><small>' + esc(artifactText) + '</small></article>' +
-      '<article class="hr-card"><div class="hr-card-head"><b>PostgreSQL logical database export</b><span class="hr-state ' + statusClass(databaseStatus) + '">' + statusLabel(databaseStatus) + '</span></div><p>' + esc(databaseText) + '</p></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>PostgreSQL logical database export</b><span class="hr-state ' + statusClass(databaseStatus) + '">' + statusLabel(databaseStatus) + '</span></div><p>' + esc(databaseText) + '</p><small><a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/settings/secrets/actions" target="_blank" rel="noopener noreferrer">Open protected database-secret settings ↗</a> · <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Connection setup guide ↗</a></small></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Backup freshness &amp; retention</b><span class="hr-state ' + statusClass(freshnessStatus) + '">' + statusLabel(freshnessStatus) + '</span></div><p>' + esc(freshnessText) + '</p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Isolated database &amp; Storage recovery drill</b><span class="hr-state ' + statusClass(restoreStatus) + '">' + statusLabel(restoreStatus) + '</span></div><p>' + esc(restoreText) + '</p><small><a class="hr-link" href="' + esc(restoreLink) + '" target="_blank" rel="noopener noreferrer">Open recovery drill in GitHub ↗</a> · <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Read recovery guide ↗</a></small></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Local migration replay test</b><span class="hr-state ' + statusClass(localDrillStatus) + '">' + statusLabel(localDrillStatus) + '</span></div><p>' + esc(localDrillText) + '</p><small><a class="hr-link" href="' + esc(localDrill?.html_url || 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/workflows/supabase-local-recovery-drill.yml') + '" target="_blank" rel="noopener noreferrer">Open local replay test in GitHub ↗</a></small></article>';

@@ -64,6 +64,32 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Validate PostgreSQL connection username and host
+        id: database-preflight
+        if: steps.database-config.outputs.enabled == 'true'
+        continue-on-error: true
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from urllib.parse import unquote, urlsplit
+
+          raw = os.environ.get("SUPABASE_DB_URL", "")
+          parsed = urlsplit(raw)
+          host = (parsed.hostname or "").lower()
+          username = unquote(parsed.username or "")
+          if parsed.scheme not in ("postgres", "postgresql") or not host or not username or parsed.password is None:
+              raise SystemExit("SUPABASE_DB_URL must be a valid PostgreSQL URI. The URI and password are not printed.")
+          if host.endswith(".pooler.supabase.com") and username != "postgres.nclncqlgnxnijlumznnt":
+              raise SystemExit(
+                  "Session Pooler username is incorrect. For this project use "
+                  "'postgres.nclncqlgnxnijlumznnt' (postgres.<project-ref>) in SUPABASE_DB_URL. "
+                  "Keep the current database password URL-encoded. The secret value is not printed."
+              )
+          print("PostgreSQL URI syntax, host and username checks passed. Password was not displayed.")
+          PY
+
       - name: Set up Supabase CLI for optional PostgreSQL export
         if: steps.database-config.outputs.enabled == 'true'
         uses: supabase/setup-cli@v1
@@ -72,7 +98,7 @@ jobs:
 
       - name: Create PostgreSQL logical database export
         id: database-export
-        if: steps.database-config.outputs.enabled == 'true'
+        if: steps.database-config.outputs.enabled == 'true' && steps.database-preflight.outcome == 'success'
         continue-on-error: true
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -84,7 +110,7 @@ jobs:
           supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
 
       - name: Record PostgreSQL export failure without losing other backup coverage
-        if: steps.database-export.outcome == 'failure'
+        if: steps.database-config.outputs.enabled == 'true' && (steps.database-preflight.outcome == 'failure' || steps.database-export.outcome == 'failure')
         run: |
           mkdir -p backup/database
           rm -f backup/database/roles.sql backup/database/schema.sql backup/database/data.sql

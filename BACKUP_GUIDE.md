@@ -18,6 +18,13 @@ GitHub Actions artifacts are retained for **90 days**. Download successful artif
 
 The PostgreSQL SQL export is optional. Without SUPABASE_DB_URL, the scheduled package contains REST JSON data, Auth user metadata, Storage objects and repository migrations, but not a complete PostgreSQL schema-and-data SQL export. The dashboard reports this condition instead of treating it as a fully covered database backup.
 
+### PostgreSQL connection preflight
+
+The backup workflow validates the connection URI's scheme, host and username without printing the URI or password. For this project, if the host is a Supabase Session Pooler host ending in `.pooler.supabase.com`, the username must be exactly `postgres.nclncqlgnxnijlumznnt`. A generic `postgres` username is rejected before the logical export is attempted.
+
+Update the `SUPABASE_DB_URL` Actions secret at [GitHub repository secrets](https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/settings/secrets/actions). Use the current database password from Supabase Database Settings, not the service-role key or publishable key. URL-encode reserved characters in the password before placing it in the URI. Save the secret and run the off-site backup workflow again. Do not paste the connection URI or database password into source files, chat or screenshots.
+
+
 Even when the PostgreSQL SQL export is included, a full project clone is not created. Auth users and login state, MFA/provider configuration, custom settings in managed auth and storage schemas, Storage access policies, Edge Functions and secrets, Realtime publications, webhooks, project settings, Vault encryption root keys and other external integrations need separate review or reconstruction. Review the current Supabase migration/restore documentation before a real recovery.
 
 ## Configure backup secrets
@@ -94,7 +101,7 @@ The app's browser JSON export covers only IndexedDB records on the current devic
 
 The latest backup artifact independently inspected during the readiness review was workflow run #50, created on 6 December 2026. GitHub listed an encrypted artifact of approximately 2.16 MB, with 90-day retention. The inspected job steps confirmed REST data, Auth user metadata, Storage objects and encrypted artifact creation, but did not include a PostgreSQL logical SQL export. Treat that artifact as an off-site data package, not as a complete database restore point.
 
-The current backup workflow includes a PostgreSQL logical export stage when `SUPABASE_DB_URL` is configured. A fresh run must show the PostgreSQL export step completed successfully, package validation passed, the encrypted archive was re-opened and revalidated, and the encrypted artifact was uploaded. A run that records a PostgreSQL export failure or not-configured marker is not eligible for the automated database recovery drill.
+The current backup workflow includes a PostgreSQL logical export stage when `SUPABASE_DB_URL` is configured. A fresh run must show the PostgreSQL export step completed successfully, package validation passed, the encrypted archive was re-opened and revalidated, and the encrypted artifact was uploaded. A successful REST/Storage package with a failed or skipped PostgreSQL export is useful off-site data coverage, but it is not a complete database restore point. A run that records a PostgreSQL export failure or not-configured marker is not eligible for the automated database recovery drill.
 
 Do not start the recovery drill until a validated backup includes `roles.sql`, `schema.sql` and `data.sql`, and a separate new empty recovery project has been provisioned with its own database URI, API URL and service-role key. Never use the production project or another workspace containing records that must be preserved.
 

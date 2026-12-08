@@ -31,7 +31,6 @@ const legacyDuplicates = new Map([
   ['057', ['057_affiliate_active_membership_rls.sql', '057_attendance_policy_roles.sql']],
   ['058', ['058_harden_device_service_financial_view.sql', '058_verified_affiliate_sale_commissions.sql']],
   ['059', ['059_external_affiliate_networks.sql', '059_restrict_platform_and_transaction_rpc_grants.sql']],
-  ['202611190001', ['202611190001_campus_portal_access.sql', '202611190001_school_people_photos.sql']]
 ]);
 
 for (const [version, names] of byVersion) {
