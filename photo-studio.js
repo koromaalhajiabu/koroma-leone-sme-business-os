@@ -540,10 +540,11 @@ function wire(target){
  target.dataset.kpsBound='yes';
  target.addEventListener('pointerdown',function(ev){var compare=ev.target.closest('#kpsCompareOriginal');if(compare){editor.showOriginal=true;try{compare.setPointerCapture(ev.pointerId)}catch(e){}drawEditor()}});
  target.addEventListener('pointerup',function(ev){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});
- target.addEventListener('pointercancel',function(){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});target.addEventListener('pointerleave',function(){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});
+ target.addEventListener('pointercancel',function(){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});target.addEventListener('pointerleave',function(){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}var cursor=document.getElementById('kpsRetouchCursor');if(cursor)cursor.style.display='none'});
  target.addEventListener('click',async function(ev){
-  var toolButton=ev.target.closest('[data-kps-tool]');if(toolButton){editor.activeTool=toolButton.dataset.kpsTool;editor.cloneSourceMode=false;if(editor.activeTool!=='ai-mask'){var mo=target.querySelector('#kpsMaskOverlay');if(mo&&editor.maskCanvas)mo.getContext('2d').clearRect(0,0,mo.width,mo.height)}updateRetouchToolUi();if(editor.activeTool==='ai-mask'){refreshMaskPreview();retouchStatus('AI selection active. Paint the area the AI should change, then submit the AI edit.')}else{var messages={heal:'Spot Healing selected. Paint over dust, pimples and small distractions.',clone:'Clone Stamp selected. Set a clean source point, then paint over the area to repair.',dodge:'Dodge selected. Paint to lighten a local area.',burn:'Burn selected. Paint to deepen shadows locally.',blur:'Blur selected. Paint to soften a distracting detail.',sharpen:'Sharpen selected. Paint to bring out local detail.','red-eye':'Red-eye correction selected. Paint over the affected pupil.'};retouchStatus(messages[editor.activeTool]||'Retouch tool selected.')}return}
+  var toolButton=ev.target.closest('[data-kps-tool]');if(toolButton){editor.activeTool=toolButton.dataset.kpsTool;editor.cloneSourceMode=false;if(editor.activeTool!=='ai-mask'){var mo=target.querySelector('#kpsMaskOverlay');if(mo&&editor.maskCanvas)mo.getContext('2d').clearRect(0,0,mo.width,mo.height)}updateRetouchToolUi();if(editor.activeTool==='ai-mask'){refreshMaskPreview();retouchStatus('AI selection active. Paint the area the AI should change, then submit the AI edit.')}else{var messages={heal:'Spot Healing selected. Paint over dust, pimples and small distractions.','heal-brush':'Healing Brush selected. Set a clean source point, then paint over the damaged area.',patch:'Patch tool selected. Set a clean source point, then brush over the larger area to repair.',clone:'Clone Stamp selected. Set a clean source point, then paint over the area to repair.',dodge:'Dodge selected. Paint to lighten a local area.',burn:'Burn selected. Paint to deepen shadows locally.',blur:'Blur selected. Paint to soften a distracting detail.',sharpen:'Sharpen selected. Paint to bring out local detail.','red-eye':'Red-eye correction selected. Paint over the affected pupil.',smudge:'Smudge selected. Drag gently to blend nearby pixels.',sponge:'Sponge selected. Paint to increase local colour saturation.',whiten:'Teeth Whitening selected. Use a small brush and low opacity over teeth only.'};retouchStatus(messages[editor.activeTool]||'Retouch tool selected.')}return}
   if(ev.target.closest('#kpsCloneSourceMode')){editor.activeTool='clone';editor.cloneSourceMode=true;updateRetouchToolUi();retouchStatus('Tap a clean area of the photo to choose the Clone Stamp source point.');return}
+  if(ev.target.closest('#kpsHealSourceMode')){editor.activeTool='heal-brush';editor.cloneSourceMode=true;updateRetouchToolUi();retouchStatus('Tap a clean area of the photo to sample texture for the Healing Brush.');return}
   if(ev.target.closest('#kpsRetouchUndo')){retouchUndo();return}
   if(ev.target.closest('#kpsRetouchRedo')){retouchRedo();return}
   if(ev.target.closest('#kpsClearRetouch')){clearRetouch();return}
@@ -573,15 +574,16 @@ function wire(target){
    if(!editor.maskCanvas||editor.maskCanvas.width!==editor.outputCanvas.width||editor.maskCanvas.height!==editor.outputCanvas.height){editor.maskCanvas=document.createElement('canvas');editor.maskCanvas.width=editor.outputCanvas.width;editor.maskCanvas.height=editor.outputCanvas.height;var mc=editor.maskCanvas.getContext('2d');mc.fillStyle='#fff';mc.fillRect(0,0,editor.maskCanvas.width,editor.maskCanvas.height)}
    editor.painting=true;editor.maskLastPoint=null;paintEditorMask(ev);return;
   }
-  if(['heal','clone','dodge','burn','blur','sharpen','red-eye'].indexOf(editor.activeTool)<0)return;
+  if(['heal','heal-brush','patch','clone','dodge','burn','blur','sharpen','red-eye','smudge','sponge','whiten'].indexOf(editor.activeTool)<0)return;
   var point=getRetouchPointerPoint(ev,maskOverlay);
-  if(editor.cloneSourceMode&&editor.activeTool==='clone'){editor.cloneSource={x:point.x,y:point.y};editor.cloneSourceMode=false;updateRetouchToolUi();retouchStatus('Clone source set. Paint over the area you want to repair.');return}
-  if(editor.activeTool==='clone'&&!editor.cloneSource){retouchStatus('Set a clean clone source point before painting.');notify('Set a clone source point first.');return}
+  if(editor.cloneSourceMode&&['clone','heal-brush','patch'].indexOf(editor.activeTool)>=0){editor.cloneSource={x:point.x,y:point.y};editor.cloneSourceMode=false;updateRetouchToolUi();retouchStatus(editor.activeTool==='clone'?'Clone source set. Paint over the area you want to repair.':'Repair source set. Paint over the damaged area to blend in the sampled detail.');return}
+  if(['clone','heal-brush','patch'].indexOf(editor.activeTool)>=0&&!editor.cloneSource){retouchStatus('Set a clean source point before using this tool.');notify('Set a source point first.');return}
   beginRetouchWorking();editor.retouchPainting=true;editor.retouchLastPoint=null;editor.retouchCurrentStroke=[];editor.cloneOffset=editor.cloneSource?{x:editor.cloneSource.x-point.x,y:editor.cloneSource.y-point.y}:null;
   addRetouchAlongPath(point);drawEditor();
  });
  target.addEventListener('pointermove',function(ev){
   var maskOverlay=ev.target&&ev.target.closest?ev.target.closest('#kpsMaskOverlay'):null;
+  if(maskOverlay)updateRetouchCursor(ev,maskOverlay);
   if(editor.painting&&editor.activeTool==='ai-mask'&&maskOverlay){ev.preventDefault();paintEditorMask(ev);return}
   if(!editor.retouchPainting||!maskOverlay)return;
   ev.preventDefault();addRetouchAlongPath(getRetouchPointerPoint(ev,maskOverlay));
