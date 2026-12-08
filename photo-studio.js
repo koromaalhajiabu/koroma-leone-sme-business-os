@@ -213,6 +213,28 @@ function setFreeGeminiStatus(message,bad){
  var e=document.getElementById('kpsFreeGeminiStatus');
  if(e){e.textContent=message;e.style.color=bad?'#b33b43':''}
 }
+async function refreshFreePhotoStudioQuota(){
+ var box=document.getElementById('kpsFreeImageQuota'),state=document.getElementById('kpsQuotaState'),bar=document.getElementById('kpsQuotaProgress'),reset=document.getElementById('kpsQuotaReset'),button=document.getElementById('kpsFreeImageGenerate');
+ if(!box)return;
+ try{
+  var result=await client().rpc('photo_studio_cloudflare_image_quota',{p_business_id:business().id});
+  if(result.error)throw result.error;
+  var q=result.data||{},remaining=Number(q.remaining_today||0),userRemaining=Number(q.user_remaining||0),workspaceRemaining=Number(q.workspace_remaining||0),platformRemaining=Number(q.platform_remaining||0);
+  box.textContent='You: '+(5-userRemaining)+'/5 used · This workspace: '+(5-workspaceRemaining)+'/5 used · Platform: '+(10-platformRemaining)+'/10 used. '+remaining+' generation(s) available to you now.';
+  if(state){state.textContent=remaining>0?'Available today':'Daily limit reached';state.className='kps-pill'+(remaining>0?'':' warn')}
+  if(bar)bar.style.width=Math.min(100,Math.max(0,((10-platformRemaining)/10)*100))+'%';
+  if(reset){
+   var when=q.reset_at?new Date(q.reset_at):null;
+   reset.textContent='Allowance resets '+(when&&!isNaN(when.getTime())?'at '+when.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Freetown'})+' Freetown time':'at midnight')+'. Local photo editing and exports remain available.';
+  }
+  if(button){button.disabled=remaining<=0||busy;button.textContent=remaining<=0?'Daily allowance used':'✦ Generate AI Image'}
+ }catch(error){
+  box.textContent='Could not load the live allowance. The server will still enforce the daily limit when you generate.';
+  if(state){state.textContent='Status unavailable';state.className='kps-pill muted'}
+  if(bar)bar.style.width='0%';
+  if(button&& !busy){button.disabled=false;button.textContent='✦ Generate AI Image'}
+ }
+}
 function buildFreeGeminiPrompt(){
  var brief=(document.getElementById('kpsFreeGeminiBrief')||{}).value||'';
  brief=brief.trim();
@@ -245,7 +267,8 @@ async function copyFreeGeminiPrompt(){
 }
 function renderGeminiStudio(){
  return panel('Free AI Image Generator','Generate an image directly inside Photo Studio with FLUX. No separate image app is needed.',
-  '<div class="kps-gemini-note"><b>In-system AI image generation.</b> This uses Cloudflare Workers AI with FLUX.1 Schnell, not the paid Gemini image API. Cloudflare currently provides a free daily AI allowance. Photo Studio also applies a platform safety cap of 10 image requests per day.</div>'+
+  '<div class="kps-gemini-note"><b>In-system AI image generation.</b> This uses Cloudflare Workers AI with FLUX.1 Schnell. Usage is limited to 5 generations per user, 5 per workspace and 10 across the platform each day. Local editing tools remain available when the AI allowance is exhausted.</div>'+
+  '<div class="kps-panel" style="padding:12px;margin:0 0 14px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><b style="font-size:12px">Your free daily allowance</b><span class="kps-pill" id="kpsQuotaState">Checking allowance…</span></div><div id="kpsFreeImageQuota" class="kps-sub" aria-live="polite" style="margin-top:8px">Checking today’s remaining image generations…</div><div class="kps-progress" style="margin-top:10px"><i id="kpsQuotaProgress" style="width:0%"></i></div><div class="kps-sub" id="kpsQuotaReset" style="margin-top:7px">Daily allowance resets at midnight Sierra Leone time.</div></div>'+
   '<div class="kps-form">'+
    '<label class="kps-field wide"><span>Describe the image you want *</span><textarea id="kpsFreeGeminiBrief" minlength="4" maxlength="2000" placeholder="Example: A premium advertising photograph of a Sierra Leonean coffee brand, with a beautifully packaged coffee bag on a wooden table, green hills in the background and warm morning light."></textarea></label>'+
    '<label class="kps-field"><span>Visual style</span><select id="kpsFreeGeminiStyle"><option value="photorealistic commercial photography">Photorealistic commercial photography</option><option value="luxury editorial photography">Luxury editorial photography</option><option value="cinematic photography">Cinematic photography</option><option value="professional product advertising">Product advertising</option><option value="clean corporate illustration">Corporate illustration</option><option value="high-quality 3D illustration">3D illustration</option><option value="watercolour fine-art illustration">Watercolour illustration</option><option value="architectural visualisation">Architectural visualisation</option><option value="fashion editorial photography">Fashion photography</option><option value="minimalist poster design">Poster design</option></select></label>'+
@@ -502,7 +525,8 @@ async function generateFreePhotoStudioImage(){
  if(preview)preview.src=freeImageResultDataUrl;
  if(box)box.hidden=false;
  var remaining=Number(result.remaining_today);
- setFreeGeminiStatus('Image created successfully. '+(Number.isFinite(remaining)?remaining+' of the platform’s 10 daily image requests remain.':'You can open it in the Photo Editor or download it.'));
+ setFreeGeminiStatus('Image created successfully. You can open it in the Photo Editor or download it.');
+ await refreshFreePhotoStudioQuota();
 }
 async function useFreePhotoStudioImage(){
  if(!freeImageResultDataUrl)throw new Error('Generate an image first.');
@@ -729,6 +753,7 @@ async function render(){
    if(aiSelection&&AI_EDITING_PAUSED){aiSelection.disabled=true;aiSelection.setAttribute('aria-disabled','true')}
   }
   wire(target);
+  if(activeTab==='shoots'){refreshFreePhotoStudioQuota();}
   if(activeTab==='editor'){drawEditor();syncEditorControls();}
  }catch(e){
   target.innerHTML='<div class="kps-loading"><b>Photo Studio could not open</b><p>'+esc(e.message||'Unable to load this workspace.')+'</p><button class="kps-btn primary" type="button" id="kpsRetry">Retry</button></div>';
@@ -749,7 +774,7 @@ function wire(target){
  });
  target.addEventListener('click',async function(ev){
   var generateFreeImage=ev.target.closest('#kpsFreeImageGenerate');
-  if(generateFreeImage){ev.preventDefault();if(busy)return;busy=true;generateFreeImage.disabled=true;generateFreeImage.textContent='Generating image…';try{await generateFreePhotoStudioImage()}catch(error){setFreeGeminiStatus(error.message||'Image generation failed.',true);notify(error.message||'Image generation failed.',true)}finally{busy=false;generateFreeImage.disabled=false;generateFreeImage.textContent='✦ Generate AI Image'}return}
+  if(generateFreeImage){ev.preventDefault();if(busy)return;busy=true;generateFreeImage.disabled=true;generateFreeImage.textContent='Generating image…';try{await generateFreePhotoStudioImage()}catch(error){setFreeGeminiStatus(error.message||'Image generation failed.',true);notify(error.message||'Image generation failed.',true)}finally{busy=false;await refreshFreePhotoStudioQuota();if(generateFreeImage.disabled!==true){generateFreeImage.disabled=false;generateFreeImage.textContent='✦ Generate AI Image'}}return}
   var useFreeImage=ev.target.closest('#kpsFreeImageUse');
   if(useFreeImage){ev.preventDefault();if(busy)return;busy=true;useFreeImage.disabled=true;try{await useFreePhotoStudioImage()}catch(error){setFreeGeminiStatus(error.message||'Could not open the generated image.',true);notify(error.message||'Could not open the generated image.',true)}finally{busy=false;useFreeImage.disabled=false}return}
   var downloadFreeImage=ev.target.closest('#kpsFreeImageDownload');
