@@ -3,6 +3,7 @@ import { corsHeaders as sdkCorsHeaders } from "npm:@supabase/supabase-js@^2/cors
 
 const APP_ORIGIN = "https://koromaalhajiabu.github.io";
 const IMAGE_MODEL = "gpt-image-2.6-sunburst";
+const AI_EDITING_ENABLED = false; // Re-enable only after API credits and spending limits are confirmed.
 const MAX_IMAGE_BASE64_CHARS = 16_000_000;
 const ALLOWED_OPERATIONS = new Set([
   "generative_edit", "background_replacement", "object_removal",
@@ -119,6 +120,13 @@ Deno.serve(async (req: Request) => {
   console.log("photo-studio-ai-edit: POST received");
   const origin = req.headers.get("origin");
   if (origin && origin !== APP_ORIGIN) return jsonResponse({ error: "This application origin is not allowed." }, 403);
+
+  if (!AI_EDITING_ENABLED) {
+    return jsonResponse({
+      error: "AI image editing is temporarily paused because the connected API account has no available credits. Local Photo Studio tools remain available.",
+      code: "AI_EDITING_PAUSED",
+    }, 503);
+  }
 
   const openAiKey = Deno.env.get("OPENAI_API_KEY");
   if (!openAiKey) {
