@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { corsHeaders as sdkCorsHeaders } from "jsr:@supabase/supabase-js@2/cors";
 
 const APP_ORIGIN = "https://koromaalhajiabu.github.io";
 const IMAGE_MODEL = "gpt-image-2.6-sunburst";
@@ -10,8 +11,8 @@ const ALLOWED_OPERATIONS = new Set([
 
 function corsHeaders(): Record<string, string> {
   return {
+    ...sdkCorsHeaders,
     "Access-Control-Allow-Origin": APP_ORIGIN,
-    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
