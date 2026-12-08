@@ -226,10 +226,45 @@ Deno.serve(async (req: Request) => {
     });
     console.log("photo-studio-ai-edit: provider response", { status: providerResponse.status });
     if (!providerResponse.ok) {
-      const providerError = await providerResponse.json().catch(() => ({})) as { error?: { code?: string; type?: string } };
-      const code = providerError.error?.code ?? providerError.error?.type ?? "AI_PROVIDER_ERROR";
-      if (providerResponse.status === 429) return jsonResponse({ error: "The AI provider is busy or its API quota is exhausted. Check provider billing and try later.", code }, 429);
-      if (providerResponse.status === 400) return jsonResponse({ error: "The AI provider could not process this image or prompt. Try a smaller image or a more specific instruction.", code }, 422);
+      const providerError = await providerResponse.json().catch(() => ({})) as {
+        error?: { code?: string; type?: string; message?: string };
+      };
+      const code = providerError.error?.code ?? "AI_PROVIDER_ERROR";
+      const type = providerError.error?.type ?? "unknown";
+      const requestId = providerResponse.headers.get("x-request-id");
+      const retryAfter = providerResponse.headers.get("retry-after");
+      console.warn("photo-studio-ai-edit: provider error details", {
+        status: providerResponse.status, code, type, requestId, retryAfter,
+      });
+
+      if (providerResponse.status === 429) {
+        const quotaCodes = new Set([
+          "insufficient_quota", "credit_balance_exhausted",
+          "organization_usage_limit_exceeded", "organization_spend_limit_exceeded",
+          "project_spend_limit_exceeded", "api_key_spend_limit_exceeded",
+        ]);
+        if (quotaCodes.has(code) || type === "insufficient_quota") {
+          return jsonResponse({
+            error: "OpenAI API billing or usage quota has been reached. Check your available API credits and organization, project, or API-key spending limits.",
+            code, provider_request_id: requestId,
+          }, 429);
+        }
+        if (code === "rate_limit_exceeded" || code === "slow_down" || type === "rate_limit_error") {
+          return jsonResponse({
+            error: retryAfter
+              ? `OpenAI temporarily rate-limited this request. Wait at least ${retryAfter} seconds, then retry.`
+              : "OpenAI temporarily rate-limited this request. Wait briefly before retrying.",
+            code, retry_after: retryAfter, provider_request_id: requestId,
+          }, 429);
+        }
+        return jsonResponse({
+          error: "OpenAI returned a 429 response. Check the API billing balance and usage limits; the provider error code is included for diagnosis.",
+          code, provider_request_id: requestId,
+        }, 429);
+      }
+      if (providerResponse.status === 400) {
+        return jsonResponse({ error: "The AI provider could not process this image or prompt. Try a smaller image or a more specific instruction.", code }, 422);
+      }
       return jsonResponse({ error: "The AI edit could not be completed. Check the provider service and try again.", code }, 502);
     }
     const result = await providerResponse.json() as { data?: Array<{ b64_json?: string; revised_prompt?: string }> };
