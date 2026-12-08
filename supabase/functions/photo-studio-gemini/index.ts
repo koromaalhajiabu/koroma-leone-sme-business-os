@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const APP_ORIGIN = "https://koromaalhajiabu.github.io";
 const PROMPT_MODEL = "gemini-3.1-flash-lite";
-const IMAGE_MODELS = new Set(["gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"]);
+const IMAGE_MODELS = new Set(["gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1"]);
 const MAX_IMAGE_B64 = 11_000_000;
 const CONSENT_VERSION = "2026-12-gemini-v1";
 
