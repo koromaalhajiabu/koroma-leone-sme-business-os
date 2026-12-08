@@ -1092,10 +1092,13 @@ function all(store){return new Promise((resolve,reject)=>{const r=db.transaction
 function put(store,obj){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');const r=tx.objectStore(store).put(obj);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function del(store,id){return new Promise((resolve,reject)=>{const numeric=Number(id),key=String(id).trim()!==''&&Number.isFinite(numeric)?numeric:id;const r=db.transaction(store,'readwrite').objectStore(store).delete(key);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error)})}
 async function setting(key,value){if(value!==undefined){await put('settings',{key,value});return value}const rows=await all('settings');return rows.find(x=>x.key===key)?.value}
-function enabledBusinessModules(){return new Set((state.modules||[]).filter(x=>x&&x.is_enabled).map(x=>String(x.module_key||'')));}
+const PHOTO_STUDIO_WORKSPACE_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
+function photoStudioWorkspaceProvisioned(business){return String(business?.id||'')===PHOTO_STUDIO_WORKSPACE_ID;}
+function enabledBusinessModules(){const enabled=new Set((state.modules||[]).filter(x=>x&&x.is_enabled).map(x=>String(x.module_key||'')));if(photoStudioWorkspaceProvisioned(state.business))enabled.add('photo_studio');return enabled;}
 function applyBusinessModuleNavigation(modules,business){
- if(!Array.isArray(modules)||!modules.length)return;
- const enabled=new Set(modules.filter(x=>x&&x.is_enabled).map(x=>String(x.module_key||'')));
+ const rows=Array.isArray(modules)?modules:[];
+ const enabled=new Set(rows.filter(x=>x&&x.is_enabled).map(x=>String(x.module_key||'')));
+ if(photoStudioWorkspaceProvisioned(business))enabled.add('photo_studio');
  const map={sales:'sales_pos',returns:'sales_pos',inventory:'inventory',stockcontrol:'inventory',reorder:'inventory',products:'inventory',purchases:'purchasing',customers:'customers',suppliers:'suppliers',expenses:'expenses',employees:'employees',league:'sports_league','slfa-match-operations':'slfa_match_ops','club-website-studio':'football_club_manager','football-player-network':'football_club_manager',school:'school','municipal-revenue':'municipal_revenue',campus:'campus',hospital:'hospital','travel-agency':'travel_agency','photo-studio':'photo_studio'};
  const industry=String(business?.industry||'').toLowerCase();
  const clubManager=enabled.has('football_club_manager')||/football club|sports club/.test(industry);
