@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const ALLOWED_BUSINESS_ROLES = ['owner','admin','manager','accountant'];
-  const state = {client:null,session:null,business:null,businessRole:null,businessAccess:false,platformAccess:false,events:[],scope:'business',loading:false,lastLoadedAt:null,authSubscription:null};
+  const state = {client:null,session:null,business:null,businessRole:null,businessAccess:false,platformAccess:false,events:[],sourceErrors:[],scope:'business',loading:false,lastLoadedAt:null,authSubscription:null};
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
@@ -82,6 +82,22 @@
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? 'Time unavailable' : date.toLocaleString();
   }
+  function safeAuditDetails(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    const allowed = new Set(['changed_fields','operation','event_type','decision','document_key','source','status','result','reason_code','values_redacted']);
+    const safe = {};
+    for (const [key,item] of Object.entries(value)) {
+      if (!allowed.has(key)) continue;
+      if (key === 'changed_fields' && Array.isArray(item)) {
+        safe[key] = item.filter(v => typeof v === 'string').slice(0,100);
+      } else if (['operation','event_type','decision','document_key','source','status','result','reason_code'].includes(key)) {
+        safe[key] = typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean' ? item : '[redacted]';
+      } else if (key === 'values_redacted') {
+        safe[key] = true;
+      }
+    }
+    return safe;
+  }
   function currentPeriod() { return $('wlAuditPeriod')?.value || '30'; }
   function selectedScope() {
     if (state.businessAccess && state.platformAccess) return $('wlAuditScope')?.value || 'business';
@@ -95,12 +111,85 @@
   }
   async function fetchBusinessEvents() {
     if (!state.businessAccess || !state.business?.id) throw new Error('Business audit access is restricted to owners, administrators, managers and accountants.');
-    const result = await state.client.from('audit_logs')
+    state.sourceErrors = [];
+    const businessId = state.business.id;
+    const primary = await state.client.from('audit_logs')
       .select('id,actor_user_id,action,entity_table,entity_id,details,created_at')
-      .eq('business_id',state.business.id).order('created_at',{ascending:false}).limit(250);
-    if (result.error) throw new Error(result.error.message);
-    return (result.data || []).filter(row=>withinPeriod(row,'created_at'))
-      .map(row=>({...row,occurred_at:row.created_at,scope:'business'}));
+      .eq('business_id',businessId).order('created_at',{ascending:false}).limit(250);
+    if (primary.error) throw new Error('Business audit log: ' + primary.error.message);
+    const events = (primary.data || []).map(row => ({
+      ...row, occurred_at:row.created_at, scope:'business', source_label:'Business operations',
+      details:safeAuditDetails(row.details)
+    }));
+    const sources = [
+      {
+        label:'School Management',
+        query:()=>state.client.from('school_audit_events')
+          .select('id,actor_user_id,action,entity_type,entity_id,before_data,after_data,created_at')
+          .eq('business_id',businessId).order('created_at',{ascending:false}).limit(250),
+        map:row=>{
+          const before = row.before_data && typeof row.before_data === 'object' ? row.before_data : {};
+          const after = row.after_data && typeof row.after_data === 'object' ? row.after_data : {};
+          const fields = [...new Set([...Object.keys(before),...Object.keys(after)])]
+            .filter(key=>!['id','business_id','created_at','updated_at'].includes(key))
+            .filter(key=>JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+          return {id:row.id,actor_user_id:row.actor_user_id,action:'school_'+String(row.action||'change'),
+            entity_table:row.entity_type,entity_id:row.entity_id,occurred_at:row.created_at,scope:'business',
+            source_label:'School Management',details:{operation:row.action,changed_fields:fields,values_redacted:true}};
+        }
+      },
+      {
+        label:'Municipal Revenue',
+        query:()=>state.client.from('municipal_revenue_audit_events')
+          .select('id,actor_user_id,event_type,entity_table,entity_id,details,created_at')
+          .eq('business_id',businessId).order('created_at',{ascending:false}).limit(250),
+        map:row=>({id:row.id,actor_user_id:row.actor_user_id,action:row.event_type,
+          entity_table:row.entity_table,entity_id:row.entity_id,occurred_at:row.created_at,scope:'business',
+          source_label:'Municipal Revenue',details:safeAuditDetails(row.details)})
+      },
+      {
+        label:'Photo Studio',
+        query:()=>state.client.from('photo_studio_audit_events')
+          .select('id,actor_user_id,action,entity_table,entity_id,changed_fields,happened_at')
+          .eq('business_id',businessId).order('happened_at',{ascending:false}).limit(250),
+        map:row=>({id:row.id,actor_user_id:row.actor_user_id,action:row.action,
+          entity_table:row.entity_table,entity_id:row.entity_id,occurred_at:row.happened_at,scope:'business',
+          source_label:'Photo Studio',details:{changed_fields:Array.isArray(row.changed_fields)?row.changed_fields:[]}})
+      },
+      {
+        label:'Hospital Management',
+        query:()=>state.client.from('hospital_audit_events')
+          .select('id,actor_user_id,action,entity_type,entity_id,details,created_at')
+          .eq('business_id',businessId).order('created_at',{ascending:false}).limit(250),
+        map:row=>({id:row.id,actor_user_id:row.actor_user_id,action:row.action,
+          entity_table:row.entity_type,entity_id:row.entity_id,occurred_at:row.created_at,scope:'business',
+          source_label:'Hospital Management',details:safeAuditDetails(row.details)})
+      },
+      {
+        label:'School Admissions',
+        query:()=>state.client.from('school_admission_review_audit')
+          .select('id,actor_user_id,event_type,application_id,document_key,decision,created_at')
+          .eq('business_id',businessId).order('created_at',{ascending:false}).limit(250),
+        map:row=>({id:row.id,actor_user_id:row.actor_user_id,action:'admission_'+String(row.event_type||'review'),
+          entity_table:'school_admission_applications',entity_id:row.application_id,occurred_at:row.created_at,
+          scope:'business',source_label:'School Admissions',
+          details:safeAuditDetails({event_type:row.event_type,document_key:row.document_key,decision:row.decision})})
+      }
+    ];
+    const results = await Promise.all(sources.map(async source=>{
+      try { return {source,result:await source.query()}; }
+      catch (error) { return {source,error}; }
+    }));
+    for (const item of results) {
+      if (item.error || item.result?.error) {
+        state.sourceErrors.push(item.source.label);
+        continue;
+      }
+      for (const row of item.result?.data || []) events.push(item.source.map(row));
+    }
+    return events.filter(row=>withinPeriod(row,'occurred_at'))
+      .sort((a,b)=>new Date(b.occurred_at||0)-new Date(a.occurred_at||0))
+      .slice(0,750);
   }
   async function fetchPlatformEvents() {
     if (!state.platformAccess) throw new Error('Platform audit access is restricted to the authorised platform developer.');
@@ -112,7 +201,7 @@
   function visibleEvents() {
     const query = ($('wlAuditSearch')?.value || '').trim().toLowerCase();
     return state.events.filter(row => {
-      const searchable = [row.action,row.entity_table,row.entity_id,row.actor_user_id,row.actor_email,row.business_name,JSON.stringify(row.details || {})].join(' ').toLowerCase();
+      const searchable = [row.action,row.entity_table,row.entity_id,row.actor_user_id,row.actor_email,row.business_name,row.source_label,JSON.stringify(row.details || {})].join(' ').toLowerCase();
       return !query || searchable.includes(query);
     });
   }
@@ -126,9 +215,9 @@
       const actor = row.actor_email || (row.actor_user_id ? String(row.actor_user_id) : 'System');
       const businessName = row.business_name ? ' · ' + row.business_name : '';
       const entity = [row.entity_table || 'Record',row.entity_id || '—'].join(' · ');
-      const details = JSON.stringify(row.details || {},null,2);
+      const details = JSON.stringify(safeAuditDetails(row.details),null,2);
       return '<article class="audit-event"><div class="audit-event-head"><strong class="audit-event-title">' + esc(action) + '</strong><time class="audit-event-time">' + esc(dateLabel(row.occurred_at)) + '</time></div>' +
-        '<div class="audit-event-meta">' + esc(entity) + esc(businessName) + '</div><div class="audit-event-meta">Actor: ' + esc(actor) + '</div>' +
+        '<div class="audit-event-meta">' + esc(row.source_label ? row.source_label + ' · ' : '') + esc(entity) + esc(businessName) + '</div><div class="audit-event-meta">Actor: ' + esc(actor) + '</div>' +
         '<details><summary>Event details</summary><pre>' + esc(details) + '</pre></details></article>';
     }).join('') : '<div class="audit-empty">No audit events match this filter.</div>';
     if ($('wlAuditCount')) $('wlAuditCount').textContent = String(rows.length);
@@ -149,9 +238,10 @@
     setStatus('Loading protected audit records…');
     try {
       state.scope = selectedScope();
+      state.sourceErrors = [];
       state.events = state.scope === 'platform' ? await fetchPlatformEvents() : await fetchBusinessEvents();
       state.lastLoadedAt = new Date().toISOString();
-      setStatus('Loaded ' + state.events.length + ' event(s) · ' + dateLabel(state.lastLoadedAt));
+      setStatus('Loaded ' + state.events.length + ' event(s) · ' + dateLabel(state.lastLoadedAt) + (state.sourceErrors.length ? ' · Some restricted sources were skipped' : ''));
       renderEvents();
     } catch (error) {
       state.events = [];
@@ -170,8 +260,8 @@
   function exportEvents() {
     const rows = visibleEvents();
     if (!rows.length) return setStatus('There are no visible audit events to export.',true);
-    const keys = ['occurred_at','action','business_name','entity_table','entity_id','actor_email','actor_user_id','details'];
-    const csv = [keys.join(','),...rows.map(row=>keys.map(key=>csvCell(row[key])).join(','))].join('\r\n');
+    const keys = ['occurred_at','action','source_label','business_name','entity_table','entity_id','actor_email','actor_user_id','details'];
+    const csv = [keys.join(','),...rows.map(row=>keys.map(key=>csvCell(key === 'details' ? safeAuditDetails(row.details) : row[key])).join(','))].join('\r\n');
     const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url;
@@ -194,14 +284,14 @@
       ? '<select id="wlAuditScope" aria-label="Audit scope"><option value="business">Business activity</option><option value="platform">Platform activity</option></select>'
       : '';
     view.innerHTML = '<section id="wlAuditPage">' +
-      '<header class="audit-hero"><div><div class="audit-kicker">KOROMA LEONE · GOVERNANCE</div><h1>Audit Trail</h1><p class="audit-sub">Review recorded workspace and platform activity. This panel is read-only; it cannot alter, approve or delete audit events.</p></div><span class="audit-status" id="wlAuditStatus">Preparing audit access…</span></header>' +
+      '<header class="audit-hero"><div><div class="audit-kicker">KOROMA LEONE · GOVERNANCE</div><h1>Audit Trail</h1><p class="audit-sub">Review recorded workspace and platform activity across Business Operations, School, Admissions, Municipal Revenue, Photo Studio and Hospital modules where your role permits. Personal before-and-after values are masked in this view.</p></div><span class="audit-status" id="wlAuditStatus">Preparing audit access…</span></header>' +
       '<section class="panel"><div class="audit-toolbar">' + scopeOptions +
       '<input id="wlAuditSearch" type="search" placeholder="Search actions, records or users" aria-label="Search audit trail">' +
       '<select id="wlAuditPeriod" aria-label="Audit period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="all">All available history</option></select>' +
       '<button id="wlAuditRefresh" type="button">Refresh audit trail</button><button id="wlAuditExport" class="secondary" type="button">Export visible events (CSV)</button></div>' +
       '<div class="audit-kpis" style="margin-top:13px"><div class="audit-kpi"><small>Events visible</small><strong id="wlAuditCount">0</strong></div><div class="audit-kpi"><small>Actors</small><strong id="wlAuditActorCount">0</strong></div><div class="audit-kpi"><small>Record types</small><strong id="wlAuditEntityCount">0</strong></div></div>' +
       '<p class="audit-meta" id="wlAuditSummary" style="margin:12px 0 8px">No records loaded.</p><div class="audit-events" id="wlAuditEvents"><div class="audit-empty">Loading audit history…</div></div></section>' +
-      '<div class="audit-note">Read-only audit history. Business events are limited to the selected workspace and authorised management roles. Platform-wide events are available only when Supabase confirms platform-developer access. This panel displays events recorded by the audit system; it does not backfill actions that were never logged.</div>' +
+      '<div class="audit-note">Read-only audit history. Business events are limited to the selected workspace and authorised management roles. Platform-wide events require verified developer access. Module sources that your current role cannot read are skipped; sensitive before/after values and free-text notes are not displayed. This panel shows recorded events only and does not backfill actions that were never logged.</div>' +
       '</section>';
     if (state.businessAccess && state.platformAccess && $('wlAuditScope')) $('wlAuditScope').value = state.scope || 'business';
     bindPanel();
