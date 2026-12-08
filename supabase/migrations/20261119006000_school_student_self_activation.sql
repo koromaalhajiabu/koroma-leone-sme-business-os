@@ -19,7 +19,7 @@ as $$
     select 1
     from public.school_profiles sp
     join public.school_classes sc on sc.business_id = sp.business_id
-    where sp.portal_code = p_portal_code
+    where sp.portal_code::text = p_portal_code
       and coalesce(sp.portal_enabled,true) = true
       and lower(coalesce(sc.education_level::text,'')) in ('junior_secondary','senior_secondary')
   );
@@ -98,7 +98,7 @@ begin
 
   select sp.business_id into v_business_id
   from public.school_profiles sp
-  where sp.portal_code = p_portal_code
+  where sp.portal_code::text = p_portal_code
     and coalesce(sp.portal_enabled,true) = true
   limit 1;
   if v_business_id is null then raise exception 'This school portal is unavailable'; end if;

@@ -117,7 +117,7 @@ jobs:
                   "'postgres.nclncqlgnxnijlumznnt' (postgres.<project-ref>) in SUPABASE_DB_URL. "
                   "The password must be current and URL-encoded. The secret value is not printed."
               )
-          print("PostgreSQL URI host and username checks passed. Password was not displayed.")
+          print(f"PostgreSQL URI preflight passed for username '{username}' on host '{host}'. Password was not displayed.")
           PY
 
       - name: Set up Supabase CLI for optional PostgreSQL export
