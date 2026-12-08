@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { corsHeaders as sdkCorsHeaders } from "jsr:@supabase/supabase-js@2/cors";
+import { corsHeaders as sdkCorsHeaders } from "npm:@supabase/supabase-js@^2/cors";
 
 const APP_ORIGIN = "https://koromaalhajiabu.github.io";
 const IMAGE_MODEL = "gpt-image-2.6-sunburst";
@@ -12,8 +12,17 @@ const ALLOWED_OPERATIONS = new Set([
 function corsHeaders(): Record<string, string> {
   return {
     ...sdkCorsHeaders,
-    "Access-Control-Allow-Origin": APP_ORIGIN,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    // This endpoint is authenticated with a Supabase user JWT and also
+    // validates the application Origin below; wildcard CORS does not grant
+    // unauthenticated access or bypass workspace membership checks.
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": [
+      "authorization", "x-client-info", "apikey", "content-type",
+      "x-retry-count", "traceparent", "tracestate", "baggage",
+    ].join(", "),
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Access-Control-Expose-Headers": "sb-error-code, x-request-id, x-relay-error",
     "Vary": "Origin",
   };
 }
@@ -105,8 +114,9 @@ async function makeSafetyIdentifier(userId: string, businessId: string): Promise
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders() });
+  if (req.method === "OPTIONS") return new Response("ok", { status: 200, headers: corsHeaders() });
   if (req.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
+  console.log("photo-studio-ai-edit: POST received");
   const origin = req.headers.get("origin");
   if (origin && origin !== APP_ORIGIN) return jsonResponse({ error: "This application origin is not allowed." }, 403);
 
@@ -131,6 +141,7 @@ Deno.serve(async (req: Request) => {
     if (!userResponse.ok) return jsonResponse({ error: "Your session is invalid or has expired. Sign in again." }, 401);
     const user = await userResponse.json() as { id?: string };
     if (!user.id) return jsonResponse({ error: "Your signed-in account could not be verified." }, 401);
+    console.log("photo-studio-ai-edit: user verified");
 
     let body: {
       action?: string; business_id?: string; operation?: string; prompt?: string;
@@ -163,7 +174,13 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "Select a supported AI image-editing task." }, 400);
     }
     const quality = body.quality === "high" ? "high" : "medium";
+    console.log("photo-studio-ai-edit: validated payload", {
+      operation, imageBytes: image.bytes.length,
+      referenceBytes: referenceImage?.bytes.length ?? 0,
+      hasMask: typeof body.mask_data_url === "string",
+    });
     await reserveUsage(supabaseUrl, publishableKey, authorization, businessId, operation, body.client_consent === true, "2026-12-v1");
+    console.log("photo-studio-ai-edit: usage reserved");
 
     const form = new FormData();
     form.append("model", IMAGE_MODEL);
@@ -195,9 +212,19 @@ Deno.serve(async (req: Request) => {
       form.append("mask", new Blob([mask.bytes], { type: "image/png" }), "studio-edit-mask.png");
     }
 
+    console.log("photo-studio-ai-edit: provider request started");
     const providerResponse = await fetch("https://api.openai.com/v1/images/edits", {
-      method: "POST", headers: { Authorization: "Bearer " + openAiKey }, body: form,
+      method: "POST",
+      headers: { Authorization: "Bearer " + openAiKey },
+      body: form,
+      signal: AbortSignal.timeout(105_000),
+    }).catch((error) => {
+      if (error instanceof DOMException && error.name === "TimeoutError") {
+        throw new Error("The AI image provider timed out. Your original photograph is unchanged; retry with a smaller image.");
+      }
+      throw error;
     });
+    console.log("photo-studio-ai-edit: provider response", { status: providerResponse.status });
     if (!providerResponse.ok) {
       const providerError = await providerResponse.json().catch(() => ({})) as { error?: { code?: string; type?: string } };
       const code = providerError.error?.code ?? providerError.error?.type ?? "AI_PROVIDER_ERROR";
@@ -208,6 +235,7 @@ Deno.serve(async (req: Request) => {
     const result = await providerResponse.json() as { data?: Array<{ b64_json?: string; revised_prompt?: string }> };
     const output = result.data?.[0]?.b64_json;
     if (!output) return jsonResponse({ error: "The AI provider returned no edited image. Try again." }, 502);
+    console.log("photo-studio-ai-edit: image generated successfully");
     return jsonResponse({
       image_data_url: "data:image/png;base64," + output,
       model: IMAGE_MODEL, revised_prompt: result.data?.[0]?.revised_prompt ?? null,
