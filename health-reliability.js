@@ -46,17 +46,17 @@
     if (!view) return;
     view.innerHTML =
       '<section id="wlHealthPage">' +
-        '<header class="hr-hero"><div><div class="hr-eyebrow">KOROMA LEONE TECH · PLATFORM ASSURANCE</div><h1>Business Health &amp; Reliability</h1><p>Read-only checks for Supabase connectivity, public availability, deployment status, offline sync, data integrity, backup evidence, access controls and diagnostics.</p><div class="hr-scope" id="hrScope">Checking access and selected workspace…</div></div><div class="hr-actions"><button id="hrRefresh" type="button">Run all checks</button><button id="hrExport" type="button" class="secondary">Export health report</button></div></header>' +
+        '<header class="hr-hero"><div><div class="hr-eyebrow">KOROMA LEONE TECH · GOVERNANCE &amp; PLATFORM ASSURANCE</div><h1>Security, Audit &amp; Recovery Centre</h1><p>Workspace-scoped audit history, access verification, data integrity, backup status and recovery evidence in one protected administration centre.</p><div class="hr-scope" id="hrScope">Checking access and selected workspace…</div></div><div class="hr-actions"><button id="hrOpenAudit" type="button" class="secondary">Open Audit Trail</button><button id="hrRefresh" type="button">Run all checks</button><button id="hrExport" type="button" class="secondary">Export health report</button></div></header>' +
         '<div class="hr-metrics" id="hrMetrics"><article><small>Overall checks</small><b>—</b><span>Run checks to calculate</span></article><article><small>Pending sync</small><b>—</b><span>Selected workspace</span></article><article><small>Data exceptions</small><b>—</b><span>Read-only scan</span></article><article><small>Latest backup</small><b>—</b><span>GitHub Actions evidence</span></article></div>' +
         '<div class="hr-grid">' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>1. Offline Sync Monitor</h2><p>Local queue, completed syncs, failures and unresolved conflicts.</p></div></div><div id="hrSync" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>2. Data Integrity Monitor</h2><p>Duplicate product identifiers, negative stock and unmatched stock references.</p></div></div><div id="hrData" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>3. Backup &amp; Recovery Monitor</h2><p>Latest backup workflow, failed stage, artifact evidence and restore-test status.</p></div></div><div id="hrBackup" class="hr-check">Waiting for checks.</div></section>' +
-          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>4. Security &amp; Access Monitor</h2><p>Owner verification, active membership and workspace-scoped access.</p></div></div><div id="hrSecurity" class="hr-check">Waiting for checks.</div></section>' +
+          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>4. Security &amp; Access Monitor</h2><p>Verified developer or workspace-owner access, active membership and role-scoped visibility.</p></div></div><div id="hrSecurity" class="hr-check">Waiting for checks.</div><div id="hrProjectSecurityReview" class="hr-audit-links" hidden><b>Project-wide security review</b><p>Open Supabase Security Advisor to inspect database policies, exposed functions and configuration findings. Browser checks do not replace this review.</p><a href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/advisors/security" target="_blank" rel="noopener noreferrer">Open Supabase Security Advisor ↗</a></div></section>' +
           '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>5. Platform Infrastructure Monitor</h2><p>Live Supabase authentication/database response, public application availability and GitHub Pages deployment.</p></div></div><div id="hrInfrastructure" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>6. System Diagnostics &amp; Reports</h2><p>Application startup, loaded scripts, browser capabilities, service worker and local storage estimate.</p></div></div><div id="hrDiagnostics" class="hr-check">Waiting for checks.</div><div class="hr-findings"><h3>Check results</h3><div id="hrFindings" class="hr-table-note">Run the checks to produce a report.</div></div></section>' +
         '</div>' +
-        '<p class="hr-footnote">Routine dashboard checks are read-only. The manual recovery drill is separate and restricted to a fresh recovery project. Project-level Supabase security-advisor findings and Auth/project settings still require developer review; a browser check is not a full security audit.</p>' +
+        '<p class="hr-footnote">Routine dashboard checks are read-only. The recovery drill restores a validated backup into a new, empty recovery project; it is not an in-place rollback or a record-level restore. A universal one-click recovery of an individual deleted business record is not available yet. Project-wide Security Advisor findings, Auth configuration and recovery readiness require separate developer review.</p>' +
       '</section>';
     const style = document.createElement('style');
     style.id = 'wlHealthStyles';
@@ -96,6 +96,7 @@
       '#wlHealthPage .hr-table-note{font-size:10px;color:#748197;line-height:1.6}' +
       '#wlHealthPage .hr-link{color:#075b35;font-weight:800;text-decoration:underline;overflow-wrap:anywhere}' +
       '#wlHealthPage .hr-footnote{font-size:9px;line-height:1.7;color:#7b8798;margin:0;padding:3px 2px}' +
+      '#wlHealthPage .hr-audit-links{margin-top:12px;padding:12px;border:1px solid #dce8df;border-radius:11px;background:#f7fbf8}#wlHealthPage .hr-audit-links b{font-size:11px;color:#244b36}#wlHealthPage .hr-audit-links p{font-size:10px;color:#65766b;line-height:1.6;margin:5px 0 8px}#wlHealthPage .hr-audit-links a{font-size:10px;font-weight:850;color:#075b35;text-decoration:underline}' +
       '@media(max-width:760px){#wlHealthPage .hr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#wlHealthPage .hr-grid{grid-template-columns:1fr}#wlHealthPage .hr-wide{grid-column:auto}#wlHealthPage .hr-hero{padding:15px}#wlHealthPage .hr-panel{padding:13px}}';
     if (!$('wlHealthStyles')) document.head.appendChild(style);
   }
@@ -696,6 +697,9 @@
     renderShell();
     $('hrRefresh')?.addEventListener('click',runAll);
     $('hrExport')?.addEventListener('click',exportReport);
+    $('hrOpenAudit')?.addEventListener('click',()=>{ if (typeof window.setPage === 'function') window.setPage('audit'); });
+    const projectReview = $('hrProjectSecurityReview');
+    if (projectReview) projectReview.hidden = !access.developer;
     await runAll();
   }
   function bind() {
