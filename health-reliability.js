@@ -218,11 +218,11 @@
     const date = timeLabel(run.created_at);
     const outcome = run.conclusion || run.status || 'unknown';
     const link = run.html_url || 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/workflows/supabase-backup.yml';
-    const lastSuccessText = backup.successful ? 'Most recent successful run: ' + timeLabel(backup.successful.created_at) + '.' : 'No successful run was found in the returned recent backup history.';
+    const lastSuccessText = backup.successful ? 'Most recent successful package run: ' + timeLabel(backup.successful.created_at) + '.' : 'No successful package run was found in the returned recent backup history.';
     let stepText = backup.failedStep ? 'Failed step: ' + backup.failedStep + '.' : '';
     if (backup.skippedSteps && backup.skippedSteps.length) stepText += ' Skipped: ' + backup.skippedSteps.join('; ') + '.';
     if (!backup.live) stepText += ' Live GitHub query unavailable; cached data is historical only.';
-    const backupStatus = !backup.live ? 'neutral' : run.conclusion === 'success' ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
+    
     const artifactStatus = run.conclusion === 'success' ? (backup.artifactCount > 0 ? 'pass' : 'warn') : run.conclusion === 'failure' ? 'warn' : 'neutral';
     const artifactText = run.conclusion === 'success'
       ? (backup.artifactCount == null ? 'Artifact listing could not be verified.' : backup.artifactCount + ' active artifact(s) listed by GitHub for this run.')
@@ -241,8 +241,12 @@
     const databasePreflightFailed = backup.dbPreflightFailureStep?.conclusion === 'success';
     const databaseExportFailed = backup.dbDumpFailureStep?.conclusion === 'success';
     const databaseNotConfigured = backup.dbDumpNotConfiguredStep?.conclusion === 'success' || backup.dbDumpStep?.conclusion === 'skipped';
-    const databaseStatus = !backup.live ? 'neutral' : databasePreflightFailed || databaseExportFailed || databaseNotConfigured ? 'warn'
-      : backup.dbDumpStep?.conclusion === 'success' ? 'pass' : 'neutral';
+    const databaseComplete = backup.dbDumpStep?.conclusion === 'success'
+      && !databasePreflightFailed && !databaseExportFailed && !databaseNotConfigured;
+    const backupStatus = !backup.live ? 'neutral'
+      : run.conclusion === 'failure' || (run.conclusion === 'success' && !databaseComplete) ? 'warn'
+        : run.conclusion === 'success' ? 'pass' : 'neutral';
+    const databaseStatus = !backup.live ? 'neutral' : databaseComplete ? 'pass' : 'warn';
     const databaseText = databasePreflightFailed
       ? 'The connection preflight rejected the database URI before export. Remove square brackets around the DNS pooler hostname, use username postgres.nclncqlgnxnijlumznnt and URL-encode the current database password. The encrypted REST/Storage package is retained, but this is not a complete SQL backup.'
       : databaseExportFailed
@@ -277,7 +281,7 @@
       : '';
 
     host.innerHTML =
-      '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup workflow</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + (previousFailureText ? ' ' + esc(previousFailureText) : '') + (backup.live ? '' : ' Live GitHub history unavailable; the displayed run is only a historical reference.') + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup package &amp; completeness</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + (databaseComplete ? ' Full PostgreSQL roles, schema and data exports are included.' : ' PARTIAL BACKUP: a complete PostgreSQL SQL export is not included in this package.') + (previousFailureText ? ' ' + esc(previousFailureText) : '') + (backup.live ? '' : ' Live GitHub history unavailable; the displayed run is only a historical reference.') + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Package integrity &amp; encryption</b><span class="hr-state ' + statusClass(validationStatus) + '">' + statusLabel(validationStatus) + '</span></div><p>' + esc(validationText) + '</p><small>' + esc(artifactText) + '</small></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>PostgreSQL logical database export</b><span class="hr-state ' + statusClass(databaseStatus) + '">' + statusLabel(databaseStatus) + '</span></div><p>' + esc(databaseText) + '</p><small><a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/settings/secrets/actions" target="_blank" rel="noopener noreferrer">Open protected database-secret settings ↗</a> · <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Connection setup guide ↗</a></small></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Backup freshness &amp; retention</b><span class="hr-state ' + statusClass(freshnessStatus) + '">' + statusLabel(freshnessStatus) + '</span></div><p>' + esc(freshnessText) + '</p></article>' +
