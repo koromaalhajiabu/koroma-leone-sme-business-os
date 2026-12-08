@@ -196,7 +196,7 @@
     const result = await state.client.rpc('get_platform_audit_log',{p_limit:250});
     if (result.error) throw new Error(result.error.message);
     const rows = Array.isArray(result.data) ? result.data : (typeof result.data === 'string' ? JSON.parse(result.data) : []);
-    return rows.filter(row=>withinPeriod(row,'occurred_at')).map(row=>({...row,scope:'platform'}));
+    return rows.filter(row=>withinPeriod(row,'occurred_at')).map(row=>({...row,scope:'platform',details:safeAuditDetails(row.details)}));
   }
   function visibleEvents() {
     const query = ($('wlAuditSearch')?.value || '').trim().toLowerCase();
