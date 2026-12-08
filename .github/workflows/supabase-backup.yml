@@ -73,25 +73,55 @@ jobs:
         run: |
           python3 - <<'PY'
           import os
-          from urllib.parse import unquote, urlsplit
+          import ipaddress
+          import re
+          from urllib.parse import unquote
 
-          raw = os.environ.get("SUPABASE_DB_URL", "")
-          parsed = urlsplit(raw)
-          host = (parsed.hostname or "").lower()
-          username = unquote(parsed.username or "")
-          if parsed.scheme not in ("postgres", "postgresql") or not host or not username or parsed.password is None:
-              raise SystemExit("SUPABASE_DB_URL must be a valid PostgreSQL URI. The URI and password are not printed.")
+          raw = os.environ.get("SUPABASE_DB_URL", "").strip()
+          match = re.match(r"^(postgres(?:ql)?)://([^/?#]+)", raw, re.IGNORECASE)
+          if not match:
+              raise SystemExit("SUPABASE_DB_URL must be a PostgreSQL URI. The URI and password are not printed.")
+          authority = match.group(2)
+          userinfo, separator, hostport = authority.rpartition("@")
+          if not separator or not userinfo or ":" not in userinfo:
+              raise SystemExit("SUPABASE_DB_URL must include a username and password. The secret value is not printed.")
+          username = unquote(userinfo.split(":", 1)[0])
+          if hostport.startswith("["):
+              closing = hostport.find("]")
+              if closing < 0:
+                  raise SystemExit("SUPABASE_DB_URL has an invalid bracketed host. The secret value is not printed.")
+              host = hostport[1:closing].lower()
+              try:
+                  ipaddress.ip_address(host)
+              except ValueError:
+                  raise SystemExit(
+                      "The Supabase Session Pooler DNS hostname is wrapped in square brackets. "
+                      "Remove the brackets around the DNS hostname; brackets are only for IPv6 literals. "
+                      "Do not paste or display the secret."
+                  )
+              remainder = hostport[closing + 1:]
+              if remainder and not re.fullmatch(r":\d+", remainder):
+                  raise SystemExit("SUPABASE_DB_URL has an invalid port. The secret value is not printed.")
+          else:
+              if hostport.count(":") > 1:
+                  raise SystemExit("IPv6 hostnames must use bracket notation. The secret value is not printed.")
+              host = hostport.rsplit(":", 1)[0] if ":" in hostport else hostport
+              if ":" in hostport and not hostport.rsplit(":", 1)[1].isdigit():
+                  raise SystemExit("SUPABASE_DB_URL has an invalid port. The secret value is not printed.")
+              host = host.lower().rstrip(".")
+          if not host or not username:
+              raise SystemExit("SUPABASE_DB_URL has an invalid host or username. The secret value is not printed.")
           if host.endswith(".pooler.supabase.com") and username != "postgres.nclncqlgnxnijlumznnt":
               raise SystemExit(
                   "Session Pooler username is incorrect. For this project use "
                   "'postgres.nclncqlgnxnijlumznnt' (postgres.<project-ref>) in SUPABASE_DB_URL. "
-                  "Keep the current database password URL-encoded. The secret value is not printed."
+                  "The password must be current and URL-encoded. The secret value is not printed."
               )
-          print("PostgreSQL URI syntax, host and username checks passed. Password was not displayed.")
+          print("PostgreSQL URI host and username checks passed. Password was not displayed.")
           PY
 
       - name: Set up Supabase CLI for optional PostgreSQL export
-        if: steps.database-config.outputs.enabled == 'true'
+        if: steps.database-config.outputs.enabled == 'true' && steps.database-preflight.outcome == 'success'
         uses: supabase/setup-cli@v1
         with:
           version: latest
@@ -109,12 +139,18 @@ jobs:
           supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/schema.sql
           supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
 
+      - name: Record PostgreSQL connection preflight failure without losing other backup coverage
+        if: steps.database-preflight.outcome == 'failure'
+        run: |
+          mkdir -p backup/database
+          printf '%s\n' "The PostgreSQL URI preflight failed. Check that the DNS Session Pooler hostname is not wrapped in square brackets, use postgres.nclncqlgnxnijlumznnt as the username, and URL-encode the current database password. The REST, Auth metadata and Storage backup are retained, but this is not a complete SQL backup." > backup/database/DB_CONNECTION_PREFLIGHT_FAILED.txt
+
       - name: Record PostgreSQL export failure without losing other backup coverage
-        if: steps.database-config.outputs.enabled == 'true' && (steps.database-preflight.outcome == 'failure' || steps.database-export.outcome == 'failure')
+        if: steps.database-export.outcome == 'failure'
         run: |
           mkdir -p backup/database
           rm -f backup/database/roles.sql backup/database/schema.sql backup/database/data.sql
-          printf '%s\n' "The optional PostgreSQL SQL export failed. Check the Session Pooler URI and database password in the SUPABASE_DB_URL GitHub Actions secret. The REST, Auth metadata and Storage backup will still be validated and encrypted, but this run cannot be used for the automated database recovery drill." > backup/database/DB_DUMP_FAILED.txt
+          printf '%s\n' "The PostgreSQL logical SQL export failed after connection preflight. Check the current database password and connection settings in Supabase Database Settings. The REST, Auth metadata and Storage backup are retained, but this is not a complete SQL backup." > backup/database/DB_DUMP_FAILED.txt
 
       - name: Record PostgreSQL export not configured
         if: steps.database-config.outputs.enabled != 'true'

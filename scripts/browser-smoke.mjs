@@ -89,7 +89,7 @@ async function runViewport(name, viewport) {
       moduleReady: typeof window.KoromaBusinessHealth?.open === 'function',
       navigationPresent: !!document.getElementById('healthReliabilityNavLink'),
       navigationHiddenUntilOwnerCheck: !!document.getElementById('healthReliabilityNavLink')?.hidden,
-      assetLoaded: [...document.scripts].some(script => script.src.includes('/health-reliability.js?v=8')),
+      assetLoaded: [...document.scripts].some(script => script.src.includes('/health-reliability.js?v=')),
       recordedLoadFailure: (window.__wlScriptFail || []).includes('health-reliability.js')
     }));
     record(result, 'owner-only Security, Audit & Recovery Centre loads without exposing private navigation',

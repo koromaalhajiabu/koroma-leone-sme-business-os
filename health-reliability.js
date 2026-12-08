@@ -24,7 +24,7 @@
     },
     exportSummary: 'REST data export and Auth metadata completed; 13 Storage buckets and 8 Storage objects were included.'
   };
-  const state = {allowed:false,developer:false,owner:false,business:null,client:null,session:null,findings:[],busy:false,backup:null};
+  const state = {allowed:false,developer:false,owner:false,business:null,client:null,session:null,findings:[],busy:false,backup:null,recycleItems:[],recycleLoading:false};
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const timeLabel = value => {
     if (!value) return 'Not recorded';
@@ -52,11 +52,12 @@
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>1. Offline Sync Monitor</h2><p>Local queue, completed syncs, failures and unresolved conflicts.</p></div></div><div id="hrSync" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>2. Data Integrity Monitor</h2><p>Duplicate product identifiers, negative stock and unmatched stock references.</p></div></div><div id="hrData" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>3. Backup &amp; Recovery Monitor</h2><p>Latest backup workflow, failed stage, artifact evidence and restore-test status.</p></div></div><div id="hrBackup" class="hr-check">Waiting for checks.</div></section>' +
-          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>4. Security &amp; Access Monitor</h2><p>Verified developer or workspace-owner access, active membership and role-scoped visibility.</p></div></div><div id="hrSecurity" class="hr-check">Waiting for checks.</div><div id="hrProjectSecurityReview" class="hr-audit-links" hidden><b>Project-wide security review</b><p>Open Supabase Security Advisor to inspect database policies, exposed functions and configuration findings. Browser checks do not replace this review.</p><a href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/advisors/security" target="_blank" rel="noopener noreferrer">Open Supabase Security Advisor ↗</a></div></section>' +
-          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>5. Platform Infrastructure Monitor</h2><p>Live Supabase authentication/database response, public application availability and GitHub Pages deployment.</p></div></div><div id="hrInfrastructure" class="hr-check">Waiting for checks.</div></section>' +
-          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>6. System Diagnostics &amp; Reports</h2><p>Application startup, loaded scripts, browser capabilities, service worker and local storage estimate.</p></div></div><div id="hrDiagnostics" class="hr-check">Waiting for checks.</div><div class="hr-findings"><h3>Check results</h3><div id="hrFindings" class="hr-table-note">Run the checks to produce a report.</div></div></section>' +
+          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>4. Recoverable Business Records</h2><p>30-day recovery for products, customers and suppliers. Linked records remain in place.</p></div><button id="hrRecycleRefresh" class="secondary" type="button">Refresh list</button></div><div id="hrRecycle" class="hr-check"><div class="hr-card">Select a business workspace to review its recoverable records.</div></div></section>' +
+          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>5. Security &amp; Access Monitor</h2><p>Verified developer or workspace-owner access, active membership and role-scoped visibility.</p></div></div><div id="hrSecurity" class="hr-check">Waiting for checks.</div><div id="hrProjectSecurityReview" class="hr-audit-links" hidden><b>Project-wide security review</b><p>Open Supabase Security Advisor to inspect database policies, exposed functions and configuration findings. Browser checks do not replace this review.</p><a href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/advisors/security" target="_blank" rel="noopener noreferrer">Open Supabase Security Advisor ↗</a></div></section>' +
+          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>6. Platform Infrastructure Monitor</h2><p>Live Supabase authentication/database response, public application availability and GitHub Pages deployment.</p></div></div><div id="hrInfrastructure" class="hr-check">Waiting for checks.</div></section>' +
+          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>7. System Diagnostics &amp; Reports</h2><p>Application startup, loaded scripts, browser capabilities, service worker and local storage estimate.</p></div></div><div id="hrDiagnostics" class="hr-check">Waiting for checks.</div><div class="hr-findings"><h3>Check results</h3><div id="hrFindings" class="hr-table-note">Run the checks to produce a report.</div></div></section>' +
         '</div>' +
-        '<p class="hr-footnote">Routine dashboard checks are read-only. The recovery drill restores a validated backup into a new, empty recovery project; it is not an in-place rollback or a record-level restore. A universal one-click recovery of an individual deleted business record is not available yet. Project-wide Security Advisor findings, Auth configuration and recovery readiness require separate developer review.</p>' +
+        '<p class="hr-footnote">Routine dashboard checks are read-only. The recycle bin currently covers products, customers and suppliers, with a 30-day restoration window. Student, employee, staff, financial and transaction records are excluded from this first release. Expired entries remain as restricted audit references and are not automatically purged. The separate database recovery drill restores a validated backup into a new, empty recovery project; it is not an in-place rollback.</p>' +
       '</section>';
     const style = document.createElement('style');
     style.id = 'wlHealthStyles';
@@ -81,6 +82,16 @@
       '#wlHealthPage .hr-panel-title{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px}' +
       '#wlHealthPage h2{margin:0;font-size:14px;color:#203b2b}' +
       '#wlHealthPage .hr-check{display:grid;gap:8px}' +
+      '#wlHealthPage .hr-bin-list{display:grid;gap:8px}' +
+      '#wlHealthPage .hr-bin-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px;border:1px solid #e6ece8;border-radius:10px;background:#fbfdfb}' +
+      '#wlHealthPage .hr-bin-copy{min-width:0;display:grid;gap:4px}' +
+      '#wlHealthPage .hr-bin-copy b{font-size:11px;color:#233c2e}' +
+      '#wlHealthPage .hr-bin-copy small{font-size:9px;color:#748197;line-height:1.5;overflow-wrap:anywhere}' +
+      '#wlHealthPage .hr-bin-row button{border:1px solid #125c3a;border-radius:8px;padding:7px 11px;background:#125c3a;color:#fff;font-size:10px;font-weight:800}' +
+      '#wlHealthPage .hr-bin-row button:disabled{opacity:.45;cursor:not-allowed}' +
+      '#wlHealthPage .hr-bin-status{font-size:10px;color:#66766c;line-height:1.5;margin:6px 0}' +
+      '#wlHealthPage .hr-bin-empty{padding:18px;border:1px dashed #d9e4dc;border-radius:10px;color:#748197;text-align:center;font-size:10px;background:#fbfdfb}' +
+      '#wlHealthPage .hr-bin-error{padding:12px;border:1px solid #f0d8d8;border-radius:10px;background:#fff8f8;color:#8e3838;font-size:10px;line-height:1.6}' +
       '#wlHealthPage .hr-card{padding:10px;border:1px solid #e6ece8;border-radius:10px;background:#fbfdfb;min-width:0}' +
       '#wlHealthPage .hr-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}' +
       '#wlHealthPage .hr-card b{font-size:11px;color:#233c2e}' +
@@ -187,14 +198,15 @@
 
       const latestFailure = runs.find(run => run.conclusion === 'failure') || null;
       const dbPreflightStep = backupSteps.find(step => step.name.toLowerCase().includes('validate postgresql connection username and host')) || null;
+      const dbPreflightFailureStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql connection preflight failure')) || null;
       const dbDumpStep = backupSteps.find(step => step.name.toLowerCase().includes('create postgresql logical database export')) || null;
       const dbDumpFailureStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql export failure')) || null;
       const dbDumpNotConfiguredStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql export not configured')) || null;
       const packageValidationStep = backupSteps.find(step => step.name.toLowerCase().includes('validate backup contents before encryption')) || null;
       const encryptedRecheckStep = backupSteps.find(step => step.name.toLowerCase().includes('encrypt, authenticate and re-open')) || null;
-      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbPreflightStep,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,localRecoveryDrill,historyCount:runs.length};
+      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbPreflightStep,dbPreflightFailureStep,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,localRecoveryDrill,historyCount:runs.length};
     } catch (error) {
-      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbPreflightStep:null,dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,localRecoveryDrill:null,error:error.message,historyCount:0};
+      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbPreflightStep:null,dbPreflightFailureStep:null,dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,localRecoveryDrill:null,error:error.message,historyCount:0};
     }
   }
   async function refreshBackupCard() {
@@ -226,13 +238,13 @@
       ? 'Backup contents passed the resource, row-count, Auth metadata, Storage object-count and migration checks. The encrypted archive passed checksum/HMAC verification, decryption and a second package validation.'
       : 'Package validation and encrypted re-open evidence are not confirmed for this run. Older backup runs predate the validation workflow.';
 
-    const databasePreflightFailed = backup.dbPreflightStep?.conclusion === 'failure';
+    const databasePreflightFailed = backup.dbPreflightFailureStep?.conclusion === 'success';
     const databaseExportFailed = backup.dbDumpFailureStep?.conclusion === 'success';
     const databaseNotConfigured = backup.dbDumpNotConfiguredStep?.conclusion === 'success' || backup.dbDumpStep?.conclusion === 'skipped';
     const databaseStatus = !backup.live ? 'neutral' : databasePreflightFailed || databaseExportFailed || databaseNotConfigured ? 'warn'
       : backup.dbDumpStep?.conclusion === 'success' ? 'pass' : 'neutral';
     const databaseText = databasePreflightFailed
-      ? 'The connection preflight rejected the database URI before export. For this project’s Session Pooler, use username postgres.nclncqlgnxnijlumznnt and the current database password (URL-encode reserved characters). The encrypted REST/Storage package is retained, but this is not a complete SQL backup.'
+      ? 'The connection preflight rejected the database URI before export. Remove square brackets around the DNS pooler hostname, use username postgres.nclncqlgnxnijlumznnt and URL-encode the current database password. The encrypted REST/Storage package is retained, but this is not a complete SQL backup.'
       : databaseExportFailed
         ? 'The PostgreSQL export failed after URI preflight. Check the current database password and connection settings in Supabase Database Settings, then update SUPABASE_DB_URL. The encrypted REST/Storage package is retained, but this is not a complete SQL backup.'
         : databaseNotConfigured
@@ -657,6 +669,67 @@
       '<article><small>Data exceptions</small><b>' + (data && data.exceptions != null ? data.exceptions : '—') + '</b><span>Product and branch-stock scan</span></article>' +
       '<article><small>Latest backup</small><b style="font-size:16px;text-transform:uppercase">' + esc(backupLabel) + '</b><span>' + esc(state.backup?.latest?.run_number ? 'Run #' + state.backup.latest.run_number : 'GitHub evidence') + '</span></article>';
   }
+  function recycleTypeLabel(table) {
+    return table === 'products' ? 'Product / inventory record'
+      : table === 'customers' ? 'Customer record'
+      : table === 'suppliers' ? 'Supplier record' : 'Business record';
+  }
+  async function loadRecycleBin() {
+    const host = $('hrRecycle');
+    if (!host) return;
+    if (!state.client || !state.business?.id) {
+      host.innerHTML = '<div class="hr-bin-empty">Select an active business workspace to review its recoverable records.</div>';
+      return;
+    }
+    if (state.recycleLoading) return;
+    state.recycleLoading = true;
+    host.textContent = 'Loading recoverable records for the selected workspace…';
+    try {
+      const result = await state.client.rpc('list_recoverable_business_records',{
+        p_business_id:state.business.id,p_limit:100
+      });
+      if (result.error) throw result.error;
+      const rows = Array.isArray(result.data) ? result.data : [];
+      state.recycleItems = rows;
+      if (!rows.length) {
+        host.innerHTML = '<div class="hr-bin-empty">No records are currently in this workspace’s recycle bin.</div><p class="hr-bin-status">New deletions from Products, Customers or Suppliers will appear here for 30 days.</p>';
+        return;
+      }
+      host.innerHTML = '<div class="hr-bin-status">' + rows.length + ' recoverable or expired record(s) in ' + esc(state.business.name || 'the selected workspace') + '.</div><div class="hr-bin-list">' +
+        rows.map(row => {
+          const expired = row.is_expired === true;
+          const shortId = String(row.record_id || '').slice(0,8);
+          return '<article class="hr-bin-row"><div class="hr-bin-copy"><b>' + esc(recycleTypeLabel(row.record_table)) + (expired ? ' · Restore period expired' : '') + '</b>' +
+            '<small>Record ID: ' + esc(shortId) + '… · Deleted: ' + esc(timeLabel(row.deleted_at)) + '</small>' +
+            '<small>' + (expired ? 'Restore unavailable after ' : 'Restore available until ') + esc(timeLabel(row.expires_at)) + '</small></div>' +
+            '<button type="button" data-recycle-restore="' + esc(row.bin_id) + '"' + (expired ? ' disabled' : '') + '>Restore record</button></article>';
+        }).join('') + '</div><p class="hr-bin-status" id="hrRecycleStatus" role="status">Restoring a record returns the original row using its original ID. The original linked records were retained when the row was soft-deleted.</p>';
+      host.querySelectorAll('button[data-recycle-restore]').forEach(button => {
+        button.addEventListener('click',() => restoreRecycleRecord(button.dataset.recycleRestore,button));
+      });
+    } catch (_) {
+      state.recycleItems = [];
+      host.innerHTML = '<div class="hr-bin-error">The recycle bin could not be loaded. Confirm that your account has owner, administrator or manager access to this workspace. No records were changed.</div>';
+    } finally {
+      state.recycleLoading = false;
+    }
+  }
+  async function restoreRecycleRecord(binId,button) {
+    const row = state.recycleItems.find(item => String(item.bin_id) === String(binId));
+    if (!row || row.is_expired) return;
+    if (!window.confirm('Restore this ' + recycleTypeLabel(row.record_table).toLowerCase() + ' to the active workspace?')) return;
+    const status = $('hrRecycleStatus');
+    if (button) { button.disabled = true; button.textContent = 'Restoring…'; }
+    if (status) status.textContent = 'Requesting a protected restore…';
+    try {
+      const result = await state.client.rpc('restore_business_record',{p_bin_id:binId});
+      if (result.error) throw result.error;
+      await loadRecycleBin();
+    } catch (error) {
+      if (status) status.textContent = error?.message || 'Restore could not be completed. The record was not changed.';
+      if (button) { button.disabled = false; button.textContent = 'Restore record'; }
+    }
+  }
   async function runAll() {
     if (state.busy) return;
     state.busy = true;
@@ -679,7 +752,8 @@
     const infrastructurePromise = checkInfrastructure(access);
     const diagnosticsPromise = checkDiagnostics();
     const backupPromise = refreshBackupCard();
-    const results = await Promise.all([syncPromise,dataPromise,infrastructurePromise,diagnosticsPromise,backupPromise]);
+    const recyclePromise = loadRecycleBin();
+    const results = await Promise.all([syncPromise,dataPromise,infrastructurePromise,diagnosticsPromise,backupPromise,recyclePromise]);
     const snapshot = results[0], data = results[1];
     renderFindings();
     renderMetrics(snapshot,data);
@@ -721,6 +795,7 @@
     renderShell();
     $('hrRefresh')?.addEventListener('click',runAll);
     $('hrExport')?.addEventListener('click',exportReport);
+    $('hrRecycleRefresh')?.addEventListener('click',loadRecycleBin);
     $('hrOpenAudit')?.addEventListener('click',()=>{ if (typeof window.setPage === 'function') window.setPage('audit'); });
     const projectReview = $('hrProjectSecurityReview');
     if (projectReview) projectReview.hidden = !access.developer;

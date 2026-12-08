@@ -20,7 +20,7 @@ The PostgreSQL SQL export is optional. Without SUPABASE_DB_URL, the scheduled pa
 
 ### PostgreSQL connection preflight
 
-The backup workflow validates the connection URI's scheme, host and username without printing the URI or password. For this project, if the host is a Supabase Session Pooler host ending in `.pooler.supabase.com`, the username must be exactly `postgres.nclncqlgnxnijlumznnt`. A generic `postgres` username is rejected before the logical export is attempted.
+The backup workflow validates the connection URI's scheme, host and username without printing the URI or password. For this project, if the host is a Supabase Session Pooler host ending in `.pooler.supabase.com`, the username must be exactly `postgres.nclncqlgnxnijlumznnt`. A generic `postgres` username is rejected before the logical export is attempted. Do not put square brackets around a DNS pooler hostname; square brackets are reserved for IPv6 literals. The host should be a plain DNS hostname, such as `aws-0-eu-west-1.pooler.supabase.com`, not that hostname wrapped in brackets.
 
 Update the `SUPABASE_DB_URL` Actions secret at [GitHub repository secrets](https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/settings/secrets/actions). Use the current database password from Supabase Database Settings, not the service-role key or publishable key. URL-encode reserved characters in the password before placing it in the URI. Save the secret and run the off-site backup workflow again. Do not paste the connection URI or database password into source files, chat or screenshots.
 
