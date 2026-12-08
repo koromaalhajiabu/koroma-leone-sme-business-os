@@ -4,6 +4,9 @@ begin;
 alter table public.campus_students
   add column if not exists user_id uuid references auth.users(id);
 
+alter table public.campus_staff
+  add column if not exists user_id uuid references auth.users(id);
+
 create unique index if not exists campus_students_user_id_key
   on public.campus_students(user_id) where user_id is not null;
 
