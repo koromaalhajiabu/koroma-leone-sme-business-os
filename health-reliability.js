@@ -166,11 +166,23 @@
       }
 
       let restoreDrill = null;
+      let localRecoveryDrill = null;
       try {
         const recoveryPayload = await fetchJson(API_BASE + '/actions/runs?per_page=100');
         const recoveryRuns = (recoveryPayload.workflow_runs || []).filter(run => run.path === '.github/workflows/supabase-recovery-drill.yml');
         recoveryRuns.sort((a,b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
         restoreDrill = recoveryRuns[0] || null;
+      } catch (_) {}
+      try {
+        const localPayload = await fetchJson(API_BASE + '/actions/runs?per_page=100');
+        const localRuns = (localPayload.workflow_runs || []).filter(run => run.path === '.github/workflows/supabase-local-recovery-drill.yml');
+        localRuns.sort((a,b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
+        localRecoveryDrill = localRuns[0] || null;
+        if (localRecoveryDrill) {
+          const localJobs = await fetchJson(API_BASE + '/actions/runs/' + localRecoveryDrill.id + '/jobs?per_page=20');
+          const localSteps = (localJobs.jobs || []).flatMap(job => (job.steps || []).map(step => ({name:step.name,conclusion:step.conclusion})));
+          localRecoveryDrill.failed_step = (localSteps.find(step => step.conclusion === 'failure') || {}).name || '';
+        }
       } catch (_) {}
 
       const latestFailure = runs.find(run => run.conclusion === 'failure') || null;
@@ -179,9 +191,9 @@
       const dbDumpNotConfiguredStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql export not configured')) || null;
       const packageValidationStep = backupSteps.find(step => step.name.toLowerCase().includes('validate backup contents before encryption')) || null;
       const encryptedRecheckStep = backupSteps.find(step => step.name.toLowerCase().includes('encrypt, authenticate and re-open')) || null;
-      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,historyCount:runs.length};
+      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,localRecoveryDrill,historyCount:runs.length};
     } catch (error) {
-      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,error:error.message,historyCount:0};
+      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,localRecoveryDrill:null,error:error.message,historyCount:0};
     }
   }
   async function refreshBackupCard() {
@@ -231,6 +243,12 @@
     const restoreText = latest
       ? 'Latest isolated recovery drill: run #' + (latest.run_number || '—') + ' · ' + (latest.conclusion || latest.status || 'in progress') + ' · ' + timeLabel(latest.created_at) + '. A successful drill verifies SQL database restore and Storage object read-after-write checks. Auth accounts and project settings still require manual validation.'
       : 'No isolated recovery drill is recorded yet. Create a new empty Supabase recovery project and configure its three recovery secrets before running the manual workflow.';
+    const localDrill = backup.localRecoveryDrill;
+    const localDrillStatus = !backup.live ? 'neutral' : localDrill?.conclusion === 'success' ? 'pass'
+      : localDrill?.conclusion === 'failure' ? 'warn' : 'neutral';
+    const localDrillText = localDrill
+      ? 'Latest local schema replay: run #' + (localDrill.run_number || '—') + ' · ' + (localDrill.conclusion || localDrill.status || 'in progress') + ' · ' + timeLabel(localDrill.created_at) + '.' + (localDrill.failed_step ? ' Failed step: ' + localDrill.failed_step + '.' : '') + ' This verifies migration replay locally, not a production restore.'
+      : 'No local schema replay test is recorded in the recent workflow history.';
     const restoreLink = latest?.html_url || 'https://github.com/' + API_BASE.split('/repos/')[1] + '/actions/workflows/supabase-recovery-drill.yml';
 
     const ageMs = run.created_at ? Date.now() - Date.parse(run.created_at) : NaN;
@@ -247,13 +265,15 @@
       '<article class="hr-card"><div class="hr-card-head"><b>Package integrity &amp; encryption</b><span class="hr-state ' + statusClass(validationStatus) + '">' + statusLabel(validationStatus) + '</span></div><p>' + esc(validationText) + '</p><small>' + esc(artifactText) + '</small></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>PostgreSQL logical database export</b><span class="hr-state ' + statusClass(databaseStatus) + '">' + statusLabel(databaseStatus) + '</span></div><p>' + esc(databaseText) + '</p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Backup freshness &amp; retention</b><span class="hr-state ' + statusClass(freshnessStatus) + '">' + statusLabel(freshnessStatus) + '</span></div><p>' + esc(freshnessText) + '</p></article>' +
-      '<article class="hr-card"><div class="hr-card-head"><b>Isolated database &amp; Storage recovery drill</b><span class="hr-state ' + statusClass(restoreStatus) + '">' + statusLabel(restoreStatus) + '</span></div><p>' + esc(restoreText) + '</p><small><a class="hr-link" href="' + esc(restoreLink) + '" target="_blank" rel="noopener noreferrer">Open recovery drill in GitHub ↗</a> · <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Read recovery guide ↗</a></small></article>';
+      '<article class="hr-card"><div class="hr-card-head"><b>Isolated database &amp; Storage recovery drill</b><span class="hr-state ' + statusClass(restoreStatus) + '">' + statusLabel(restoreStatus) + '</span></div><p>' + esc(restoreText) + '</p><small><a class="hr-link" href="' + esc(restoreLink) + '" target="_blank" rel="noopener noreferrer">Open recovery drill in GitHub ↗</a> · <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Read recovery guide ↗</a></small></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Local migration replay test</b><span class="hr-state ' + statusClass(localDrillStatus) + '">' + statusLabel(localDrillStatus) + '</span></div><p>' + esc(localDrillText) + '</p><small><a class="hr-link" href="' + esc(localDrill?.html_url || 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/workflows/supabase-local-recovery-drill.yml') + '" target="_blank" rel="noopener noreferrer">Open local replay test in GitHub ↗</a></small></article>';
 
     addFinding('Backup & recovery','Latest backup run',backupStatus,'Run #' + (run.run_number || '—') + ' · ' + outcome + ' · ' + date + (backup.failedStep ? ' · Failed at ' + backup.failedStep : '') + (backup.live ? '' : ' · Live status not refreshed.'));
     addFinding('Backup & recovery','Package integrity and encryption',validationStatus,validationText);
     addFinding('Backup & recovery','PostgreSQL SQL export',databaseStatus,databaseText);
     addFinding('Backup & recovery','Backup freshness and retention',freshnessStatus,freshnessText);
     addFinding('Backup & recovery','Isolated database and Storage recovery drill',restoreStatus,restoreText);
+    addFinding('Backup & recovery','Local schema migration replay',localDrillStatus,localDrillText);
   }
   function countDuplicates(rows, field) {
     const values = new Map();
