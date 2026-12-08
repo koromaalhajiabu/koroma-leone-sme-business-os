@@ -164,7 +164,21 @@ jobs:
           mkdir -p backup/schema
           cp -R supabase/migrations backup/schema/
           cp BACKUP_GUIDE.md backup/schema/
-          printf 'Repository: %s\nCommit: %s\nRun: %s\nCreated UTC: %s\nBackup type: Supabase REST JSON + Auth user metadata + Storage objects + repository migrations + optional PostgreSQL logical SQL export\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > backup/MANIFEST.txt
+          if [ -s backup/database/roles.sql ] && [ -s backup/database/schema.sql ] && [ -s backup/database/data.sql ]; then
+            database_export_status="COMPLETE"
+          else
+            database_export_status="PARTIAL_OR_MISSING"
+          fi
+          {
+            printf 'Repository: %s\nCommit: %s\nRun: %s\nCreated UTC: %s\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)"
+            printf 'Backup type: Supabase REST JSON + Auth user metadata + Storage objects + repository migrations + optional PostgreSQL logical SQL export\n'
+            printf 'PostgreSQL logical export status: %s\n' "$database_export_status"
+            if [ "$database_export_status" != "COMPLETE" ]; then
+              printf 'Recovery classification: PARTIAL — do not treat as a complete database restore point.\n'
+            else
+              printf 'Recovery classification: COMPLETE_SQL_EXPORT_PRESENT — still requires isolated restore verification.\n'
+            fi
+          } > backup/MANIFEST.txt
 
       - name: Validate backup contents before encryption
         run: python3 scripts/validate_supabase_backup.py --root backup
