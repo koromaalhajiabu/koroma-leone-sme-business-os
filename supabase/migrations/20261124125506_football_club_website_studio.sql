@@ -148,6 +148,51 @@ create table if not exists public.football_club_website_enquiries (
 );
 create index if not exists football_club_website_enquiries_inbox_idx on public.football_club_website_enquiries (business_id, status, created_at desc);
 
+
+-- Reconstruct supplemental club website datasets that were present in the live
+-- schema but missing from this migration source. Keep definitions aligned with
+-- the verified production catalog so a clean recovery replay can rebuild them.
+create table if not exists public.football_club_website_standings (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  competition_name text not null,
+  season text,
+  team_name text not null,
+  played integer not null default 0 check (played >= 0),
+  won integer not null default 0 check (won >= 0),
+  drawn integer not null default 0 check (drawn >= 0),
+  lost integer not null default 0 check (lost >= 0),
+  goals_for integer not null default 0 check (goals_for >= 0),
+  goals_against integer not null default 0 check (goals_against >= 0),
+  goal_difference integer,
+  points integer not null default 0 check (points >= 0),
+  "position" integer not null check ("position" > 0),
+  is_published boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+create index if not exists football_club_website_standings_public_idx
+  on public.football_club_website_standings (business_id, competition_name, season, "position");
+alter table public.football_club_website_standings enable row level security;
+
+create table if not exists public.football_club_website_transfers (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  player_name text not null,
+  transfer_type text not null check (
+    transfer_type in ('Signing','Departure','Loan In','Loan Out','Contract Extension')
+  ),
+  previous_club text,
+  new_club text,
+  announcement text,
+  effective_date date,
+  is_published boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists football_club_website_transfers_public_idx
+  on public.football_club_website_transfers (business_id, is_published, effective_date desc);
+alter table public.football_club_website_transfers enable row level security;
+
+
 create or replace function public.can_manage_football_club_website(p_business_id uuid)
 returns boolean language sql stable set search_path = ''
 as $function$
