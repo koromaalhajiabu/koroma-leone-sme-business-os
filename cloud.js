@@ -748,11 +748,19 @@
     $('wlCloudAuth').hidden = true; $('wlCloudWork').hidden = false;
     const previouslySelectedId = activeBusiness?.id;
     const requestedWorkspaceId = new URLSearchParams(window.location.search).get('workspace');
+    let savedWorkspaceId = '';
+    try { savedWorkspaceId = session?.user?.id ? (localStorage.getItem('klt-active-business:' + session.user.id) || '') : ''; } catch (_) {}
+    const developerHome = isDeveloper ? businesses.find(b => b.id === '50b69fb6-688c-4f28-8755-12cb5c34dc77') : null;
     window.__wlBusinesses = businesses;
     $('wlBusinessSelect').innerHTML = businesses.length
       ? businesses.map(b => `<option value="${b.id}">${esc(b.name)} — ${esc(b.role)}</option>`).join('')
       : '<option value="">No business workspace yet</option>';
-    if (businesses.length) await selectBusiness(businesses.find(b => b.id === requestedWorkspaceId) || businesses.find(b => b.id === previouslySelectedId) || businesses[0]);
+    const selectedWorkspace = businesses.find(b => b.id === requestedWorkspaceId)
+      || businesses.find(b => b.id === savedWorkspaceId)
+      || businesses.find(b => b.id === previouslySelectedId)
+      || developerHome
+      || businesses[0];
+    if (selectedWorkspace) await selectBusiness(selectedWorkspace);
     else if (isDeveloper) say('Developer account verified. Create or manage customer workspaces from the Developer Console.');
     else say('Your account is approved. Your business workspace is being prepared by the Koroma Leone platform developer.');
   }
@@ -843,6 +851,9 @@
   }
   async function selectBusiness(business) {
     activeBusiness = business;
+    try {
+      if (session?.user?.id) localStorage.setItem('klt-active-business:' + session.user.id, business.id);
+    } catch (_) {}
     $('wlBusinessSelect').value = business.id;
     try { await refreshApprovalSettings(); }
     catch (error) {
