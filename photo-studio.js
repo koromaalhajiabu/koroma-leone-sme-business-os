@@ -258,6 +258,17 @@ function renderGeminiStudio(){
   '<details class="kps-gemini-steps"><summary><b>One-time free setup</b></summary><ol><li>Create or sign in to a free Cloudflare account.</li><li>Open Workers AI, create a Workers AI API token and copy your Account ID.</li><li>Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN under Supabase Edge Function Secrets.</li></ol><p class="kps-sub"><a href="https://developers.cloudflare.com/workers-ai/get-started/rest-api/" target="_blank" rel="noopener noreferrer">Cloudflare setup instructions</a> · <a href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/functions/secrets" target="_blank" rel="noopener noreferrer">Open Supabase Secrets</a></p></details>'
  );
 }
+function renderImageToImagePanel(){
+ return panel('AI Edit My Photo','Upload your photograph in the Editing canvas, then describe the changes you want. The original stays available in Undo.',
+  '<form id="kpsImageToImageForm" class="kps-ai-form">'+
+  '<label class="kps-field"><span>What should change in your photo? *</span><textarea name="prompt" minlength="8" maxlength="1500" required placeholder="Example: Replace the background with a modern office, keep the person exactly as they are, preserve their face and clothing, and match the lighting naturally."></textarea></label>'+
+  '<label class="kps-field"><span>How strongly should AI change the photo? <b id="kpsImageEditStrengthValue">55%</b></span><input type="range" name="strength" id="kpsImageEditStrength" min="25" max="85" value="55" class="kps-slider"><small class="kps-sub">Lower keeps more of the original. Higher allows more visible changes.</small></label>'+
+  '<label class="kps-field" style="display:flex;grid-template-columns:auto 1fr;align-items:start;gap:9px"><input type="checkbox" name="permission" required style="width:18px;height:18px;margin:0"><span>I own this photo or have permission to send it for AI editing.</span></label>'+
+  '<div class="kps-actions"><button class="kps-btn primary" type="submit" id="kpsRunImageEdit">✦ Apply AI edits to my photo</button></div>'+
+  '<div class="kps-ai-status" id="kpsImageEditStatus" aria-live="polite">First upload a photo in the Editing canvas. Then describe your changes here.</div>'+
+  '</form>'+
+  '<p class="kps-editor-preview-note">AI editing sends an optimised copy of the current canvas to Cloudflare Workers AI. Your original local file is not overwritten. Results depend on the model and may alter details; inspect the result before saving.</p>');
+}
 function renderEditor(){
  var choices=D.bookings.map(function(b){return '<option value="'+esc(b.id)+'">'+esc(b.booking_reference+' · '+b.client_name)+'</option>'}).join('');
  return '<div class="kps-ai-note"><b>Free local editing mode.</b> No subscription, API credits or per-photo fee is required for the on-device editor. Adjustments, retouch brushes, portrait cut-out, background presets, text, motion-photo export and PNG/JPG export run locally. Generate images directly in Photo Studio with FLUX. Cloudflare free daily usage limits apply; local retouching and export remain available.</div>'+
@@ -268,7 +279,7 @@ function renderEditor(){
  '<label class="kps-field"><span>Crop ratio</span><select id="kpsCropRatio"><option value="original">Original</option><option value="1:1">Square 1:1</option><option value="4:5">Portrait 4:5</option><option value="3:4">Portrait 3:4</option><option value="16:9">Landscape 16:9</option><option value="4:3">Landscape 4:3</option><option value="passport">Passport 35:45</option></select></label><label class="kps-field"><span>Straighten <b id="kpsValstraighten">0°</b></span><input type="range" class="kps-slider" data-kps-adjust="straighten" min="-10" max="10" value="0"></label><label class="kps-field"><span>Crop horizontal</span><input type="range" class="kps-slider" id="kpsCropX" min="-100" max="100" value="0"></label><label class="kps-field"><span>Crop vertical</span><input type="range" class="kps-slider" id="kpsCropY" min="-100" max="100" value="0"></label></div><div class="kps-editor-toolbar"><button class="kps-btn soft" type="button" data-kps-preset="natural">Natural</button><button class="kps-btn soft" type="button" data-kps-preset="vivid">Vivid</button><button class="kps-btn soft" type="button" data-kps-preset="portrait">Portrait soft</button><button class="kps-btn soft" type="button" data-kps-preset="mono">Black &amp; white</button></div><p class="kps-note">Soft focus affects the whole image; it is not face-aware beauty retouching. Review the result before saving.</p>')+
  panel('Change background / location','Remove a portrait background, then use a studio preset or upload a photo of any place.','<label class="kps-field"><span>Background scene</span><select id="kpsBgMode"><option value="original">Keep original</option><option value="transparent">Transparent</option><option value="blur">Blur original background</option><option value="white">Clean white studio</option><option value="warm">Warm studio</option><option value="cool">Cool grey studio</option><option value="navy">Midnight blue</option><option value="teal">Emerald studio</option><option value="sunset">Sunset gradient</option><option value="custom">Uploaded place / custom scene</option></select></label><label class="kps-field" style="margin-top:10px"><span>Upload any location photograph</span><input type="file" id="kpsBgFile" accept="image/jpeg,image/png,image/webp,image/avif"></label><p class="kps-sub">Upload a beach, city, landmark, office, garden, hotel, home or other scene image you have permission to use.</p><div class="kps-ai-note">AI cut-out is designed for portraits of people. Fine hair, transparent materials and complex edges may need manual professional retouching.</div>')+
  panel('Text & animation','Add a title and export a short motion-photo clip.','<label class="kps-field"><span>Text overlay</span><input id="kpsEditorText" maxlength="70" placeholder="Name / event title"></label><label class="kps-field" style="margin-top:9px"><span>Text colour</span><input type="color" id="kpsEditorTextColor" value="#ffffff"></label><button class="kps-btn soft" type="button" id="kpsApplyText" style="margin-top:9px">Apply text</button><label class="kps-field" style="margin-top:12px"><span>Motion style</span><select id="kpsLocalMotionStyle"><option value="cinematic">Cinematic zoom</option><option value="pan">Slow horizontal pan</option><option value="rise">Gentle vertical rise</option><option value="pulse">Soft breathing zoom</option><option value="fade">Elegant fade-in</option></select></label><p class="kps-sub" style="margin-top:8px">Create a five-second WebM motion-photo clip locally on this device. The original photograph is retained.</p><button class="kps-btn primary" type="button" id="kpsAnimatePhoto2">Create motion video</button>')+
- renderGeminiStudio()+'</div></div>';
+ renderImageToImagePanel()+renderGeminiStudio()+'</div></div>';
 }
 function editorStatus(t,bad){var e=document.getElementById('kpsEditorStatus');if(e){e.textContent=t;e.style.color=bad?'#b33b43':''}}
 function imageFromFile(file){return new Promise(function(resolve,reject){var url=URL.createObjectURL(file),img=new Image();img.onload=function(){var scale=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);resolve({img:c,url:url})};img.onerror=function(){URL.revokeObjectURL(url);reject(new Error('Could not open that image file.'))};img.src=url})}
@@ -563,6 +574,43 @@ function aiOptimisedImageDataUrl(source){
  if(data.length>3200000)throw new Error('This photograph is too large for a reliable mobile AI upload. Choose a smaller image and try again.');
  return {dataUrl:data,width:canvas.width,height:canvas.height};
 }
+async function invokeCloudflarePhotoEdit(payload){
+ var result=await client().functions.invoke('photo-studio-image-edit',{body:payload,timeout:115000});
+ if(result.error){
+  var message=result.error.message||'AI photo editing failed.';
+  if(result.error.context&&typeof result.error.context.json==='function'){try{var body=await result.error.context.json();if(body&&body.error)message=body.error}catch(e){}}
+  throw new Error(message);
+ }
+ if(!result.data||!result.data.image_data_url)throw new Error('The AI editor returned no edited image.');
+ return result.data;
+}
+async function runCloudflarePhotoEdit(form){
+ if(!manager())throw new Error('Only the studio owner or an authorised manager can use AI editing.');
+ if(!editor.outputCanvas)throw new Error('Upload a photograph in the Editing canvas first.');
+ var values=Object.fromEntries(new FormData(form).entries()),prompt=String(values.prompt||'').trim();
+ if(prompt.length<8)throw new Error('Describe the changes you want in at least 8 characters.');
+ if(values.permission!=='on')throw new Error('Confirm that you own the photo or have permission to edit it.');
+ var button=form.querySelector('#kpsRunImageEdit');if(button){button.disabled=true;button.textContent='Preparing your photo…'}
+ var status=document.getElementById('kpsImageEditStatus');
+ function say(t,bad){if(status){status.textContent=t;status.style.color=bad?'#b33b43':''}}
+ try{
+  say('Preparing an optimised copy of your current photo…');
+  var prepared=aiOptimisedImageDataUrl(editor.outputCanvas);
+  say('Sending the photo securely for AI editing. Keep this page open…');
+  var result=await invokeCloudflarePhotoEdit({business_id:business().id,prompt:prompt,image_data_url:prepared.dataUrl,strength:Number(values.strength||55)/100});
+  var response=await fetch(result.image_data_url),blob=await response.blob();
+  var loaded=await imageFromFile(new File([blob],'koroma-ai-photo-edit.jpg',{type:blob.type||'image/jpeg'}));
+  takeAiSnapshot();
+  if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);
+  editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName='koroma-ai-photo-edit.jpg';editor.cutout=null;
+  editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;
+  editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.text='';
+  editor.maskCanvas=null;editor.maskHasEdits=false;clearRetouchHistory();drawEditor();syncEditorControls();
+  var undo=document.getElementById('kpsUndoAi');if(undo)undo.disabled=false;
+  say('AI edit applied. Review the result on the canvas. Use Undo AI edit if needed, then export or save it.');
+ }catch(e){say(e.message||'AI photo editing failed.',true);throw e}
+ finally{if(button){button.disabled=false;button.textContent='✦ Apply AI edits to my photo'}}
+}
 async function runPhotoStudioAi(form){
  if(AI_EDITING_PAUSED)throw new Error('AI editing is temporarily paused because the connected API account has no available credits. Use the local Photo Studio tools instead.');
  if(!manager())throw new Error('Only the studio owner or an authorised manager can use AI editing.');
@@ -783,6 +831,7 @@ function wire(target){
  });
  target.addEventListener('submit',async function(ev){
   var form=ev.target.closest('form');
+  if(form&&form.id==='kpsImageToImageForm'){ev.preventDefault();if(busy)return;busy=true;try{await runCloudflarePhotoEdit(form)}catch(e){notify(e.message||'AI photo editing failed.',true)}finally{busy=false}return}
   if(form&&form.id==='kpsSaveEditedForm'){ev.preventDefault();if(busy)return;busy=true;try{await saveEdited(form)}catch(e){notify(e.message,true)}finally{busy=false}return}
   if(form&&form.id==='kpsAiEditForm'){
    ev.preventDefault();if(AI_EDITING_PAUSED){setAiStatus('AI editing is paused because the connected API account has no available credits. Local editing and export are still available.',true);return}if(busy)return;busy=true;
