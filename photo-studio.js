@@ -403,19 +403,30 @@ function paintEditorMask(ev){
  editor.maskLastPoint=point;editor.maskHasEdits=true;
 }
 async function invokePhotoStudioAi(payload){
- var result=await client().functions.invoke('photo-studio-ai-edit',{body:payload,timeout:125000});
- if(result.error){
-  var message=result.error.message||'AI editing could not be completed.';
-  if(result.error.context&&typeof result.error.context.json==='function'){
-   try{var body=await result.error.context.json();if(body&&body.error)message=body.error}catch(e){}
+ var timeoutId=null;
+ try{
+  var invokePromise=client().functions.invoke('photo-studio-ai-edit',{body:payload,timeout:115000});
+  var timeoutPromise=new Promise(function(resolve,reject){
+   timeoutId=window.setTimeout(function(){
+    reject(new Error('The secure image upload or AI edit did not finish within 115 seconds. Your original photograph has not been changed. Check your connection and retry with a smaller image.'));
+   },115000);
+  });
+  var result=await Promise.race([invokePromise,timeoutPromise]);
+  if(result.error){
+   var message=result.error.message||'AI editing could not be completed.';
+   if(result.error.context&&typeof result.error.context.json==='function'){
+    try{var body=await result.error.context.json();if(body&&body.error)message=body.error}catch(e){}
+   }
+   if(/timeout|timed out|abort|failed to fetch|network/i.test(message)){
+    message='The secure image request was interrupted by the network. Your original photograph is unchanged. Retry on a steadier connection.';
+   }
+   throw new Error(message);
   }
-  if(/timeout|timed out|abort|failed to fetch|network/i.test(message)){
-   message='The secure image request timed out or the mobile connection was interrupted. Your original photograph remains unchanged in the editor. Retry on a steadier connection or choose a smaller image.';
-  }
-  throw new Error(message);
+  if(!result.data)throw new Error('The AI service returned no result.');
+  return result.data;
+ }finally{
+  if(timeoutId!==null)window.clearTimeout(timeoutId);
  }
- if(!result.data)throw new Error('The AI service returned no result.');
- return result.data;
 }
 function setAiStatus(message,bad){
  var e=document.getElementById('kpsAiStatus');if(e){e.textContent=message;e.style.color=bad?'#b33b43':''}
@@ -429,7 +440,7 @@ function takeAiSnapshot(){
  });
 }
 function aiOptimisedImageDataUrl(source){
- var maxEdge=2048,scale=Math.min(1,maxEdge/Math.max(source.width||1,source.height||1));
+ var maxEdge=1280,scale=Math.min(1,maxEdge/Math.max(source.width||1,source.height||1));
  var canvas=document.createElement('canvas');
  canvas.width=Math.max(1,Math.round(source.width*scale));
  canvas.height=Math.max(1,Math.round(source.height*scale));
@@ -437,9 +448,9 @@ function aiOptimisedImageDataUrl(source){
  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  ctx.drawImage(source,0,0,canvas.width,canvas.height);
- var quality=.84,data=canvas.toDataURL('image/jpeg',quality);
- while(data.length>6000000&&quality>.62){quality-=.06;data=canvas.toDataURL('image/jpeg',quality)}
- if(data.length>8000000)throw new Error('This photograph is still too large after mobile optimisation. Choose a smaller image and try again.');
+ var quality=.74,data=canvas.toDataURL('image/jpeg',quality);
+ while(data.length>2400000&&quality>.52){quality-=.06;data=canvas.toDataURL('image/jpeg',quality)}
+ if(data.length>3200000)throw new Error('This photograph is too large for a reliable mobile AI upload. Choose a smaller image and try again.');
  return {dataUrl:data,width:canvas.width,height:canvas.height};
 }
 async function runPhotoStudioAi(form){
@@ -450,6 +461,8 @@ async function runPhotoStudioAi(form){
  var operation=String(values.operation||'generative_edit'),prompt=String(values.prompt||'').trim();
  if(['generative_edit','background_replacement','object_removal','photo_restoration','portrait_retouch','product_enhancement'].indexOf(operation)<0)throw new Error('Choose a supported AI photo-editing task.');
  if(prompt.length<8)throw new Error('Write a clear editing instruction.');
+ var aiRunButton=form.querySelector('#kpsRunAi');
+ if(aiRunButton)aiRunButton.textContent='Preparing image…';
  setAiStatus('Optimising photograph for a reliable mobile upload…');
  var preparedImage=aiOptimisedImageDataUrl(editor.outputCanvas);
  var referenceImage=editor.aiReference?aiOptimisedImageDataUrl(editor.aiReference):null;
@@ -462,12 +475,14 @@ async function runPhotoStudioAi(form){
   maskContext.drawImage(editor.maskCanvas,0,0,scaledMask.width,scaledMask.height);
   maskUrl=scaledMask.toDataURL('image/png');
  }
+ if(aiRunButton)aiRunButton.textContent='Uploading image…';
  setAiStatus('Uploading the optimised image securely…');
  var result=await invokePhotoStudioAi({
   action:'edit_image',business_id:business().id,operation:operation,prompt:prompt,
   image_data_url:preparedImage.dataUrl,
   mask_data_url:maskUrl,reference_image_data_url:referenceImage?referenceImage.dataUrl:null,quality:values.quality||'medium',client_consent:values.client_consent==='on'
  });
+ if(aiRunButton)aiRunButton.textContent='Applying AI edit…';
  if(!result.image_data_url)throw new Error('The AI provider returned no edited photograph.');
  var response=await fetch(result.image_data_url);var blob=await response.blob();
  var loaded=await imageFromFile(new File([blob],'koroma-ai-edited.png',{type:'image/png'}));
