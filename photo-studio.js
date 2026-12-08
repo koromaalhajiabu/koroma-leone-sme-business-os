@@ -523,9 +523,9 @@ async function render(){
 function wire(target){
  if(target.dataset.kpsBound==='yes')return;
  target.dataset.kpsBound='yes';
- target.addEventListener('pointerdown',function(ev){if(ev.target.closest('#kpsCompareOriginal')){editor.showOriginal=true;drawEditor()}});
+ target.addEventListener('pointerdown',function(ev){var compare=ev.target.closest('#kpsCompareOriginal');if(compare){editor.showOriginal=true;try{compare.setPointerCapture(ev.pointerId)}catch(e){}drawEditor()}});
  target.addEventListener('pointerup',function(ev){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});
- target.addEventListener('pointercancel',function(){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});
+ target.addEventListener('pointercancel',function(){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});target.addEventListener('pointerleave',function(){if(editor.showOriginal){editor.showOriginal=false;drawEditor()}});
  target.addEventListener('click',async function(ev){
   var toolButton=ev.target.closest('[data-kps-tool]');if(toolButton){editor.activeTool=toolButton.dataset.kpsTool;editor.cloneSourceMode=false;if(editor.activeTool!=='ai-mask'){var mo=target.querySelector('#kpsMaskOverlay');if(mo&&editor.maskCanvas)mo.getContext('2d').clearRect(0,0,mo.width,mo.height)}updateRetouchToolUi();if(editor.activeTool==='ai-mask'){refreshMaskPreview();retouchStatus('AI selection active. Paint the area the AI should change, then submit the AI edit.')}else{var messages={heal:'Spot Healing selected. Paint over dust, pimples and small distractions.',clone:'Clone Stamp selected. Set a clean source point, then paint over the area to repair.',dodge:'Dodge selected. Paint to lighten a local area.',burn:'Burn selected. Paint to deepen shadows locally.',blur:'Blur selected. Paint to soften a distracting detail.',sharpen:'Sharpen selected. Paint to bring out local detail.','red-eye':'Red-eye correction selected. Paint over the affected pupil.'};retouchStatus(messages[editor.activeTool]||'Retouch tool selected.')}return}
   if(ev.target.closest('#kpsCloneSourceMode')){editor.activeTool='clone';editor.cloneSourceMode=true;updateRetouchToolUi();retouchStatus('Tap a clean area of the photo to choose the Clone Stamp source point.');return}
@@ -550,40 +550,39 @@ function wire(target){
   var del=ev.target.closest('[data-kps-gallery-delete]');if(del){if(!confirm('Remove this image from the private gallery?'))return;var item=D.gallery.find(function(x){return x.id===del.dataset.kpsGalleryDelete});if(!item)return;try{var rm=await client().storage.from('klt-photo-studio').remove([item.storage_path]);if(rm.error)throw rm.error;var dr=await client().from('photo_studio_gallery_items').delete().eq('id',item.id).eq('business_id',business().id);if(dr.error)throw dr.error;notify('Image removed from the gallery.');await render()}catch(e){notify(e.message,true)}return}
   if(ev.target.closest('[data-kps-export]')){exportBookings();return}
  });
- var maskOverlay=target.querySelector('#kpsMaskOverlay');
- if(maskOverlay){
-  maskOverlay.addEventListener('pointerdown',function(ev){
-   if(!editor.image||!editor.outputCanvas)return;
-   ev.preventDefault();try{maskOverlay.setPointerCapture(ev.pointerId)}catch(e){}
-   if(editor.activeTool==='ai-mask'){
-    if(!editor.maskCanvas||editor.maskCanvas.width!==editor.outputCanvas.width||editor.maskCanvas.height!==editor.outputCanvas.height){editor.maskCanvas=document.createElement('canvas');editor.maskCanvas.width=editor.outputCanvas.width;editor.maskCanvas.height=editor.outputCanvas.height;var mc=editor.maskCanvas.getContext('2d');mc.fillStyle='#fff';mc.fillRect(0,0,editor.maskCanvas.width,editor.maskCanvas.height)}
-    editor.painting=true;editor.maskLastPoint=null;paintEditorMask(ev);return;
-   }
-   if(['heal','clone','dodge','burn','blur','sharpen','red-eye'].indexOf(editor.activeTool)<0)return;
-   var point=getRetouchPointerPoint(ev,maskOverlay);
-   if(editor.cloneSourceMode&&editor.activeTool==='clone'){editor.cloneSource={x:point.x,y:point.y};editor.cloneSourceMode=false;updateRetouchToolUi();retouchStatus('Clone source set. Paint over the area you want to repair.');return}
-   if(editor.activeTool==='clone'&&!editor.cloneSource){retouchStatus('Set a clean clone source point before painting.');notify('Set a clone source point first.');return}
-   beginRetouchWorking();editor.retouchPainting=true;editor.retouchLastPoint=null;editor.retouchCurrentStroke=[];editor.cloneOffset=editor.cloneSource?{x:editor.cloneSource.x-point.x,y:editor.cloneSource.y-point.y}:null;
-   addRetouchAlongPath(point);drawEditor();
-  });
-  maskOverlay.addEventListener('pointermove',function(ev){
-   if(editor.painting&&editor.activeTool==='ai-mask'){ev.preventDefault();paintEditorMask(ev);return}
-   if(!editor.retouchPainting)return;
-   ev.preventDefault();addRetouchAlongPath(getRetouchPointerPoint(ev,maskOverlay));
-   if(!editor.previewScheduled){editor.previewScheduled=true;requestAnimationFrame(function(){editor.previewScheduled=false;drawEditor()})}
-  });
-  var stopPainting=function(){
-   if(editor.painting){editor.painting=false;editor.maskLastPoint=null;editor.maskHasEdits=true;editorStatus('AI edit area painted. Submit an AI edit to apply the change.');return}
-   if(editor.retouchPainting){
-    editor.retouchPainting=false;editor.retouchLastPoint=null;
-    if(editor.retouchCurrentStroke.length){editor.retouchStrokes.push(editor.retouchCurrentStroke);editor.retouchRedo=[];editor.retouchCurrentStroke=[];}
-    editor.retouchWorking=null;drawEditor();updateRetouchToolUi();retouchStatus('Retouch stroke applied locally. Use Undo brush to reverse it.');
-   }
-  };
-  maskOverlay.addEventListener('pointerup',stopPainting);
-  maskOverlay.addEventListener('pointercancel',stopPainting);
-  maskOverlay.addEventListener('lostpointercapture',stopPainting);
- }
+ target.addEventListener('pointerdown',function(ev){
+  var maskOverlay=ev.target&&ev.target.closest?ev.target.closest('#kpsMaskOverlay'):null;if(!maskOverlay)return;
+  if(!editor.image||!editor.outputCanvas)return;
+  ev.preventDefault();try{maskOverlay.setPointerCapture(ev.pointerId)}catch(e){}
+  if(editor.activeTool==='ai-mask'){
+   if(!editor.maskCanvas||editor.maskCanvas.width!==editor.outputCanvas.width||editor.maskCanvas.height!==editor.outputCanvas.height){editor.maskCanvas=document.createElement('canvas');editor.maskCanvas.width=editor.outputCanvas.width;editor.maskCanvas.height=editor.outputCanvas.height;var mc=editor.maskCanvas.getContext('2d');mc.fillStyle='#fff';mc.fillRect(0,0,editor.maskCanvas.width,editor.maskCanvas.height)}
+   editor.painting=true;editor.maskLastPoint=null;paintEditorMask(ev);return;
+  }
+  if(['heal','clone','dodge','burn','blur','sharpen','red-eye'].indexOf(editor.activeTool)<0)return;
+  var point=getRetouchPointerPoint(ev,maskOverlay);
+  if(editor.cloneSourceMode&&editor.activeTool==='clone'){editor.cloneSource={x:point.x,y:point.y};editor.cloneSourceMode=false;updateRetouchToolUi();retouchStatus('Clone source set. Paint over the area you want to repair.');return}
+  if(editor.activeTool==='clone'&&!editor.cloneSource){retouchStatus('Set a clean clone source point before painting.');notify('Set a clone source point first.');return}
+  beginRetouchWorking();editor.retouchPainting=true;editor.retouchLastPoint=null;editor.retouchCurrentStroke=[];editor.cloneOffset=editor.cloneSource?{x:editor.cloneSource.x-point.x,y:editor.cloneSource.y-point.y}:null;
+  addRetouchAlongPath(point);drawEditor();
+ });
+ target.addEventListener('pointermove',function(ev){
+  var maskOverlay=ev.target&&ev.target.closest?ev.target.closest('#kpsMaskOverlay'):null;
+  if(editor.painting&&editor.activeTool==='ai-mask'&&maskOverlay){ev.preventDefault();paintEditorMask(ev);return}
+  if(!editor.retouchPainting||!maskOverlay)return;
+  ev.preventDefault();addRetouchAlongPath(getRetouchPointerPoint(ev,maskOverlay));
+  if(!editor.previewScheduled){editor.previewScheduled=true;requestAnimationFrame(function(){editor.previewScheduled=false;drawEditor()})}
+ });
+ var stopPainting=function(){
+  if(editor.painting){editor.painting=false;editor.maskLastPoint=null;editor.maskHasEdits=true;editorStatus('AI edit area painted. Submit an AI edit to apply the change.');return}
+  if(editor.retouchPainting){
+   editor.retouchPainting=false;editor.retouchLastPoint=null;
+   if(editor.retouchCurrentStroke.length){editor.retouchStrokes.push(editor.retouchCurrentStroke);editor.retouchRedo=[];editor.retouchCurrentStroke=[];}
+   editor.retouchWorking=null;drawEditor();updateRetouchToolUi();retouchStatus('Retouch stroke applied locally. Use Undo brush to reverse it.');
+  }
+ };
+ target.addEventListener('pointerup',stopPainting);
+ target.addEventListener('pointercancel',stopPainting);
+ target.addEventListener('lostpointercapture',stopPainting);
  target.addEventListener('input',function(ev){var el=ev.target;if(el.matches('[data-kps-adjust]')){var key=el.dataset.kpsAdjust;editor[key]=Number(el.value);var val=target.querySelector('#kpsVal'+key);if(val)val.textContent=el.value+(key==='straighten'?'°':['brightness','contrast','saturation'].indexOf(key)>=0?'%':'');drawEditor();return}if(el.id==='kpsRetouchSize'||el.id==='kpsRetouchOpacity'||el.id==='kpsRetouchHardness'){editor[el.id==='kpsRetouchSize'?'retouchSize':el.id==='kpsRetouchOpacity'?'retouchOpacity':'retouchHardness']=Number(el.value);updateRetouchToolUi();return}if(el.id==='kpsCropX'||el.id==='kpsCropY'){editor[el.id==='kpsCropX'?'cropX':'cropY']=Number(el.value);drawEditor();return}if(el.matches('[data-kps-adjust="straighten"]')){clearRetouchHistory();editor.straighten=Number(el.value);var angleLabel=target.querySelector('#kpsValstraighten');if(angleLabel)angleLabel.textContent=el.value+'°';drawEditor();return}});
  target.addEventListener('change',async function(ev){
   var el=ev.target;
