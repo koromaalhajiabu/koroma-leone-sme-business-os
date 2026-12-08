@@ -262,12 +262,12 @@ function updateRetouchToolUi(){
  var target=root();if(!target)return;
  target.querySelectorAll('[data-kps-tool]').forEach(function(button){var active=button.dataset.kpsTool===editor.activeTool;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});
  var clone=target.querySelector('#kpsCloneSourceMode');if(clone){clone.classList.toggle('primary',editor.cloneSourceMode);clone.textContent=editor.cloneSourceMode?'Tap photo to set source':'＋ Set clone source'}
- var cloneLabel=target.querySelector('#kpsCloneSourceStatus');if(cloneLabel)cloneLabel.textContent=editor.cloneSource?'Clone source ready · '+Math.round(editor.cloneSource.x)+', '+Math.round(editor.cloneSource.y):'Clone source: not set';
+ var cloneLabel=target.querySelector('#kpsCloneSourceStatus');if(cloneLabel)cloneLabel.textContent=editor.cloneSource?((editor.activeTool==='clone'?'Clone source ready':'Repair source ready')+' · '+Math.round(editor.cloneSource.x)+', '+Math.round(editor.cloneSource.y)):'Source point: not set';
  var undo=target.querySelector('#kpsRetouchUndo'),redo=target.querySelector('#kpsRetouchRedo');if(undo)undo.disabled=!editor.retouchStrokes.length;if(redo)redo.disabled=!editor.retouchRedo.length;
  var size=target.querySelector('#kpsRetouchSizeValue'),opacity=target.querySelector('#kpsRetouchOpacityValue'),hard=target.querySelector('#kpsRetouchHardnessValue');
  if(size)size.textContent=(editor.retouchSize*2)+' px';if(opacity)opacity.textContent=editor.retouchOpacity+'%';if(hard)hard.textContent=editor.retouchHardness+'%';
  var overlay=target.querySelector('#kpsMaskOverlay');if(overlay)overlay.style.cursor=editor.activeTool==='ai-mask'?'crosshair':'none';
- var cursor=target.querySelector('#kpsRetouchCursor');if(cursor){cursor.style.width=(editor.retouchSize*2)+'px';cursor.style.height=(editor.retouchSize*2)+'px'}
+ var cursor=target.querySelector('#kpsRetouchCursor');if(cursor){cursor.style.width=(editor.retouchSize*2)+'px';cursor.style.height=(editor.retouchSize*2)+'px';if(editor.activeTool==='ai-mask')cursor.style.display='none'}
  var healSource=target.querySelector('#kpsHealSourceMode');if(healSource){healSource.classList.toggle('primary',editor.cloneSourceMode&&editor.activeTool==='heal-brush');healSource.textContent=editor.cloneSourceMode&&editor.activeTool==='heal-brush'?'Tap photo to set source':'＋ Set healing source'}
 }
 function ensureRetouchCanvas(w,h){
@@ -288,10 +288,10 @@ function beginRetouchWorking(){
  editor.retouchWorking=cloneCanvas(base);editor.retouchWorking.getContext('2d').drawImage(editor.retouchCanvas,0,0);
 }
 function averageRing(canvas,x,y,r){
- var ctx=canvas.getContext('2d'),sum=[0,0,0],count=0;
+ var ctx=canvas.getContext('2d'),sum=[0,0,0],count=0,left=Math.max(0,Math.floor(x-r)),top=Math.max(0,Math.floor(y-r)),right=Math.min(canvas.width-1,Math.ceil(x+r)),bottom=Math.min(canvas.height-1,Math.ceil(y+r)),width=Math.max(1,right-left+1),height=Math.max(1,bottom-top+1),pixels=ctx.getImageData(left,top,width,height).data;
  for(var i=0;i<16;i++){var a=(Math.PI*2*i)/16,px=Math.round(x+Math.cos(a)*r),py=Math.round(y+Math.sin(a)*r);
-  if(px<0||py<0||px>=canvas.width||py>=canvas.height)continue;
-  var d=ctx.getImageData(px,py,1,1).data;sum[0]+=d[0];sum[1]+=d[1];sum[2]+=d[2];count++;
+  if(px<left||py<top||px>right||py>bottom)continue;
+  var at=((py-top)*width+(px-left))*4;sum[0]+=pixels[at];sum[1]+=pixels[at+1];sum[2]+=pixels[at+2];count++;
  }
  return count?sum.map(function(v){return v/count}):[128,128,128];
 }
