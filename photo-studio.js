@@ -648,7 +648,7 @@ async function runCloudflarePhotoEdit(form){
   if(resultBox)resultBox.hidden=false;
   if(undoButton)undoButton.disabled=false;
   drawEditor();syncEditorControls();
-  if(manager())await saveEditVersion('AI edit',{canvas:editor.outputCanvas,summary:'Cloudflare AI photo edit',prompt:prompt,quiet:true}).catch(function(e){editHistoryStatus('AI edit applied, but its saved history copy failed: '+e.message,true)});
+  if(manager()){if(editor.editHistoryPromise)await editor.editHistoryPromise.catch(function(){return null});await saveEditVersion('AI edit',{canvas:editor.outputCanvas,summary:'Cloudflare AI photo edit',prompt:prompt,quiet:true}).catch(function(e){editHistoryStatus('AI edit applied, but its saved history copy failed: '+e.message,true)})}
   say('AI edit complete. Review the result below. Undo restores your original photo; Open in Photo Editor lets you continue retouching and export.');
  }catch(e){say(e.message||'AI photo editing failed.',true);throw e}
  finally{if(button){button.disabled=false;button.textContent='✦ Apply AI edits to my photo'}await refreshFreePhotoStudioQuota();}
