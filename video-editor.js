@@ -215,10 +215,9 @@
     var extension = /\.(mp3|m4a|wav|wave|ogg|oga|opus|aac|mp4)$/i.test(name);
     // Android may label audio-only MP4/M4A files as video/mp4, application/mp4 or octet-stream.
     return /^audio\//.test(mime) || mime === 'application/mp4' ||
-      (mime === 'video/mp4' && /\.mp4$/i.test(name)) ||
+      (mime === 'video/mp4' && /\.(mp4|m4a)$/i.test(name)) ||
       (extension && (!mime || mime === 'application/octet-stream' || mime === 'binary/octet-stream'));
   }
-
 
   async function addFiles(files) {
     if (state.exporting) return;
@@ -696,7 +695,7 @@
         state.musicFile = file;
         state.musicUrl = URL.createObjectURL(file);
         panel.querySelector('#kveMusicName').textContent = file.name;
-        status(/\\.mp4$/i.test(file.name) ? 'MP4 audio selected. The file must contain a supported audio track (such as AAC) for the browser to mix it during export.' : 'Background music selected. Its mix level can be changed before export.');
+        status(/\.mp4$/i.test(file.name) ? 'MP4 audio selected. The file must contain a supported audio track (such as AAC) for the browser to mix it during export.' : 'Background music selected. Its mix level can be changed before export.');
         return;
       }
       if (el.id === 'kveOriginalVolume') panel.querySelector('#kveOriginalVolumeValue').textContent = el.value + '%';
