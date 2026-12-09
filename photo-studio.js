@@ -589,7 +589,7 @@ function takeAiSnapshot(){
  });
 }
 function aiOptimisedImageDataUrl(source){
- var maxEdge=1280,scale=Math.min(1,maxEdge/Math.max(source.width||1,source.height||1));
+ var maxEdge=510,scale=Math.min(1,maxEdge/Math.max(source.width||1,source.height||1));
  var canvas=document.createElement('canvas');
  canvas.width=Math.max(1,Math.round(source.width*scale));
  canvas.height=Math.max(1,Math.round(source.height*scale));
@@ -626,7 +626,9 @@ async function runCloudflarePhotoEdit(form){
   var sourceCanvas=editor.outputCanvas||oriented(editor.cutout||editor.image);
   var prepared=aiOptimisedImageDataUrl(sourceCanvas);
   say('Sending the photo securely for AI editing. Keep this page open…');
-  var result=await invokeCloudflarePhotoEdit({business_id:business().id,prompt:prompt,image_data_url:prepared.dataUrl,strength:Number(values.strength||55)/100});
+  var outputScale=1024/Math.max(prepared.width,prepared.height);
+  function modelSize(n){return Math.max(256,Math.min(1920,Math.round((n*outputScale)/16)*16))}
+  var result=await invokeCloudflarePhotoEdit({business_id:business().id,prompt:prompt,image_data_url:prepared.dataUrl,strength:Number(values.strength||55)/100,width:modelSize(prepared.width),height:modelSize(prepared.height)});
   var response=await fetch(result.image_data_url);
   if(!response.ok)throw new Error('The edited image could not be downloaded from the secure response.');
   var blob=await response.blob();
