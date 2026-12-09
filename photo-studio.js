@@ -61,7 +61,7 @@ async function loadContext(){
  }
 }
 function header(){
- var tabs=[['overview','▦','Overview'],['bookings','◷','Bookings'],['shoots','◈','Shoots & Editing'],['editor','✦','Editor & Retouch'],['packages','▣','Packages & Pricing'],['gallery','▧','Client Gallery'],['equipment','📷','Equipment'],['reports','▤','Reports'],['audit','⌁','Audit Trail']].filter(function(t){return t[0]!=='audit'||financeViewer()});
+ var tabs=[['overview','▦','Overview'],['bookings','◷','Bookings'],['shoots','◈','Shoots & Editing'],['editor','✦','Editor & Retouch'],['video','▶','Video Editor'],['packages','▣','Packages & Pricing'],['gallery','▧','Client Gallery'],['equipment','📷','Equipment'],['reports','▤','Reports'],['audit','⌁','Audit Trail']].filter(function(t){return t[0]!=='audit'||financeViewer()});
  return '<div class="kps-head"><div class="kps-brand"><div class="kps-mark">📸</div><div><h1>Photo Studio</h1><p>'+esc(business().name)+' · Studio bookings, production and client delivery</p></div></div><span class="kps-badge"><i></i> Private business workspace</span></div>'+
  '<nav class="kps-tabs" aria-label="Photo Studio sections">'+tabs.map(function(t){return '<button class="kps-tab '+(activeTab===t[0]?'active':'')+'" type="button" data-kps-tab="'+t[0]+'"><span>'+t[1]+'</span> '+t[2]+'</button>'}).join('')+'</nav>';
 }
@@ -940,7 +940,7 @@ async function render(){
  target.innerHTML='<div class="kps-loading">Opening your private Photo Studio workspace…</div>';
  try{
   await loadContext();
-  var body=activeTab==='overview'?renderOverview():activeTab==='bookings'?renderBookings():activeTab==='shoots'?renderShoots():activeTab==='editor'?renderEditor():activeTab==='packages'?renderPackages():activeTab==='gallery'?await renderGallery():activeTab==='equipment'?renderEquipment():activeTab==='audit'?renderAudit():renderReports();
+  var body=activeTab==='overview'?renderOverview():activeTab==='bookings'?renderBookings():activeTab==='shoots'?renderShoots():activeTab==='editor'?renderEditor():activeTab==='video'?(window.KoromaVideoEditor?window.KoromaVideoEditor.render():'<div class="kps-empty">The Video Editor module could not be loaded. Refresh the page and try again.</div>'):activeTab==='packages'?renderPackages():activeTab==='gallery'?await renderGallery():activeTab==='equipment'?renderEquipment():activeTab==='audit'?renderAudit():renderReports();
   target.innerHTML='<div class="kps">'+header()+body+'<div class="kps-footer">Koroma Leone Tech · Photo Studio · Workspace data is separated by business</div></div>';
   var quotaNote=document.getElementById('kpsAiQuotaNote');if(quotaNote)quotaNote.textContent=aiQuotaSummary();
   if(activeTab==='editor'){
@@ -953,6 +953,7 @@ async function render(){
    if(aiSelection&&AI_EDITING_PAUSED){aiSelection.disabled=true;aiSelection.setAttribute('aria-disabled','true')}
   }
   wire(target);
+  if(activeTab==='video'&&window.KoromaVideoEditor)window.KoromaVideoEditor.mount(target);
   if(activeTab==='editor'){refreshFreePhotoStudioQuota();}
   if(activeTab==='editor'){drawEditor();syncEditorControls();var saveHistoryButton=document.getElementById('kpsSaveEditVersion');if(saveHistoryButton)saveHistoryButton.disabled=!editor.image||!manager();loadEditHistory().catch(function(e){editHistoryStatus('Could not load saved edit history: '+(e.message||'Unknown error.'),true)})}
  }catch(e){
