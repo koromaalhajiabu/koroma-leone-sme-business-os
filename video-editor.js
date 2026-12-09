@@ -33,7 +33,8 @@
     brandUrl: '',
     brandImage: null,
     brandAssetId: '',
-    coverUrl: ''
+    coverUrl: '',
+    captions: []
   };
 
   function esc(value) {
@@ -265,6 +266,7 @@
       musicName: state.musicFile ? state.musicFile.name : '',
       brandAssetId: state.brandAssetId || '',
       brandName: state.brandFile ? state.brandFile.name : '',
+      captions: state.captions || [],
       settings: projectSettings()
     };
     var operation = (async function () {
@@ -460,6 +462,7 @@
   function releaseCurrentMedia() {
     state.clips.forEach(function (clip) { try { URL.revokeObjectURL(clip.url); } catch (ignore) {} });
     state.clips = [];
+    state.captions = [];
     if (state.musicUrl) { try { URL.revokeObjectURL(state.musicUrl); } catch (ignore) {} }
     state.musicUrl = '';
     state.musicFile = null;
@@ -508,6 +511,7 @@
       });
       releaseCurrentMedia();
       state.clips = restored;
+      state.captions = Array.isArray(project.captions) ? project.captions : [];
       state.selectedId = restored.some(function (clip) { return clip.id === project.selectedId; }) ? project.selectedId : (restored[0] && restored[0].id || '');
       state.projectId = project.id;
       state.projectName = project.name || 'Untitled video project';
@@ -659,6 +663,14 @@
             '<div class="kve-two-inputs"><label class="kps-field"><span>Position</span><select id="kveTitlePosition"><option value="bottom">Bottom</option><option value="center">Centre</option><option value="top">Top</option></select></label><label class="kps-field"><span>Text colour</span><input id="kveTitleColor" type="color" value="#ffffff"></label></div>' +
             '<label class="kps-field"><span>Text size</span><input id="kveTitleSize" type="range" min="24" max="72" value="44"><small id="kveTitleSizeValue">44 px</small></label>' +
           '</section>' +
+          '<section class="kve-control-card"><div class="kve-card-title"><b>Subtitle track</b><small>Timed captions · SRT import/export</small></div>' +
+            '<label class="kps-field"><span>Caption text</span><textarea id="kveCaptionText" rows="2" maxlength="180"></textarea></label>' +
+            '<div class="kve-two-inputs"><label class="kps-field"><span>Start seconds</span><input id="kveCaptionStart" type="number" min="0" step="0.1" value="0"></label><label class="kps-field"><span>End seconds</span><input id="kveCaptionEnd" type="number" min="0.1" step="0.1" value="3"></label></div>' +
+            '<label class="kps-field"><span>Caption colour</span><input id="kveCaptionColor" type="color" value="#ffffff"></label>' +
+            '<button type="button" class="kps-btn soft" data-kve-action="add-caption">Add caption</button>' +
+            '<div id="kveCaptionList" class="kve-caption-list"></div>' +
+            '<div class="kve-actions"><button type="button" class="kps-btn soft" data-kve-action="export-srt">Export SRT</button><label class="kps-btn soft kve-file-button">Import SRT<input id="kveSrtFile" type="file" accept=".srt,text/plain"></label></div>' +
+          '</section>' +
           '<section class="kve-control-card"><div class="kve-card-title"><b>Professional clip tools</b><small>Speed, orientation, colour correction and effects.</small></div>' +
             '<div class="kve-two-inputs"><label class="kps-field"><span>Playback speed</span><select id="kveSpeed"><option value="0.25">0.25× slow motion</option><option value="0.5">0.5× slow</option><option value="0.75">0.75×</option><option value="1" selected>1× normal</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2× fast</option><option value="4">4× time lapse</option></select></label><label class="kps-field"><span>Rotate</span><select id="kveRotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label></div>' +
             '<label class="kve-check"><input id="kveMirror" type="checkbox"> Mirror horizontally</label>' +
@@ -727,6 +739,8 @@
       list.innerHTML = '<div class="kve-empty-list">No clips added. Select Add video clips to start a project.</div>';
       return;
     }
+    var cueList=panel.querySelector('#kveCaptionList');
+    if(cueList)cueList.innerHTML=(state.captions||[]).length?state.captions.map(function(c){return '<div class="kve-caption-row"><span>'+esc(c.text)+' <small>'+formatTime(c.start)+'–'+formatTime(c.end)+'</small></span><button type="button" class="kve-mini" data-kve-caption-delete="'+esc(c.id)+'">×</button></div>';}).join(''):'<div class="kve-empty-list">No subtitle cues yet.</div>';
     list.innerHTML = state.clips.map(function (clip, index) {
       var duration = Math.max(0, clip.end - clip.start);
       return '<article class="kve-clip ' + (clip.id === state.selectedId ? 'active' : '') + '">' +
@@ -1074,7 +1088,7 @@
     };
   }
 
-  function drawVideoFrame(ctx, canvas, video, title, position, colour, fontSize, fadeAlpha, branding) {
+  function drawVideoFrame(ctx, canvas, video, title, position, colour, fontSize, fadeAlpha, branding, elapsedGlobal, captionCues) {
     ctx.fillStyle = '#080e19';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     var width = video.videoWidth || canvas.width;
@@ -1110,6 +1124,13 @@
 
     ctx.restore();
     var caption = String(title || '').trim();
+    (captionCues || []).forEach(function(cue){
+      if ((elapsedGlobal || 0) < Number(cue.start) || (elapsedGlobal || 0) >= Number(cue.end)) return;
+      var cueSize=Math.max(22,Math.round(Math.min(canvas.width,canvas.height)*0.045));
+      ctx.save();ctx.font='700 '+cueSize+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle='rgba(0,0,0,.72)';ctx.fillRect(canvas.width*.05,canvas.height*.72,canvas.width*.9,cueSize*2.2);
+      ctx.fillStyle=cue.color||'#ffffff';ctx.fillText(String(cue.text||'').slice(0,90),canvas.width/2,canvas.height*.77,canvas.width*.86);ctx.restore();
+    });
     if (caption) {
       var size = Math.max(24, Math.round(fontSize * Math.min(canvas.width, canvas.height) / 720));
       ctx.save();
@@ -1353,12 +1374,12 @@
               if (fade && clipIndex < state.clips.length - 1 && remaining < fade) fadeAlpha = Math.max(fadeAlpha, 1 - remaining / fade);
               if(branding.fadeIn&&elapsed<.6)fadeAlpha=Math.max(fadeAlpha,1-elapsed/.6);
               if(branding.fadeOut&&remaining<.6)fadeAlpha=Math.max(fadeAlpha,1-remaining/.6);
-              drawVideoFrame(ctx, canvas, renderVideo, title, titlePosition, titleColor, titleSize, fadeAlpha, branding);
+              drawVideoFrame(ctx, canvas, renderVideo, title, titlePosition, titleColor, titleSize, fadeAlpha, branding, elapsedBefore+elapsed, state.captions);
               var percent = Math.min(99, ((elapsedBefore + Math.min(duration, elapsed)) / totalSeconds) * 100);
               setProgress(percent, 'Rendering clip ' + (clipIndex + 1) + ' of ' + state.clips.length + '…');
               if (now >= clip.end - 0.035 || renderVideo.ended) {
                 renderVideo.pause();
-                drawVideoFrame(ctx, canvas, renderVideo, title, titlePosition, titleColor, titleSize, clipIndex < state.clips.length - 1 && fade ? 1 : 0, branding);
+                drawVideoFrame(ctx, canvas, renderVideo, title, titlePosition, titleColor, titleSize, clipIndex < state.clips.length - 1 && fade ? 1 : 0, branding, elapsedBefore+duration, state.captions);
                 resolve();
                 return;
               }
@@ -1420,6 +1441,22 @@
     }
   }
 
+  function parseSrt(raw){
+    var blocks=String(raw||'').replace(/\r/g,'').trim().split(/\n\s*\n/),out=[];
+    blocks.forEach(function(block){
+      var lines=block.split('\n'),idx=lines.findIndex(function(line){return line.indexOf('-->')>=0;});if(idx<0)return;
+      function seconds(v){var m=v.trim().replace(',','.').match(/(\d+):(\d+):(\d+(?:\.\d+)?)/);return m?Number(m[1])*3600+Number(m[2])*60+Number(m[3]):NaN;}
+      var parts=lines[idx].split('-->'),start=seconds(parts[0]),end=seconds(parts[1]),text=lines.slice(idx+1).join(' ').trim();
+      if(text&&isFinite(start)&&isFinite(end)&&end>start)out.push({id:makeId(),text:text,start:start,end:end,color:'#ffffff'});
+    });
+    if(!out.length)throw new Error('No valid subtitle cues found in this SRT file.');return out;
+  }
+  function downloadSrt(cues){
+    if(!cues||!cues.length){status('There are no subtitle cues to export.',true);return;}
+    function stamp(t){var ms=Math.round(t*1000),h=Math.floor(ms/3600000);ms%=3600000;var m=Math.floor(ms/60000);ms%=60000;var sec=Math.floor(ms/1000);ms%=1000;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')+','+String(ms).padStart(3,'0');}
+    var body=cues.map(function(c,i){return (i+1)+'\n'+stamp(c.start)+' --> '+stamp(c.end)+'\n'+c.text;}).join('\n\n');
+    var url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='koroma-leone-subtitles.srt';a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  }
   function bind(panel) {
     if (panel.dataset.kveBound === 'yes') return;
     panel.dataset.kveBound = 'yes';
@@ -1441,6 +1478,11 @@
     panel.addEventListener('change', async function (event) {
       var el = event.target;
       if (!el) return;
+      if(el.id==='kveSrtFile'){
+        var srtFile=el.files&&el.files[0];
+        if(srtFile){try{var imported=parseSrt(await srtFile.text());state.captions=state.captions.concat(imported).sort(function(a,b){return a.start-b.start;});renderClipList();scheduleAutosave();status(imported.length+' subtitle cue(s) imported.');}catch(err){status(err.message||'SRT import failed.',true);}}
+        el.value='';return;
+      }
       if (el.id === 'kveFiles') {
         try { await addFiles(el.files); } catch (error) { status(error.message, true); }
         el.value = '';
@@ -1516,6 +1558,18 @@
       if (el && ['kveTitle','kveTitlePosition','kveTitleColor','kveTitleSize','kveOriginalVolume','kveMusicVolume','kveWatermarkText','kveWatermarkOpacity','kveBrightness','kveContrast','kveSaturation'].indexOf(el.id) >= 0) scheduleAutosave();
     });
     panel.addEventListener('click', async function (event) {
+      var addCaption=event.target.closest('[data-kve-action="add-caption"]');
+      if(addCaption){
+        var captionText=panel.querySelector('#kveCaptionText').value.trim();
+        var capStart=Number(panel.querySelector('#kveCaptionStart').value),capEnd=Number(panel.querySelector('#kveCaptionEnd').value);
+        if(!captionText||!isFinite(capStart)||!isFinite(capEnd)||capStart<0||capEnd<=capStart){status('Enter caption text and a valid start/end time.',true);return;}
+        state.captions.push({id:makeId(),text:captionText,start:capStart,end:capEnd,color:panel.querySelector('#kveCaptionColor').value||'#ffffff'});
+        state.captions.sort(function(a,b){return a.start-b.start;});panel.querySelector('#kveCaptionText').value='';renderClipList();scheduleAutosave();status('Caption added to the subtitle track.');return;
+      }
+      var removeCaption=event.target.closest('[data-kve-caption-delete]');
+      if(removeCaption){state.captions=state.captions.filter(function(c){return c.id!==removeCaption.getAttribute('data-kve-caption-delete');});renderClipList();scheduleAutosave();return;}
+      var exportSrt=event.target.closest('[data-kve-action="export-srt"]');
+      if(exportSrt){downloadSrt(state.captions);return;}
       var libraryAction = event.target.closest('[data-kve-library-action]');
       if (libraryAction) {
         var libraryType = libraryAction.getAttribute('data-kve-library-action');
