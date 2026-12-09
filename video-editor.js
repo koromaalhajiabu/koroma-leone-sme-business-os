@@ -28,7 +28,12 @@
     savePromise: null,
     loadingProject: false,
     musicAssetId: '',
-    editingStarted: false
+    editingStarted: false,
+    brandFile: null,
+    brandUrl: '',
+    brandImage: null,
+    brandAssetId: '',
+    coverUrl: ''
   };
 
   function esc(value) {
@@ -152,7 +157,16 @@
       originalVolume: Number(val('kveOriginalVolume', 100)),
       musicVolume: Number(val('kveMusicVolume', 25)),
       resolution: val('kveResolution', '720'),
-      transition: val('kveTransition', 'none')
+      transition: val('kveTransition', 'none'),
+      platformPreset: val('kvePlatformPreset', 'tiktok'),
+      aspectRatio: val('kveAspectRatio', '9:16'),
+      fitMode: val('kveFitMode', 'blur'),
+      watermarkText: val('kveWatermarkText', ''),
+      watermarkPosition: val('kveWatermarkPosition', 'bottom-right'),
+      watermarkColor: val('kveWatermarkColor', '#ffffff'),
+      watermarkOpacity: Number(val('kveWatermarkOpacity', 80)),
+      fps: val('kveFps', '30'),
+      quality: val('kveQuality', 'standard')
     };
   }
   function applyProjectSettings(settings) {
@@ -167,7 +181,16 @@
       kveOriginalVolume: settings.originalVolume == null ? 100 : settings.originalVolume,
       kveMusicVolume: settings.musicVolume == null ? 25 : settings.musicVolume,
       kveResolution: settings.resolution || '720',
-      kveTransition: settings.transition || 'none'
+      kveTransition: settings.transition || 'none',
+      kvePlatformPreset: settings.platformPreset || 'tiktok',
+      kveAspectRatio: settings.aspectRatio || '9:16',
+      kveFitMode: settings.fitMode || 'blur',
+      kveWatermarkText: settings.watermarkText || '',
+      kveWatermarkPosition: settings.watermarkPosition || 'bottom-right',
+      kveWatermarkColor: settings.watermarkColor || '#ffffff',
+      kveWatermarkOpacity: settings.watermarkOpacity == null ? 80 : settings.watermarkOpacity,
+      kveFps: settings.fps || '30',
+      kveQuality: settings.quality || 'standard'
     };
     Object.keys(fields).forEach(function (id) {
       var el = panel.querySelector('#' + id);
@@ -175,7 +198,7 @@
     });
     var mute = panel.querySelector('#kveMuteOriginal');
     if (mute) mute.checked = !!settings.muteOriginal;
-    ['kveTitleSize', 'kveOriginalVolume', 'kveMusicVolume'].forEach(function (id) {
+    ['kveTitleSize', 'kveOriginalVolume', 'kveMusicVolume', 'kveWatermarkOpacity'].forEach(function (id) {
       var el = panel.querySelector('#' + id);
       var label = panel.querySelector('#' + id + 'Value');
       if (el && label) label.textContent = el.value + (id === 'kveTitleSize' ? ' px' : '%');
@@ -240,6 +263,8 @@
       }),
       musicAssetId: state.musicAssetId || '',
       musicName: state.musicFile ? state.musicFile.name : '',
+      brandAssetId: state.brandAssetId || '',
+      brandName: state.brandFile ? state.brandFile.name : '',
       settings: projectSettings()
     };
     var operation = (async function () {
@@ -252,7 +277,8 @@
         state.projectName = record.name;
         state.projectCreatedAt = record.createdAt;
         try { window.localStorage.setItem('klt-video-project:' + record.workspaceId, record.id); } catch (ignore) {}
-        var missingMedia = record.clips.some(function (clip) { return !clip.assetId; }) || (!!state.musicFile && !record.musicAssetId);
+        var missingMedia = record.clips.some(function (clip) { return !clip.assetId; }) ||
+          (!!state.musicFile && !record.musicAssetId) || (!!state.brandFile && !record.brandAssetId);
         if (missingMedia) setSaveState('Project settings saved, but one or more media files could not be stored on this device. Keep the originals available to re-add them.', true);
         else setSaveState('Saved on this device · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         updateProjectButtons();
@@ -282,12 +308,14 @@
     projects.forEach(function (project) {
       (project.clips || []).forEach(function (clip) { if (clip.assetId) referenced[clip.assetId] = true; });
       if (project.musicAssetId) referenced[project.musicAssetId] = true;
+      if (project.brandAssetId) referenced[project.brandAssetId] = true;
     });
     var versions = (await dbRequest('versions', 'readonly', 'getAll')).filter(function (version) { return version.workspaceId === workspaceId; });
     versions.forEach(function (version) {
       var snapshot = version.snapshot || {};
       (snapshot.clips || []).forEach(function (clip) { if (clip.assetId) referenced[clip.assetId] = true; });
       if (snapshot.musicAssetId) referenced[snapshot.musicAssetId] = true;
+      if (snapshot.brandAssetId) referenced[snapshot.brandAssetId] = true;
     });
     var assets = await dbRequest('assets', 'readonly', 'getAll');
     for (var i = 0; i < assets.length; i++) {
@@ -302,6 +330,7 @@
       name: record.name,
       clips: record.clips || [],
       musicAssetId: record.musicAssetId || '',
+      brandAssetId: record.brandAssetId || '',
       settings: record.settings || {}
     });
   }
@@ -419,6 +448,15 @@
     }
     return file;
   }
+  function loadBrandImage(url) {
+    return new Promise(function (resolve, reject) {
+      var image = new Image();
+      image.onload = function () { resolve(image); };
+      image.onerror = function () { reject(new Error('The selected logo image could not be opened.')); };
+      image.src = url;
+    });
+  }
+
   function releaseCurrentMedia() {
     state.clips.forEach(function (clip) { try { URL.revokeObjectURL(clip.url); } catch (ignore) {} });
     state.clips = [];
@@ -426,6 +464,13 @@
     state.musicUrl = '';
     state.musicFile = null;
     state.musicAssetId = '';
+    if (state.brandUrl) { try { URL.revokeObjectURL(state.brandUrl); } catch (ignore) {} }
+    state.brandUrl = '';
+    state.brandFile = null;
+    state.brandImage = null;
+    state.brandAssetId = '';
+    if (state.coverUrl) { try { URL.revokeObjectURL(state.coverUrl); } catch (ignore) {} }
+    state.coverUrl = '';
     var panel = document.getElementById('kveVideoEditor');
     var preview = panel && panel.querySelector('#kvePreview');
     if (preview) {
@@ -439,6 +484,7 @@
       var assets = {};
       var required = (project.clips || []).map(function (clip) { return clip.assetId; }).filter(Boolean);
       if (project.musicAssetId) required.push(project.musicAssetId);
+      if (project.brandAssetId) required.push(project.brandAssetId);
       for (var i = 0; i < required.length; i++) {
         if (assets[required[i]]) continue;
         var asset = await dbRequest('assets', 'readonly', 'get', required[i]);
@@ -472,7 +518,16 @@
         state.musicFile = blobAsFile(musicAsset.blob, project.musicName || musicAsset.name, musicAsset.type);
         state.musicUrl = URL.createObjectURL(state.musicFile);
       }
+      if (project.brandAssetId && assets[project.brandAssetId]) {
+        var brandAsset = assets[project.brandAssetId];
+        state.brandFile = blobAsFile(brandAsset.blob, project.brandName || brandAsset.name, brandAsset.type);
+        state.brandAssetId = project.brandAssetId;
+        state.brandUrl = URL.createObjectURL(state.brandFile);
+        try { state.brandImage = await loadBrandImage(state.brandUrl); } catch (brandLoadError) { state.brandImage = null; }
+      }
       applyProjectSettings(project.settings);
+      var brandName = document.getElementById('kveBrandLogoName');
+      if (brandName) brandName.textContent = state.brandFile ? state.brandFile.name : 'No logo selected';
       if (state.selectedId) setPreviewClip(selectedClip());
       var musicName = document.getElementById('kveMusicName');
       if (musicName) musicName.textContent = state.musicFile ? state.musicFile.name : 'No background music selected';
@@ -611,8 +666,25 @@
             '<div class="kve-music-name" id="kveMusicName">No background music selected</div>' +
             '<label class="kps-field"><span>Music volume</span><input id="kveMusicVolume" type="range" min="0" max="100" value="25"><small id="kveMusicVolumeValue">25%</small></label>' +
           '</section>' +
-          '<section class="kve-control-card"><div class="kve-card-title"><b>Export settings</b><small>Balanced settings are recommended for phones</small></div>' +
-            '<div class="kve-two-inputs"><label class="kps-field"><span>Resolution</span><select id="kveResolution"><option value="720">720p · Recommended</option><option value="1080">1080p · High quality</option><option value="480">480p · Smaller file</option></select></label><label class="kps-field"><span>Clip transition</span><select id="kveTransition"><option value="none">None</option><option value="fade">Fade through black</option></select></label></div>' +
+          '<section class="kve-control-card"><div class="kve-card-title"><b>Social platform and framing</b><small>Choose a destination, then adjust the crop and fit.</small></div>' +
+            '<label class="kps-field"><span>Platform preset</span><select id="kvePlatformPreset"><option value="tiktok">TikTok · Reels · Shorts (9:16)</option><option value="youtube">YouTube landscape (16:9)</option><option value="instagram-square">Instagram square (1:1)</option><option value="instagram-portrait">Instagram portrait (4:5)</option><option value="facebook">Facebook landscape (16:9)</option><option value="whatsapp">WhatsApp Status (9:16)</option><option value="custom">Custom framing</option></select></label>' +
+            '<div class="kve-two-inputs"><label class="kps-field"><span>Aspect ratio</span><select id="kveAspectRatio"><option value="9:16">9:16 · Vertical</option><option value="16:9">16:9 · Landscape</option><option value="1:1">1:1 · Square</option><option value="4:5">4:5 · Portrait feed</option><option value="source">Original source ratio</option></select></label><label class="kps-field"><span>Fit video into frame</span><select id="kveFitMode"><option value="blur">Blurred side / background</option><option value="cover">Fill frame · crop edges</option><option value="contain">Fit entire video · bars</option></select></label></div>' +
+          '</section>' +
+          '<section class="kve-control-card"><div class="kve-card-title"><b>Branding and watermark</b><small>Overlay a client logo and brand name on the exported video.</small></div>' +
+            '<label class="kps-field"><span>Brand name / watermark text</span><input id="kveWatermarkText" type="text" maxlength="48" placeholder="Business or client name"></label>' +
+            '<label class="kps-field"><span>Transparent logo image (PNG, JPG or WebP)</span><input id="kveBrandLogo" type="file" accept="image/png,image/jpeg,image/webp"></label>' +
+            '<div class="kve-music-name" id="kveBrandLogoName">No logo selected</div>' +
+            '<div class="kve-actions"><button type="button" class="kps-btn soft" data-kve-action="clear-brand" data-kve-export-control>Remove logo</button></div>' +
+            '<div class="kve-two-inputs"><label class="kps-field"><span>Watermark position</span><select id="kveWatermarkPosition"><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="top-right">Top right</option><option value="top-left">Top left</option></select></label><label class="kps-field"><span>Watermark colour</span><input id="kveWatermarkColor" type="color" value="#ffffff"></label></div>' +
+            '<label class="kps-field"><span>Watermark opacity</span><input id="kveWatermarkOpacity" type="range" min="10" max="100" value="80"><small id="kveWatermarkOpacityValue">80%</small></label>' +
+          '</section>' +
+          '<section class="kve-control-card"><div class="kve-card-title"><b>Video cover thumbnail</b><small>Pause and seek the preview to the frame you want on the cover.</small></div>' +
+            '<button type="button" class="kps-btn soft" data-kve-action="thumbnail" data-kve-export-control>Generate and download cover image</button>' +
+            '<img id="kveCoverPreview" class="kve-cover-preview" alt="Generated video cover thumbnail" hidden>' +
+          '</section>' +
+          '<section class="kve-control-card"><div class="kve-card-title"><b>Export settings</b><small>Choose output size, frame rate and encoding quality.</small></div>' +
+            '<div class="kve-two-inputs"><label class="kps-field"><span>Resolution</span><select id="kveResolution"><option value="720">720 · Standard</option><option value="1080">1080 · High resolution</option><option value="480">480 · Smaller file</option></select></label><label class="kps-field"><span>Frame rate</span><select id="kveFps"><option value="24">24 fps · Cinematic</option><option value="30" selected>30 fps · Standard</option><option value="60">60 fps · Smooth motion</option></select></label></div>' +
+            '<div class="kve-two-inputs"><label class="kps-field"><span>Encoding quality</span><select id="kveQuality"><option value="draft">Smaller file</option><option value="standard" selected>Balanced</option><option value="high">Higher quality · Larger file</option></select></label><label class="kps-field"><span>Clip transition</span><select id="kveTransition"><option value="none">None</option><option value="fade">Fade through black</option></select></label></div>' +
             '<button type="button" class="kps-btn primary kve-export-button" id="kveExport" data-kve-action="export" data-kve-export-control disabled>Render and export video</button>' +
             '<div class="kve-progress-wrap" id="kveProgressWrap" hidden><div class="kve-progress-meta"><span id="kveProgressLabel">Preparing export…</span><span id="kveProgressPercent">0%</span></div><progress id="kveProgress" max="100" value="0"></progress></div>' +
             '<div class="kve-status" id="kveStatus" role="status" aria-live="polite">Add at least one video clip to enable editing and export.</div>' +
@@ -633,6 +705,8 @@
       '.kve-project-library{border:1px solid var(--line,#dce4e9);border-radius:14px;padding:13px;margin:0 0 15px;background:var(--surface,#fff)}.kve-library-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.kve-library-head>div:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}.kve-library-head b{font-size:12px;color:var(--ink,#1e2c40)}.kve-library-head small{font-size:10px;color:var(--muted,#78869a);line-height:1.4}.kve-library-actions,.kve-project-actions{display:flex;gap:6px;flex-wrap:wrap}.kve-library-actions .kps-btn,.kve-project-actions .kps-btn{font-size:10px;padding:8px 10px}.kve-project-name{margin-top:11px;max-width:480px}.kve-project-name input{font-size:12px}.kve-project-actions{margin-top:8px}.kve-project-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;max-height:230px;overflow:auto}.kve-project-card{display:flex;justify-content:space-between;align-items:center;gap:9px;min-width:0;border:1px solid var(--line,#dce4e9);border-radius:10px;padding:9px;background:var(--surface-2,#f7f9fa)}.kve-project-card.active{border-color:#0b9a70;background:#edf8f3}.kve-project-info{min-width:0}.kve-project-info b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--ink,#213047)}.kve-project-info small{display:block;margin-top:4px;font-size:9px;line-height:1.35;color:var(--muted,#7b8798)}.kve-project-card .kve-mini{flex-shrink:0}.kve-project-card .kve-project-open{border-color:#0b9a70;background:#e9f7f1;color:#0b7052}.kve-project-actions [disabled],.kve-library-actions [disabled]{opacity:.4}@media(max-width:600px){.kve-library-head{align-items:flex-start;flex-direction:column}.kve-library-actions{width:100%}.kve-library-actions .kps-btn{flex:1}.kve-project-list{grid-template-columns:1fr}.kve-project-card{padding:10px}.kve-project-name{max-width:none}}';
     style.textContent +=
       '.kve-version-history{margin-top:12px;border-top:1px solid var(--line,#dce4e9);padding-top:10px}.kve-version-history summary{cursor:pointer;font-size:10px;font-weight:800;color:var(--muted,#718095)}.kve-version-list{display:grid;gap:7px;margin-top:9px;max-height:190px;overflow:auto}.kve-version-row{display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid var(--line,#dce4e9);border-radius:9px;padding:8px 10px;background:var(--surface-2,#f7f9fa)}.kve-version-row b{display:block;font-size:10px;color:var(--ink,#213047)}.kve-version-row small{display:block;margin-top:4px;font-size:9px;color:var(--muted,#7b8798)}.kve-version-row .kve-mini{flex-shrink:0}';
+    style.textContent +=
+      '.kve-cover-preview{display:block;width:100%;max-height:300px;object-fit:contain;margin-top:10px;border:1px solid var(--line,#dce4e9);border-radius:10px;background:#0b1220}.kve-cover-preview[hidden]{display:none}.kve-control-card .kps-field input[type=file]{max-width:100%}.kve-control-card .kps-field select{max-width:100%}.kve-shell .kve-control-card .kps-field input[type=color]{width:100%}.kve-control-card [data-kve-action="clear-brand"]{font-size:10px;padding:7px 9px}';
     document.head.appendChild(style);
   }
 
@@ -957,18 +1031,72 @@
     });
   }
 
-  function drawVideoFrame(ctx, canvas, video, title, position, colour, fontSize, fadeAlpha) {
+  function outputDimensions(panel, sourceWidth, sourceHeight) {
+    var resolution = Number(panel.querySelector('#kveResolution').value || 720);
+    var ratioValue = panel.querySelector('#kveAspectRatio').value || '9:16';
+    var ratio = sourceWidth / Math.max(1, sourceHeight);
+    if (ratioValue !== 'source') {
+      var parts = ratioValue.split(':').map(Number);
+      if (parts.length === 2 && parts[0] > 0 && parts[1] > 0) ratio = parts[0] / parts[1];
+    }
+    var width;
+    var height;
+    if (ratio >= 1) {
+      height = resolution;
+      width = resolution * ratio;
+    } else {
+      width = resolution;
+      height = resolution / ratio;
+    }
+    return {
+      width: Math.max(2, Math.floor(width / 2) * 2),
+      height: Math.max(2, Math.floor(height / 2) * 2)
+    };
+  }
+
+  function brandingSettings(panel) {
+    return {
+      fitMode: panel.querySelector('#kveFitMode').value || 'blur',
+      image: state.brandImage,
+      text: panel.querySelector('#kveWatermarkText').value || '',
+      position: panel.querySelector('#kveWatermarkPosition').value || 'bottom-right',
+      colour: panel.querySelector('#kveWatermarkColor').value || '#ffffff',
+      opacity: Number(panel.querySelector('#kveWatermarkOpacity').value || 80) / 100
+    };
+  }
+
+  function drawVideoFrame(ctx, canvas, video, title, position, colour, fontSize, fadeAlpha, branding) {
     ctx.fillStyle = '#080e19';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     var width = video.videoWidth || canvas.width;
     var height = video.videoHeight || canvas.height;
-    var scale = Math.min(canvas.width / width, canvas.height / height);
-    var drawWidth = width * scale;
-    var drawHeight = height * scale;
-    ctx.drawImage(video, (canvas.width - drawWidth) / 2, (canvas.height - drawHeight) / 2, drawWidth, drawHeight);
+    var coverScale = Math.max(canvas.width / width, canvas.height / height);
+    var coverWidth = width * coverScale;
+    var coverHeight = height * coverScale;
+    var coverX = (canvas.width - coverWidth) / 2;
+    var coverY = (canvas.height - coverHeight) / 2;
+    var fitMode = branding && branding.fitMode || 'blur';
+    if (fitMode === 'cover') {
+      ctx.drawImage(video, coverX, coverY, coverWidth, coverHeight);
+    } else if (fitMode === 'blur') {
+      ctx.save();
+      if ('filter' in ctx) ctx.filter = 'blur(' + Math.max(12, Math.round(canvas.width * 0.025)) + 'px)';
+      ctx.drawImage(video, coverX - 28, coverY - 28, coverWidth + 56, coverHeight + 56);
+      ctx.restore();
+      var containScale = Math.min(canvas.width / width, canvas.height / height);
+      var containWidth = width * containScale;
+      var containHeight = height * containScale;
+      ctx.drawImage(video, (canvas.width - containWidth) / 2, (canvas.height - containHeight) / 2, containWidth, containHeight);
+    } else {
+      var scale = Math.min(canvas.width / width, canvas.height / height);
+      var drawWidth = width * scale;
+      var drawHeight = height * scale;
+      ctx.drawImage(video, (canvas.width - drawWidth) / 2, (canvas.height - drawHeight) / 2, drawWidth, drawHeight);
+    }
+
     var caption = String(title || '').trim();
     if (caption) {
-      var size = Math.max(24, Math.round(fontSize * canvas.width / 1280));
+      var size = Math.max(24, Math.round(fontSize * Math.min(canvas.width, canvas.height) / 720));
       ctx.save();
       ctx.font = '700 ' + size + 'px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -987,12 +1115,85 @@
       });
       ctx.restore();
     }
+
+    var brandText = String(branding && branding.text || '').trim();
+    var logo = branding && branding.image;
+    if ((brandText || (logo && logo.complete && logo.naturalWidth)) && branding) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.1, Math.min(1, Number(branding.opacity || 0.8)));
+      var pad = Math.max(12, Math.round(Math.min(canvas.width, canvas.height) * 0.035));
+      var logoHeight = Math.max(24, Math.round(Math.min(canvas.width, canvas.height) * 0.09));
+      var logoWidth = 0;
+      var logoDrawHeight = 0;
+      if (logo && logo.complete && logo.naturalWidth) {
+        var logoScale = Math.min(logoHeight / logo.naturalHeight, (canvas.width * 0.2) / logo.naturalWidth);
+        logoWidth = logo.naturalWidth * logoScale;
+        logoDrawHeight = logo.naturalHeight * logoScale;
+      }
+      var brandFont = Math.max(18, Math.round(Math.min(canvas.width, canvas.height) * 0.035));
+      ctx.font = '700 ' + brandFont + 'px system-ui, sans-serif';
+      var textWidth = brandText ? ctx.measureText(brandText).width : 0;
+      var gap = logoWidth && textWidth ? Math.round(pad * 0.45) : 0;
+      var totalWidth = logoWidth + gap + textWidth;
+      var totalHeight = Math.max(logoDrawHeight, brandText ? brandFont * 1.25 : 0);
+      var left = branding.position.indexOf('left') >= 0;
+      var top = branding.position.indexOf('top') === 0;
+      var x = left ? pad : canvas.width - pad - totalWidth;
+      var yBase = top ? pad : canvas.height - pad - totalHeight;
+      ctx.shadowColor = 'rgba(0,0,0,.85)';
+      ctx.shadowBlur = Math.max(4, brandFont * 0.2);
+      ctx.shadowOffsetY = 2;
+      if (logoWidth) ctx.drawImage(logo, x, yBase + (totalHeight - logoDrawHeight) / 2, logoWidth, logoDrawHeight);
+      if (brandText) {
+        ctx.fillStyle = branding.colour || '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(brandText, x + logoWidth + gap, yBase + totalHeight / 2, Math.max(40, canvas.width - x - pad));
+      }
+      ctx.restore();
+    }
+
     if (fadeAlpha > 0) {
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0, Math.min(1, fadeAlpha)) + ')';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.restore();
     }
+  }
+
+  async function createCoverThumbnail() {
+    var panel = document.getElementById('kveVideoEditor');
+    var preview = panel && panel.querySelector('#kvePreview');
+    if (!preview || !preview.videoWidth || preview.readyState < 2) {
+      throw new Error('Load a clip and pause the preview on the frame you want to use as the cover.');
+    }
+    var dimensions = outputDimensions(panel, preview.videoWidth, preview.videoHeight);
+    var canvas = document.createElement('canvas');
+    canvas.width = dimensions.width;
+    canvas.height = dimensions.height;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('The browser could not create a cover image.');
+    var branding = brandingSettings(panel);
+    drawVideoFrame(ctx, canvas, preview,
+      panel.querySelector('#kveTitle').value || '',
+      panel.querySelector('#kveTitlePosition').value,
+      panel.querySelector('#kveTitleColor').value,
+      Number(panel.querySelector('#kveTitleSize').value || 44), 0, branding);
+    var blob = await new Promise(function (resolve) {
+      canvas.toBlob(resolve, 'image/jpeg', 0.92);
+    });
+    if (!blob) throw new Error('The browser could not generate the cover image.');
+    if (state.coverUrl) { try { URL.revokeObjectURL(state.coverUrl); } catch (ignore) {} }
+    state.coverUrl = URL.createObjectURL(blob);
+    var image = panel.querySelector('#kveCoverPreview');
+    if (image) { image.src = state.coverUrl; image.hidden = false; }
+    var link = document.createElement('a');
+    link.href = state.coverUrl;
+    link.download = 'koroma-leone-video-cover-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    status('Cover image generated at ' + canvas.width + ' × ' + canvas.height + ' and downloaded as JPG.');
   }
 
   async function exportVideo() {
@@ -1021,13 +1222,15 @@
     if (metaVideo.readyState < 1) await waitForEvent(metaVideo, 'loadedmetadata');
     var sourceWidth = metaVideo.videoWidth || 1280;
     var sourceHeight = metaVideo.videoHeight || 720;
-    var scale = Math.min(1, resolution / Math.max(sourceWidth, sourceHeight));
+    var dimensions = outputDimensions(panel, sourceWidth, sourceHeight);
+    var fps = Number(panel.querySelector('#kveFps').value || 30);
+    var quality = panel.querySelector('#kveQuality').value || 'standard';
     var canvas = document.createElement('canvas');
-    canvas.width = Math.max(2, Math.floor(sourceWidth * scale / 2) * 2);
-    canvas.height = Math.max(2, Math.floor(sourceHeight * scale / 2) * 2);
+    canvas.width = dimensions.width;
+    canvas.height = dimensions.height;
     var ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('The browser could not create a video-rendering canvas.');
-    var stream = canvas.captureStream(30);
+    var stream = canvas.captureStream(fps);
     var recorder = null;
     var audioContext = null;
     var audioDestination = null;
@@ -1042,6 +1245,7 @@
     var titlePosition = panel.querySelector('#kveTitlePosition').value;
     var titleColor = panel.querySelector('#kveTitleColor').value;
     var titleSize = Number(panel.querySelector('#kveTitleSize').value || 44);
+    var branding = brandingSettings(panel);
     var muted = panel.querySelector('#kveMuteOriginal').checked;
     var originalVolume = Number(panel.querySelector('#kveOriginalVolume').value || 100) / 100;
     var musicVolume = Number(panel.querySelector('#kveMusicVolume').value || 25) / 100;
@@ -1086,7 +1290,10 @@
           status('Audio mixing is unavailable in this browser. The video will export without audio.', true);
         }
       }
-      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: resolution >= 1080 ? 6500000 : resolution >= 720 ? 3500000 : 1800000 });
+      var baseBitrate = resolution >= 1080 ? 6500000 : resolution >= 720 ? 3500000 : 1800000;
+      var qualityFactor = quality === 'high' ? 1.35 : quality === 'draft' ? 0.65 : 1;
+      var bitrate = Math.min(10000000, Math.round(baseBitrate * qualityFactor * (fps / 30)));
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
       state.recorder = recorder;
       recorder.ondataavailable = function (event) {
         if (event.data && event.data.size) recordedChunks.push(event.data);
@@ -1128,12 +1335,12 @@
               var fadeAlpha = 0;
               if (fade && clipIndex > 0 && elapsed < fade) fadeAlpha = Math.max(fadeAlpha, 1 - elapsed / fade);
               if (fade && clipIndex < state.clips.length - 1 && remaining < fade) fadeAlpha = Math.max(fadeAlpha, 1 - remaining / fade);
-              drawVideoFrame(ctx, canvas, renderVideo, title, titlePosition, titleColor, titleSize, fadeAlpha);
+              drawVideoFrame(ctx, canvas, renderVideo, title, titlePosition, titleColor, titleSize, fadeAlpha, branding);
               var percent = Math.min(99, ((elapsedBefore + Math.min(duration, elapsed)) / totalSeconds) * 100);
               setProgress(percent, 'Rendering clip ' + (clipIndex + 1) + ' of ' + state.clips.length + '…');
               if (now >= clip.end - 0.035 || renderVideo.ended) {
                 renderVideo.pause();
-                drawVideoFrame(ctx, canvas, renderVideo, title, titlePosition, titleColor, titleSize, clipIndex < state.clips.length - 1 && fade ? 1 : 0);
+                drawVideoFrame(ctx, canvas, renderVideo, title, titlePosition, titleColor, titleSize, clipIndex < state.clips.length - 1 && fade ? 1 : 0, branding);
                 resolve();
                 return;
               }
@@ -1221,6 +1428,27 @@
         el.value = '';
         return;
       }
+      if (el.id === 'kveBrandLogo') {
+        var logoFile = el.files && el.files[0];
+        if (!logoFile) return;
+        try {
+          if (logoFile.size > 8 * 1024 * 1024) throw new Error('Choose a logo image smaller than 8 MB.');
+          if (['image/png','image/jpeg','image/webp'].indexOf(logoFile.type) < 0) throw new Error('Use a PNG, JPG or WebP logo image.');
+          var newLogoUrl = URL.createObjectURL(logoFile);
+          var decodedLogo;
+          try { decodedLogo = await loadBrandImage(newLogoUrl); }
+          catch (logoError) { URL.revokeObjectURL(newLogoUrl); throw logoError; }
+          if (state.brandUrl) URL.revokeObjectURL(state.brandUrl);
+          state.brandFile = logoFile;
+          state.brandUrl = newLogoUrl;
+          state.brandImage = decodedLogo;
+          state.brandAssetId = await saveAssetBlob(logoFile, logoFile.name);
+          panel.querySelector('#kveBrandLogoName').textContent = logoFile.name;
+          scheduleAutosave(300);
+          status('Logo loaded. It will be included in the export and saved with this local project.');
+        } catch (logoError) { status(logoError.message || 'The logo could not be loaded.', true); }
+        return;
+      }
       if (el.id === 'kveMusic') {
         var file = el.files && el.files[0];
         if (!file) return;
@@ -1240,8 +1468,18 @@
       if (el.id === 'kveOriginalVolume') panel.querySelector('#kveOriginalVolumeValue').textContent = el.value + '%';
       if (el.id === 'kveMusicVolume') panel.querySelector('#kveMusicVolumeValue').textContent = el.value + '%';
       if (el.id === 'kveTitleSize') panel.querySelector('#kveTitleSizeValue').textContent = el.value + ' px';
+      if (el.id === 'kveWatermarkOpacity') panel.querySelector('#kveWatermarkOpacityValue').textContent = el.value + '%';
+      if (el.id === 'kvePlatformPreset') {
+        var presetRatios = { tiktok:'9:16', youtube:'16:9', 'instagram-square':'1:1', 'instagram-portrait':'4:5', facebook:'16:9', whatsapp:'9:16' };
+        var presetRatio = panel.querySelector('#kveAspectRatio');
+        if (presetRatio && presetRatios[el.value]) presetRatio.value = presetRatios[el.value];
+      }
+      if (el.id === 'kveAspectRatio') {
+        var ratioPreset = panel.querySelector('#kvePlatformPreset');
+        if (ratioPreset) ratioPreset.value = 'custom';
+      }
       if (el.id === 'kveProjectName') { state.projectName = el.value.trim(); scheduleAutosave(500); }
-      if (['kveTitle','kveTitlePosition','kveTitleColor','kveTitleSize','kveMuteOriginal','kveOriginalVolume','kveMusicVolume','kveResolution','kveTransition'].indexOf(el.id) >= 0) scheduleAutosave();
+      if (['kveTitle','kveTitlePosition','kveTitleColor','kveTitleSize','kveMuteOriginal','kveOriginalVolume','kveMusicVolume','kveResolution','kveTransition','kvePlatformPreset','kveAspectRatio','kveFitMode','kveWatermarkText','kveWatermarkPosition','kveWatermarkColor','kveWatermarkOpacity','kveFps','kveQuality'].indexOf(el.id) >= 0) scheduleAutosave();
     });
     panel.addEventListener('input', function (event) {
       var el = event.target;
@@ -1256,7 +1494,8 @@
       if (el && el.id === 'kveOriginalVolume') panel.querySelector('#kveOriginalVolumeValue').textContent = el.value + '%';
       if (el && el.id === 'kveMusicVolume') panel.querySelector('#kveMusicVolumeValue').textContent = el.value + '%';
       if (el && el.id === 'kveTitleSize') panel.querySelector('#kveTitleSizeValue').textContent = el.value + ' px';
-      if (el && ['kveTitle','kveTitlePosition','kveTitleColor','kveTitleSize','kveOriginalVolume','kveMusicVolume'].indexOf(el.id) >= 0) scheduleAutosave();
+      if (el && el.id === 'kveWatermarkOpacity') panel.querySelector('#kveWatermarkOpacityValue').textContent = el.value + '%';
+      if (el && ['kveTitle','kveTitlePosition','kveTitleColor','kveTitleSize','kveOriginalVolume','kveMusicVolume','kveWatermarkText','kveWatermarkOpacity'].indexOf(el.id) >= 0) scheduleAutosave();
     });
     panel.addEventListener('click', async function (event) {
       var libraryAction = event.target.closest('[data-kve-library-action]');
@@ -1327,7 +1566,20 @@
         else if (type === 'reset-trim') resetTrim();
         else if (type === 'split') splitClip();
         else if (type === 'clear') clearTimeline();
-        else if (type === 'export') {
+        else if (type === 'thumbnail') await createCoverThumbnail();
+        else if (type === 'clear-brand') {
+          if (state.brandUrl) URL.revokeObjectURL(state.brandUrl);
+          state.brandUrl = '';
+          state.brandFile = null;
+          state.brandImage = null;
+          state.brandAssetId = '';
+          var logoInput = panel.querySelector('#kveBrandLogo');
+          var logoName = panel.querySelector('#kveBrandLogoName');
+          if (logoInput) logoInput.value = '';
+          if (logoName) logoName.textContent = 'No logo selected';
+          scheduleAutosave(300);
+          status('Logo removed from this project. The watermark text setting is unchanged.');
+        } else if (type === 'export') {
           action.disabled = true;
           try { await exportVideo(); } finally { action.disabled = false; }
         }
