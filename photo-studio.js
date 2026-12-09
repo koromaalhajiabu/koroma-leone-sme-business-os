@@ -937,6 +937,7 @@ async function animateEdit(style){
 
 async function render(){
  addStyles();var target=root();if(!target)return;
+ if(window.KoromaVideoEditor&&window.KoromaVideoEditor.unmount)window.KoromaVideoEditor.unmount();
  target.innerHTML='<div class="kps-loading">Opening your private Photo Studio workspace…</div>';
  try{
   await loadContext();
