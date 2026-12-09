@@ -25,6 +25,7 @@
     saveTimer: 0,
     saving: false,
     saveAgain: false,
+    savePromise: null,
     loadingProject: false,
     musicAssetId: '',
     editingStarted: false
@@ -212,51 +213,67 @@
   }
   async function saveProjectNow() {
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
-    if (state.saving) { state.saveAgain = true; return; }
-    if (!state.workspaceId || (!state.projectId && !state.clips.length)) return;
-    state.saving = true;
-    try {
-      ensureProject();
-      setSaveState('Saving project on this device…');
-      var now = new Date().toISOString();
-      var record = {
-        id: state.projectId,
-        workspaceId: state.workspaceId,
-        workspaceName: state.workspaceName,
-        name: String(state.projectName || '').trim().slice(0, 90) || defaultProjectName(),
-        createdAt: state.projectCreatedAt || now,
-        updatedAt: now,
-        selectedId: state.selectedId,
-        clips: state.clips.map(function (clip) {
-          return { id: clip.id, assetId: clip.assetId || '', name: clip.name, duration: clip.duration, start: clip.start, end: clip.end };
-        }),
-        musicAssetId: state.musicAssetId || '',
-        musicName: state.musicFile ? state.musicFile.name : '',
-        settings: projectSettings()
-      };
-      await dbRequest('projects', 'readwrite', 'put', record);
-      state.projectName = record.name;
-      state.projectCreatedAt = record.createdAt;
-      try { window.localStorage.setItem(storageKey(), state.projectId); } catch (ignore) {}
-      var missingMedia = state.clips.some(function (clip) { return !clip.assetId; }) || (!!state.musicFile && !state.musicAssetId);
-      if (missingMedia) setSaveState('Project settings saved, but one or more media files could not be stored on this device. Keep the originals available to re-add them.', true);
-      else setSaveState('Saved on this device · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-      updateProjectButtons();
-      await renderProjectLibrary();
-      await cleanupOrphanAssets();
-    } catch (error) {
-      setSaveState('Autosave failed: ' + (error.message || 'Local storage is unavailable.'), true);
-      throw error;
-    } finally {
-      state.saving = false;
+    if (state.savePromise) {
+      state.saveAgain = true;
+      await state.savePromise;
       if (state.saveAgain) {
         state.saveAgain = false;
-        scheduleAutosave(120);
+        await saveProjectNow();
       }
+      return;
+    }
+    if (!state.workspaceId || (!state.projectId && !state.clips.length)) return;
+    ensureProject();
+    state.saving = true;
+    var now = new Date().toISOString();
+    var record = {
+      id: state.projectId,
+      workspaceId: state.workspaceId,
+      workspaceName: state.workspaceName,
+      name: String(state.projectName || '').trim().slice(0, 90) || defaultProjectName(),
+      createdAt: state.projectCreatedAt || now,
+      updatedAt: now,
+      selectedId: state.selectedId,
+      clips: state.clips.map(function (clip) {
+        return { id: clip.id, assetId: clip.assetId || '', name: clip.name, duration: clip.duration, start: clip.start, end: clip.end };
+      }),
+      musicAssetId: state.musicAssetId || '',
+      musicName: state.musicFile ? state.musicFile.name : '',
+      settings: projectSettings()
+    };
+    var operation = (async function () {
+      try {
+        setSaveState('Saving project on this device…');
+        await dbRequest('projects', 'readwrite', 'put', record);
+        state.projectName = record.name;
+        state.projectCreatedAt = record.createdAt;
+        try { window.localStorage.setItem('klt-video-project:' + record.workspaceId, record.id); } catch (ignore) {}
+        var missingMedia = record.clips.some(function (clip) { return !clip.assetId; }) || (!!state.musicFile && !record.musicAssetId);
+        if (missingMedia) setSaveState('Project settings saved, but one or more media files could not be stored on this device. Keep the originals available to re-add them.', true);
+        else setSaveState('Saved on this device · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        updateProjectButtons();
+        await renderProjectLibrary();
+        await cleanupOrphanAssets(record.workspaceId);
+      } catch (error) {
+        setSaveState('Autosave failed: ' + (error.message || 'Local storage is unavailable.'), true);
+        throw error;
+      }
+    })();
+    state.savePromise = operation;
+    try {
+      await operation;
+    } finally {
+      state.saving = false;
+      state.savePromise = null;
+    }
+    if (state.saveAgain) {
+      state.saveAgain = false;
+      await saveProjectNow();
     }
   }
-  async function cleanupOrphanAssets() {
-    var projects = await allProjects();
+  async function cleanupOrphanAssets(workspaceId) {
+    workspaceId = workspaceId || state.workspaceId;
+    var projects = (await dbRequest('projects', 'readonly', 'getAll')).filter(function (project) { return project.workspaceId === workspaceId; });
     var referenced = {};
     projects.forEach(function (project) {
       (project.clips || []).forEach(function (clip) { if (clip.assetId) referenced[clip.assetId] = true; });
@@ -265,7 +282,7 @@
     var assets = await dbRequest('assets', 'readonly', 'getAll');
     for (var i = 0; i < assets.length; i++) {
       var asset = assets[i];
-      if (asset.workspaceId === state.workspaceId && !referenced[asset.id]) {
+      if (asset.workspaceId === workspaceId && !referenced[asset.id]) {
         await dbRequest('assets', 'readwrite', 'delete', asset.id);
       }
     }
@@ -417,7 +434,7 @@
     await renderProjectLibrary();
   }
   async function duplicateProjectById(id) {
-    if (state.projectId === id && state.saveTimer) await saveProjectNow();
+    if (state.projectId && (state.projectId !== id || state.saveTimer)) await saveProjectNow();
     var source = await dbRequest('projects', 'readonly', 'get', id);
     if (!source || source.workspaceId !== state.workspaceId) throw new Error('The selected project is unavailable in this workspace.');
     var copy = Object.assign({}, source, {
@@ -431,6 +448,7 @@
     status('A duplicate project was created. It has its own timeline and shares the saved source files on this device.');
   }
   async function deleteProjectById(id) {
+    if (state.projectId && state.projectId !== id) await saveProjectNow();
     var project = await dbRequest('projects', 'readonly', 'get', id);
     if (!project || project.workspaceId !== state.workspaceId) return;
     if (!window.confirm('Delete "' + project.name + '" from this device? Original files in your Downloads folder will not be deleted.')) return;
