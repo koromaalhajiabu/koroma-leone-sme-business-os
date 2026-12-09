@@ -391,6 +391,7 @@
     }
   }
   async function loadProjectById(id) {
+    if (state.projectId && (state.projectId !== id || state.saveTimer)) await saveProjectNow();
     var project = await dbRequest('projects', 'readonly', 'get', id);
     if (!project) throw new Error('That saved project could not be found on this device.');
     await restoreProject(project, true);
@@ -416,6 +417,7 @@
     await renderProjectLibrary();
   }
   async function duplicateProjectById(id) {
+    if (state.projectId === id && state.saveTimer) await saveProjectNow();
     var source = await dbRequest('projects', 'readonly', 'get', id);
     if (!source || source.workspaceId !== state.workspaceId) throw new Error('The selected project is unavailable in this workspace.');
     var copy = Object.assign({}, source, {
