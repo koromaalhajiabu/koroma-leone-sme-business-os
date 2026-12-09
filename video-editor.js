@@ -277,8 +277,10 @@
     if (name && document.activeElement !== name) name.value = state.projectName || '';
     var duplicate = panel.querySelector('[data-kve-library-action="duplicate"]');
     var remove = panel.querySelector('[data-kve-library-action="delete"]');
+    var save = panel.querySelector('[data-kve-library-action="save"]');
     if (duplicate) duplicate.disabled = !state.projectId;
     if (remove) remove.disabled = !state.projectId;
+    if (save) save.disabled = !state.projectId && !state.clips.length;
   }
   async function renderProjectLibrary() {
     var panel = document.getElementById('kveVideoEditor');
@@ -371,6 +373,7 @@
         state.musicUrl = URL.createObjectURL(state.musicFile);
       }
       applyProjectSettings(project.settings);
+      if (state.selectedId) setPreviewClip(selectedClip());
       var musicName = document.getElementById('kveMusicName');
       if (musicName) musicName.textContent = state.musicFile ? state.musicFile.name : 'No background music selected';
       updateControls();
@@ -1247,6 +1250,7 @@
       state.selectedId = '';
       state.musicAssetId = '';
       state.loadedWorkspaceId = '';
+      state.editingStarted = false;
     }
     state.workspaceId = nextWorkspaceId;
     state.workspaceName = String(workspace.name || '');
