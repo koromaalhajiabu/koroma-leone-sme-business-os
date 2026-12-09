@@ -88,12 +88,13 @@
     if (!window.indexedDB) return Promise.reject(new Error('This browser does not support local project storage.'));
     state.dbPromise = new Promise(function (resolve, reject) {
       var request;
-      try { request = window.indexedDB.open('koroma-leone-video-projects', 1); }
+      try { request = window.indexedDB.open('koroma-leone-video-projects', 2); }
       catch (error) { state.dbPromise = null; reject(error); return; }
       request.onupgradeneeded = function () {
         var db = request.result;
         if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('assets')) db.createObjectStore('assets', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('versions')) db.createObjectStore('versions', { keyPath: 'id' });
       };
       request.onsuccess = function () {
         var db = request.result;
@@ -244,7 +245,10 @@
     var operation = (async function () {
       try {
         setSaveState('Saving project on this device…');
+        var versionSignature = projectVersionSignature(record);
+        record.lastVersionSignature = versionSignature;
         await dbRequest('projects', 'readwrite', 'put', record);
+        await saveProjectVersion(record, versionSignature);
         state.projectName = record.name;
         state.projectCreatedAt = record.createdAt;
         try { window.localStorage.setItem('klt-video-project:' + record.workspaceId, record.id); } catch (ignore) {}
@@ -279,6 +283,12 @@
       (project.clips || []).forEach(function (clip) { if (clip.assetId) referenced[clip.assetId] = true; });
       if (project.musicAssetId) referenced[project.musicAssetId] = true;
     });
+    var versions = (await dbRequest('versions', 'readonly', 'getAll')).filter(function (version) { return version.workspaceId === workspaceId; });
+    versions.forEach(function (version) {
+      var snapshot = version.snapshot || {};
+      (snapshot.clips || []).forEach(function (clip) { if (clip.assetId) referenced[clip.assetId] = true; });
+      if (snapshot.musicAssetId) referenced[snapshot.musicAssetId] = true;
+    });
     var assets = await dbRequest('assets', 'readonly', 'getAll');
     for (var i = 0; i < assets.length; i++) {
       var asset = assets[i];
@@ -286,6 +296,78 @@
         await dbRequest('assets', 'readwrite', 'delete', asset.id);
       }
     }
+  }
+  function projectVersionSignature(record) {
+    return JSON.stringify({
+      name: record.name,
+      clips: record.clips || [],
+      musicAssetId: record.musicAssetId || '',
+      settings: record.settings || {}
+    });
+  }
+  async function saveProjectVersion(record, signature) {
+    var existing = await dbRequest('projects', 'readonly', 'get', record.id);
+    if (existing && existing.lastVersionSignature === signature) return;
+    var version = {
+      id: makeId(),
+      workspaceId: record.workspaceId,
+      projectId: record.id,
+      projectName: record.name,
+      createdAt: new Date().toISOString(),
+      signature: signature,
+      snapshot: record
+    };
+    await dbRequest('versions', 'readwrite', 'put', version);
+    var versions = (await dbRequest('versions', 'readonly', 'getAll')).filter(function (item) {
+      return item.workspaceId === record.workspaceId && item.projectId === record.id;
+    }).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+    for (var i = 12; i < versions.length; i++) {
+      await dbRequest('versions', 'readwrite', 'delete', versions[i].id);
+    }
+  }
+  async function renderProjectVersions() {
+    var panel = document.getElementById('kveVideoEditor');
+    var list = panel && panel.querySelector('#kveVersionsList');
+    if (!list) return;
+    if (!state.projectId) {
+      list.innerHTML = '<div class="kve-empty-list">Open a saved project to view its version history.</div>';
+      return;
+    }
+    try {
+      var versions = (await dbRequest('versions', 'readonly', 'getAll')).filter(function (item) {
+        return item.workspaceId === state.workspaceId && item.projectId === state.projectId;
+      }).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+      if (!panel.isConnected) return;
+      if (!versions.length) {
+        list.innerHTML = '<div class="kve-empty-list">No earlier versions yet. The first saved project state will appear here.</div>';
+        return;
+      }
+      list.innerHTML = versions.map(function (version, index) {
+        var count = version.snapshot && version.snapshot.clips ? version.snapshot.clips.length : 0;
+        return '<div class="kve-version-row"><div><b>' + (index === 0 ? 'Latest saved version' : 'Saved version ' + (versions.length - index)) + '</b><small>' + esc(new Date(version.createdAt).toLocaleString()) + ' · ' + count + ' timeline clip(s)</small></div><button type="button" class="kve-mini" data-kve-version-restore="' + esc(version.id) + '">Restore</button></div>';
+      }).join('');
+    } catch (error) {
+      list.innerHTML = '<div class="kve-empty-list">Version history unavailable: ' + esc(error.message || 'Could not read local history.') + '</div>';
+    }
+  }
+  async function restoreProjectVersion(versionId) {
+    if (state.projectId && state.saveTimer) await saveProjectNow();
+    var version = await dbRequest('versions', 'readonly', 'get', versionId);
+    if (!version || version.workspaceId !== state.workspaceId || version.projectId !== state.projectId) {
+      throw new Error('That saved version is not available in the current business workspace.');
+    }
+    if (!window.confirm('Restore this earlier version? The current project will first be saved, and the restored state will become a new version.')) return;
+    var project = await dbRequest('projects', 'readonly', 'get', state.projectId);
+    var snapshot = Object.assign({}, version.snapshot, {
+      id: project.id,
+      workspaceId: project.workspaceId,
+      name: project.name,
+      createdAt: project.createdAt,
+      updatedAt: new Date().toISOString()
+    });
+    await restoreProject(snapshot, true);
+    await saveProjectNow();
+    status('Earlier version restored. The restored state is also saved as a new recovery point.');
   }
   function updateProjectButtons() {
     var panel = document.getElementById('kveVideoEditor');
@@ -321,6 +403,7 @@
         }).join('');
       }
       updateProjectButtons();
+      await renderProjectVersions();
     } catch (error) {
       list.innerHTML = '<div class="kve-empty-list">Project library unavailable: ' + esc(error.message || 'Local storage could not be opened.') + '</div>';
       setSaveState('Local project storage is unavailable in this browser.', true);
@@ -453,6 +536,10 @@
     if (!project || project.workspaceId !== state.workspaceId) return;
     if (!window.confirm('Delete "' + project.name + '" from this device? Original files in your Downloads folder will not be deleted.')) return;
     await dbRequest('projects', 'readwrite', 'delete', id);
+    var allVersions = await dbRequest('versions', 'readonly', 'getAll');
+    for (var vi = 0; vi < allVersions.length; vi++) {
+      if (allVersions[vi].workspaceId === state.workspaceId && allVersions[vi].projectId === id) await dbRequest('versions', 'readwrite', 'delete', allVersions[vi].id);
+    }
     if (state.projectId === id) {
       releaseCurrentMedia();
       state.projectId = '';
@@ -506,6 +593,7 @@
       '<label class="kps-field kve-project-name"><span>Current project name</span><input id="kveProjectName" maxlength="90" placeholder="Untitled video project"></label>' +
       '<div class="kve-project-actions"><button type="button" class="kps-btn soft" data-kve-library-action="duplicate" disabled>Duplicate project</button><button type="button" class="kps-btn soft" data-kve-library-action="delete" disabled>Delete current project</button></div>' +
       '<div class="kve-project-list" id="kveProjectsList"><div class="kve-empty-list">Loading saved projects…</div></div>' +
+      '<details class="kve-version-history"><summary>Version history · recover a previous save</summary><div class="kve-version-list" id="kveVersionsList"><div class="kve-empty-list">Open a project to view its saved versions.</div></div></details>' +
     '</section>' +
       '<div class="kve-workspace">' +
         '<div class="kve-preview-column">' +
@@ -552,6 +640,8 @@
       '.kve-shell{margin-top:16px}.kve-heading{align-items:center}.kve-local-note{border:1px solid #cfe8df;background:#effaf5;color:#185c47;border-radius:12px;padding:11px 13px;font-size:11px;line-height:1.6;margin:0 0 15px}.kve-workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(290px,.85fr);gap:15px;align-items:start}.kve-preview-column,.kve-controls-column{min-width:0}.kve-preview-frame{position:relative;min-height:220px;aspect-ratio:16/9;background:#0b1220;border:1px solid #26364b;border-radius:14px;overflow:hidden;display:grid;place-items:center}.kve-preview-frame video{display:block;width:100%;height:100%;max-height:520px;object-fit:contain;background:#080e19}.kve-empty-preview{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#d5deeb;text-align:center;padding:16px}.kve-empty-preview[hidden]{display:none}.kve-empty-preview span{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#0e8667;font-size:19px}.kve-empty-preview small{color:#a8b4c5}.kve-transport{display:grid;grid-template-columns:auto auto auto minmax(65px,1fr) auto;align-items:center;gap:8px;margin:10px 0;font-size:10px;color:var(--muted,#728094)}.kve-transport input{width:100%;accent-color:#0b9c72}.kve-clip-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.kve-file-button{position:relative;overflow:hidden}.kve-file-button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.kve-hint,.kve-help,.kve-disclaimer{font-size:10px;color:var(--muted,#7b8798);line-height:1.55}.kve-clip-list{display:grid;gap:8px}.kve-empty-list{padding:22px 14px;border:1px dashed var(--line,#d9e1e8);border-radius:12px;text-align:center;color:var(--muted,#78869a);font-size:11px}.kve-clip{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px;border:1px solid var(--line,#dce4e9);border-radius:12px;background:var(--surface,#fff)}.kve-clip.active{border-color:#0b9a70;box-shadow:0 0 0 2px #0b9a7012}.kve-clip-number{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--surface-2,#eef3f5);font-weight:800;font-size:12px;color:var(--ink,#25354a)}.kve-clip-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:800;color:var(--ink,#1e2c40)}.kve-clip-meta{display:block;margin-top:4px;font-size:9px;color:var(--muted,#7b8798)}.kve-clip-actions{display:flex;gap:4px}.kve-mini{border:1px solid var(--line,#dce4e9);background:var(--surface-2,#f5f7f8);color:var(--ink,#25354a);border-radius:7px;padding:6px 8px;font-size:10px;cursor:pointer}.kve-mini:disabled{opacity:.35;cursor:not-allowed}.kve-control-card{border:1px solid var(--line,#e0e6eb);border-radius:13px;padding:12px;margin-bottom:10px;background:var(--surface,#fff)}.kve-card-title{display:flex;flex-direction:column;gap:4px;margin-bottom:11px}.kve-card-title b{font-size:12px;color:var(--ink,#1e2c40)}.kve-card-title span,.kve-card-title small{font-size:10px;color:var(--muted,#7b8798);overflow-wrap:anywhere}.kve-two-inputs{display:grid;grid-template-columns:1fr 1fr;gap:9px}.kve-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}.kve-actions .kps-btn{padding:8px 9px;font-size:10px}.kve-control-card .kps-field{margin-top:9px}.kve-control-card .kps-field input[type=range]{accent-color:#0b9c72;padding:0}.kve-control-card .kps-field input[type=color]{height:38px;padding:4px}.kve-control-card .kps-field small{font-size:9px;color:var(--muted,#7b8798)}.kve-control-card .kps-field input[type=file]{font-size:10px}.kve-check{display:flex;gap:8px;align-items:center;font-size:10px;color:var(--ink,#26364b)}.kve-check input{accent-color:#0b9c72}.kve-music-name{font-size:9px;color:var(--muted,#7b8798);overflow-wrap:anywhere;margin:5px 0}.kve-export-button{width:100%;margin-top:12px;min-height:43px}.kve-progress-wrap{margin-top:12px}.kve-progress-wrap[hidden]{display:none}.kve-progress-meta{display:flex;justify-content:space-between;gap:8px;font-size:10px;color:var(--muted,#728094);margin-bottom:5px}.kve-progress-wrap progress{width:100%;height:9px;accent-color:#0b9c72}.kve-status{margin-top:10px;border-radius:9px;background:var(--surface-2,#f2f5f7);padding:9px 10px;font-size:10px;line-height:1.5;color:var(--muted,#69788d)}.kve-status.is-error{background:#fff0ee;color:#9a3028}.kve-disclaimer{margin-top:12px}.kve-shell [disabled]{opacity:.5}@media(max-width:900px){.kve-workspace{grid-template-columns:1fr}.kve-controls-column{display:grid;grid-template-columns:1fr 1fr;gap:9px}.kve-control-card{margin:0}.kve-control-card:last-child{grid-column:1/-1}}@media(max-width:600px){.kve-controls-column{grid-template-columns:1fr}.kve-control-card:last-child{grid-column:auto}.kve-transport{grid-template-columns:auto auto auto minmax(45px,1fr) auto;gap:5px}.kve-transport .kps-btn{padding:8px;font-size:9px}.kve-clip{grid-template-columns:32px minmax(0,1fr) auto;gap:7px;padding:8px}.kve-clip-number{width:30px;height:30px}.kve-mini{padding:6px}.kve-two-inputs{gap:7px}.kve-heading{align-items:flex-start;flex-direction:column}}';
     style.textContent +=
       '.kve-project-library{border:1px solid var(--line,#dce4e9);border-radius:14px;padding:13px;margin:0 0 15px;background:var(--surface,#fff)}.kve-library-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.kve-library-head>div:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}.kve-library-head b{font-size:12px;color:var(--ink,#1e2c40)}.kve-library-head small{font-size:10px;color:var(--muted,#78869a);line-height:1.4}.kve-library-actions,.kve-project-actions{display:flex;gap:6px;flex-wrap:wrap}.kve-library-actions .kps-btn,.kve-project-actions .kps-btn{font-size:10px;padding:8px 10px}.kve-project-name{margin-top:11px;max-width:480px}.kve-project-name input{font-size:12px}.kve-project-actions{margin-top:8px}.kve-project-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;max-height:230px;overflow:auto}.kve-project-card{display:flex;justify-content:space-between;align-items:center;gap:9px;min-width:0;border:1px solid var(--line,#dce4e9);border-radius:10px;padding:9px;background:var(--surface-2,#f7f9fa)}.kve-project-card.active{border-color:#0b9a70;background:#edf8f3}.kve-project-info{min-width:0}.kve-project-info b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--ink,#213047)}.kve-project-info small{display:block;margin-top:4px;font-size:9px;line-height:1.35;color:var(--muted,#7b8798)}.kve-project-card .kve-mini{flex-shrink:0}.kve-project-card .kve-project-open{border-color:#0b9a70;background:#e9f7f1;color:#0b7052}.kve-project-actions [disabled],.kve-library-actions [disabled]{opacity:.4}@media(max-width:600px){.kve-library-head{align-items:flex-start;flex-direction:column}.kve-library-actions{width:100%}.kve-library-actions .kps-btn{flex:1}.kve-project-list{grid-template-columns:1fr}.kve-project-card{padding:10px}.kve-project-name{max-width:none}}';
+    style.textContent +=
+      '.kve-version-history{margin-top:12px;border-top:1px solid var(--line,#dce4e9);padding-top:10px}.kve-version-history summary{cursor:pointer;font-size:10px;font-weight:800;color:var(--muted,#718095)}.kve-version-list{display:grid;gap:7px;margin-top:9px;max-height:190px;overflow:auto}.kve-version-row{display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid var(--line,#dce4e9);border-radius:9px;padding:8px 10px;background:var(--surface-2,#f7f9fa)}.kve-version-row b{display:block;font-size:10px;color:var(--ink,#213047)}.kve-version-row small{display:block;margin-top:4px;font-size:9px;color:var(--muted,#7b8798)}.kve-version-row .kve-mini{flex-shrink:0}';
     document.head.appendChild(style);
   }
 
@@ -1205,7 +1295,13 @@
         catch (error) { setSaveState(error.message || 'Could not duplicate this project.', true); }
         return;
       }
-      var deleteProjectButton = event.target.closest('[data-kve-project-delete]');
+      var restoreVersionButton = event.target.closest('[data-kve-version-restore]');
+      if (restoreVersionButton) {
+        try { await restoreProjectVersion(restoreVersionButton.getAttribute('data-kve-version-restore')); }
+        catch (error) { setSaveState(error.message || 'Could not restore this saved version.', true); }
+        return;
+      }
+            var deleteProjectButton = event.target.closest('[data-kve-project-delete]');
       if (deleteProjectButton) {
         try { await deleteProjectById(deleteProjectButton.getAttribute('data-kve-project-delete')); }
         catch (error) { setSaveState(error.message || 'Could not delete this project.', true); }
