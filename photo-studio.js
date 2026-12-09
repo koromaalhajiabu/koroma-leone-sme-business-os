@@ -287,6 +287,7 @@ function renderImageToImagePanel(){
   '<label class="kps-field"><span>Choose the photo to edit *</span><input type="file" id="kpsImageEditFile" accept="image/jpeg,image/png,image/webp,image/avif" required aria-label="Upload a photo for AI editing"><small class="kps-sub">JPG · PNG · WebP · AVIF · up to 20 MB</small></label>'+
   '<div id="kpsImageEditUploadStatus" class="kps-ai-status" aria-live="polite">No photo selected yet.</div>'+ 
   '<img id="kpsImageEditUploadPreview" alt="Photo selected for AI editing" hidden style="display:block;max-width:100%;max-height:260px;object-fit:contain;border:1px solid var(--line,#dce4e9);border-radius:12px;background:var(--surface-2,#f5f7f8);padding:5px">'+
+  '<div id="kpsImageEditResult" class="kps-gemini-result" hidden><b style="display:block;margin:0 0 9px">Edited result</b><img id="kpsImageEditResultPreview" alt="AI-edited photograph"><div class="kps-actions"><button class="kps-btn soft" type="button" id="kpsImageEditUndo">↶ Undo edit</button><button class="kps-btn primary" type="button" id="kpsImageEditOpen">Open in Photo Editor</button><button class="kps-btn soft" type="button" id="kpsImageEditDownload">Download result</button></div></div>'+
   '<label class="kps-field"><span>What should change in your photo? *</span><textarea name="prompt" minlength="8" maxlength="1500" required placeholder="Example: Replace the background with a modern office, keep the person exactly as they are, preserve their face and clothing, and match the lighting naturally."></textarea></label>'+
   '<label class="kps-field"><span>How strongly should AI change the photo? <b id="kpsImageEditStrengthValue">55%</b></span><input type="range" name="strength" id="kpsImageEditStrength" min="25" max="85" value="55" class="kps-slider"><small class="kps-sub">Lower keeps more of the original. Higher allows more visible changes.</small></label>'+
   '<label class="kps-field" style="display:flex;grid-template-columns:auto 1fr;align-items:start;gap:9px"><input type="checkbox" name="permission" required style="width:18px;height:18px;margin:0"><span>I own this photo or have permission to send it for AI editing.</span></label>'+
@@ -613,7 +614,7 @@ async function invokeCloudflarePhotoEdit(payload){
 }
 async function runCloudflarePhotoEdit(form){
  if(!manager())throw new Error('Only the studio owner or an authorised manager can use AI editing.');
- if(!editor.outputCanvas)throw new Error('Upload a photograph in the Editing canvas first.');
+ if(!editor.image)throw new Error('Upload a photograph in the AI Edit My Photo panel first.');
  var values=Object.fromEntries(new FormData(form).entries()),prompt=String(values.prompt||'').trim();
  if(prompt.length<8)throw new Error('Describe the changes you want in at least 8 characters.');
  if(values.permission!=='on')throw new Error('Confirm that you own the photo or have permission to edit it.');
@@ -621,20 +622,30 @@ async function runCloudflarePhotoEdit(form){
  var status=document.getElementById('kpsImageEditStatus');
  function say(t,bad){if(status){status.textContent=t;status.style.color=bad?'#b33b43':''}}
  try{
-  say('Preparing an optimised copy of your current photo…');
-  var prepared=aiOptimisedImageDataUrl(editor.outputCanvas);
+  say('Preparing an optimised copy of your uploaded photo…');
+  var sourceCanvas=editor.outputCanvas||oriented(editor.cutout||editor.image);
+  var prepared=aiOptimisedImageDataUrl(sourceCanvas);
   say('Sending the photo securely for AI editing. Keep this page open…');
   var result=await invokeCloudflarePhotoEdit({business_id:business().id,prompt:prompt,image_data_url:prepared.dataUrl,strength:Number(values.strength||55)/100});
-  var response=await fetch(result.image_data_url),blob=await response.blob();
-  var loaded=await imageFromFile(new File([blob],'koroma-ai-photo-edit.jpg',{type:blob.type||'image/jpeg'}));
+  var response=await fetch(result.image_data_url);
+  if(!response.ok)throw new Error('The edited image could not be downloaded from the secure response.');
+  var blob=await response.blob();
+  if(!blob.type||!/^image\/(png|jpeg|webp)$/.test(blob.type))throw new Error('The AI editor returned an unsupported image format.');
+  var ext=blob.type==='image/png'?'png':blob.type==='image/webp'?'webp':'jpg';
+  var loaded=await imageFromFile(new File([blob],'koroma-ai-photo-edit.'+ext,{type:blob.type}));
   takeAiSnapshot();
-  if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);
-  editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName='koroma-ai-photo-edit.jpg';editor.cutout=null;
+  /* Keep the previous object URL alive: Undo still needs the original photo. */
+  editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName='koroma-ai-photo-edit.'+ext;editor.cutout=null;
   editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;
   editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.text='';
-  editor.maskCanvas=null;editor.maskHasEdits=false;clearRetouchHistory();drawEditor();syncEditorControls();
-  var undo=document.getElementById('kpsUndoAi');if(undo)undo.disabled=false;
-  say('AI edit applied. Review the result on the canvas. Use Undo AI edit if needed, then export or save it.');
+  editor.maskCanvas=null;editor.maskHasEdits=false;clearRetouchHistory();editor.outputCanvas=null;
+  var resultPreview=document.getElementById('kpsImageEditResultPreview'),resultBox=document.getElementById('kpsImageEditResult'),undoButton=document.getElementById('kpsImageEditUndo');
+  if(resultPreview)resultPreview.src=editor.imageUrl;
+  if(resultBox)resultBox.hidden=false;
+  if(undoButton)undoButton.disabled=false;
+  drawEditor();syncEditorControls();
+  say('AI edit complete. Review the result below. Undo restores your original photo; Open in Photo Editor lets you continue retouching and export.');
+  await refreshFreePhotoStudioQuota();
  }catch(e){say(e.message||'AI photo editing failed.',true);throw e}
  finally{if(button){button.disabled=false;button.textContent='✦ Apply AI edits to my photo'}}
 }
@@ -683,8 +694,15 @@ async function runPhotoStudioAi(form){
 }
 function undoLastAiEdit(){
  var previous=editor.aiHistory.pop();if(!previous)return;
- Object.assign(editor,previous);drawEditor();syncEditorControls();
+ var currentUrl=editor.imageUrl;
+ if(currentUrl&&currentUrl!==previous.imageUrl){try{URL.revokeObjectURL(currentUrl)}catch(e){}}
+ Object.assign(editor,previous);editor.outputCanvas=null;drawEditor();syncEditorControls();
  var undo=document.getElementById('kpsUndoAi');if(undo)undo.disabled=!editor.aiHistory.length;
+ var preview=document.getElementById('kpsImageEditResultPreview'),box=document.getElementById('kpsImageEditResult');
+ if(preview)preview.src=editor.imageUrl||'';
+ if(box)box.hidden=!editor.aiHistory.length;
+ var editUndo=document.getElementById('kpsImageEditUndo');if(editUndo)editUndo.disabled=!editor.aiHistory.length;
+ var status=document.getElementById('kpsImageEditStatus');if(status)status.textContent='Undo complete. Your previous photograph has been restored.';
  setAiStatus('The previous photograph has been restored in the editor.');
 }
 async function loadSegmentation(){
@@ -775,6 +793,9 @@ function wire(target){
  target.addEventListener('click',async function(ev){
   var generateFreeImage=ev.target.closest('#kpsFreeImageGenerate');
   if(generateFreeImage){ev.preventDefault();if(busy)return;busy=true;generateFreeImage.disabled=true;generateFreeImage.textContent='Generating image…';try{await generateFreePhotoStudioImage()}catch(error){setFreeGeminiStatus(error.message||'Image generation failed.',true);notify(error.message||'Image generation failed.',true)}finally{busy=false;await refreshFreePhotoStudioQuota();if(generateFreeImage.disabled!==true){generateFreeImage.disabled=false;generateFreeImage.textContent='✦ Generate AI Image'}}return}
+  if(ev.target.closest('#kpsImageEditUndo')){ev.preventDefault();undoLastAiEdit();return}
+  if(ev.target.closest('#kpsImageEditOpen')){ev.preventDefault();activeTab='editor';await render();notify('AI-edited photo opened in the Photo Editor.');return}
+  if(ev.target.closest('#kpsImageEditDownload')){ev.preventDefault();if(editor.imageUrl){var editDownload=document.createElement('a');editDownload.href=editor.imageUrl;editDownload.download='koroma-leone-ai-edited-photo.'+(editor.fileName&&editor.fileName.endsWith('.png')?'png':editor.fileName&&editor.fileName.endsWith('.webp')?'webp':'jpg');document.body.appendChild(editDownload);editDownload.click();editDownload.remove()}return}
   var useFreeImage=ev.target.closest('#kpsFreeImageUse');
   if(useFreeImage){ev.preventDefault();if(busy)return;busy=true;useFreeImage.disabled=true;try{await useFreePhotoStudioImage()}catch(error){setFreeGeminiStatus(error.message||'Could not open the generated image.',true);notify(error.message||'Could not open the generated image.',true)}finally{busy=false;useFreeImage.disabled=false}return}
   var downloadFreeImage=ev.target.closest('#kpsFreeImageDownload');
@@ -845,7 +866,7 @@ function wire(target){
  target.addEventListener('change',async function(ev){
   var el=ev.target;
   if(el.matches('#kpsAiOperation')){var mode=el.value;var help=target.querySelector('#kpsAiPrompt');if(help){var examples={generative_edit:'Describe the full image edit you need. State what must stay unchanged.',background_replacement:'Replace the background with a realistic location of your choice. Preserve the person, clothing, pose, lighting and proportions.',object_removal:'Remove the unwanted object cleanly and reconstruct the background naturally. Keep the rest of the image unchanged.',photo_restoration:'Restore fading, scratches, dust and age damage. Preserve the original person, facial features, clothing and historical character.',portrait_retouch:'Apply subtle professional portrait retouching: natural skin texture, balanced exposure, controlled highlights and realistic colour. Do not alter identity or facial structure.',product_enhancement:'Create a clean commercial product photograph with accurate shape, colour, material, natural shadows and a professional background.'};help.placeholder=examples[mode]||help.placeholder;}return}
-  if(el.matches('#kpsEditorFile,#kpsImageEditFile')){try{var f=el.files&&el.files[0];if(!f)return;if(f.size>20*1024*1024)throw new Error('Choose an image smaller than 20 MB.');if(!/^image\/(jpeg|png|webp|avif)$/.test(f.type))throw new Error('Use a JPG, PNG, WebP or AVIF image.');var loaded=await imageFromFile(f);if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);if(editor.aiReferenceUrl)URL.revokeObjectURL(editor.aiReferenceUrl);editor.aiReference=null;editor.aiReferenceUrl='';editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=f.name;var uploadStatus=document.getElementById('kpsImageEditUploadStatus');if(uploadStatus)uploadStatus.textContent='Photo ready: '+f.name+' · '+Math.round(f.size/1024)+' KB';var uploadPreview=document.getElementById('kpsImageEditUploadPreview');if(uploadPreview){uploadPreview.src=editor.imageUrl;uploadPreview.hidden=false;}editor.showOriginal=false;editor.cutout=null;editor.maskCanvas=null;editor.maskHasEdits=false;editor.maskLastPoint=null;editor.aiHistory=[];editor.activeVideoJob=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.text='';clearRetouchHistory();drawEditor();syncEditorControls();editorStatus('Photo loaded locally. Adjust the image or remove the portrait background.');}catch(e){notify(e.message,true)}return}
+  if(el.matches('#kpsEditorFile,#kpsImageEditFile')){try{var f=el.files&&el.files[0];if(!f)return;if(f.size>20*1024*1024)throw new Error('Choose an image smaller than 20 MB.');if(!/^image\/(jpeg|png|webp|avif)$/.test(f.type))throw new Error('Use a JPG, PNG, WebP or AVIF image.');var loaded=await imageFromFile(f);var oldImageUrls=[editor.imageUrl].concat(editor.aiHistory.map(function(snapshot){return snapshot.imageUrl})).filter(Boolean);if(editor.aiReferenceUrl)URL.revokeObjectURL(editor.aiReferenceUrl);oldImageUrls.forEach(function(url){try{URL.revokeObjectURL(url)}catch(e){}});editor.aiReference=null;editor.aiReferenceUrl='';editor.image=loaded.img;editor.imageUrl=loaded.url;editor.outputCanvas=null;editor.aiHistory=[];editor.fileName=f.name;var uploadStatus=document.getElementById('kpsImageEditUploadStatus');if(uploadStatus)uploadStatus.textContent='Photo ready: '+f.name+' · '+Math.round(f.size/1024)+' KB';var uploadPreview=document.getElementById('kpsImageEditUploadPreview');if(uploadPreview){uploadPreview.src=editor.imageUrl;uploadPreview.hidden=false;}editor.showOriginal=false;editor.cutout=null;editor.maskCanvas=null;editor.maskHasEdits=false;editor.maskLastPoint=null;editor.activeVideoJob=null;var editResultBox=document.getElementById('kpsImageEditResult');if(editResultBox)editResultBox.hidden=true;var editUndoButton=document.getElementById('kpsImageEditUndo');if(editUndoButton)editUndoButton.disabled=true;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.text='';clearRetouchHistory();drawEditor();syncEditorControls();editorStatus('Photo loaded locally. Adjust the image or remove the portrait background.');}catch(e){notify(e.message,true)}return}
   if(el.matches('#kpsAiReferenceFile')){try{var rf=el.files&&el.files[0];if(!rf)return;if(rf.size>20*1024*1024)throw new Error('Choose a reference photo smaller than 20 MB.');if(!/^image\/(jpeg|png|webp)$/.test(rf.type))throw new Error('Use a JPG, PNG or WebP reference photo.');var refLoaded=await imageFromFile(rf);if(editor.aiReferenceUrl)URL.revokeObjectURL(editor.aiReferenceUrl);editor.aiReference=refLoaded.img;editor.aiReferenceUrl=refLoaded.url;setAiStatus('Reference photograph loaded. AI edits can use it as a scene or style reference.');}catch(e){notify(e.message,true)}return}
   if(el.matches('#kpsBgFile')){try{var bf=el.files&&el.files[0];if(!bf)return;var bg=await imageFromFile(bf);if(editor.bgUrl)URL.revokeObjectURL(editor.bgUrl);editor.bgImage=bg.img;editor.bgUrl=bg.url;var mode=target.querySelector('#kpsBgMode');if(mode)mode.value='custom';drawEditor();editorStatus('Custom location background loaded. Remove the portrait background to composite it behind the subject.');}catch(e){notify(e.message,true)}return}
   if(el.matches('[data-kps-adjust]')){var key=el.dataset.kpsAdjust;editor[key]=Number(el.value);var val=target.querySelector('#kpsVal'+key);if(val)val.textContent=el.value+(key==='brightness'||key==='contrast'||key==='saturation'?'%':'');drawEditor();return}
