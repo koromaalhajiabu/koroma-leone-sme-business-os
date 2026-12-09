@@ -167,7 +167,7 @@
       watermarkColor: val('kveWatermarkColor', '#ffffff'),
       watermarkOpacity: Number(val('kveWatermarkOpacity', 80)),
       fps: val('kveFps', '30'),
-      quality: val('kveQuality', 'standard'), speed: val('kveSpeed', '1'), rotation: val('kveRotation', '0'), mirror: checked('kveMirror'), brightness: val('kveBrightness', '100'), contrast: val('kveContrast', '100'), saturation: val('kveSaturation', '100'), effect: val('kveEffect', 'none'), fadeIn: checked('kveFadeIn'), fadeOut: checked('kveFadeOut')
+      quality: val('kveQuality', 'standard'), speed: val('kveSpeed', '1'), rotation: val('kveRotation', '0'), mirror: checked('kveMirror'), brightness: val('kveBrightness', '100'), contrast: val('kveContrast', '100'), saturation: val('kveSaturation', '100'), effect: val('kveEffect', 'none'), fadeIn: checked('kveFadeIn'), fadeOut: checked('kveFadeOut'), chromaEnabled: checked('kveChromaEnabled'), chromaTolerance: Number(val('kveChromaTolerance',55)), chromaColor: val('kveChromaColor','#183b68'), chromaKeyColor: val('kveChromaKeyColor','#00ff00')
     };
   }
   function applyProjectSettings(settings) {
@@ -191,14 +191,14 @@
       kveWatermarkColor: settings.watermarkColor || '#ffffff',
       kveWatermarkOpacity: settings.watermarkOpacity == null ? 80 : settings.watermarkOpacity,
       kveFps: settings.fps || '30',
-      kveQuality: settings.quality || 'standard', kveSpeed: settings.speed || '1', kveRotation: settings.rotation || '0', kveBrightness: settings.brightness == null ? 100 : settings.brightness, kveContrast: settings.contrast == null ? 100 : settings.contrast, kveSaturation: settings.saturation == null ? 100 : settings.saturation, kveEffect: settings.effect || 'none'
+      kveQuality: settings.quality || 'standard', kveSpeed: settings.speed || '1', kveRotation: settings.rotation || '0', kveBrightness: settings.brightness == null ? 100 : settings.brightness, kveContrast: settings.contrast == null ? 100 : settings.contrast, kveSaturation: settings.saturation == null ? 100 : settings.saturation, kveEffect: settings.effect || 'none', kveChromaTolerance: settings.chromaTolerance == null ? 55 : settings.chromaTolerance, kveChromaColor: settings.chromaColor || '#183b68', kveChromaKeyColor: settings.chromaKeyColor || '#00ff00'
     };
     Object.keys(fields).forEach(function (id) {
       var el = panel.querySelector('#' + id);
       if (el) el.value = fields[id];
     });
     var mute = panel.querySelector('#kveMuteOriginal');
-    if (mute) mute.checked = !!settings.muteOriginal; ['kveMirror','kveFadeIn','kveFadeOut'].forEach(function(id){var el=panel.querySelector('#'+id);if(el)el.checked=!!settings[{kveMirror:'mirror',kveFadeIn:'fadeIn',kveFadeOut:'fadeOut'}[id]];});
+    if (mute) mute.checked = !!settings.muteOriginal; ['kveMirror','kveFadeIn','kveFadeOut','kveChromaEnabled'].forEach(function(id){var el=panel.querySelector('#'+id);if(el)el.checked=!!settings[{kveMirror:'mirror',kveFadeIn:'fadeIn',kveFadeOut:'fadeOut',kveChromaEnabled:'chromaEnabled'}[id]];});
     ['kveTitleSize', 'kveOriginalVolume', 'kveMusicVolume', 'kveWatermarkOpacity', 'kveBrightness', 'kveContrast', 'kveSaturation'].forEach(function (id) {
       var el = panel.querySelector('#' + id);
       var label = panel.querySelector('#' + id + 'Value');
@@ -651,6 +651,7 @@
           '<div class="kve-transport"><button type="button" class="kps-btn soft" data-kve-action="play" data-kve-export-control>▶ Play</button><button type="button" class="kps-btn soft" data-kve-action="pause" data-kve-export-control>Ⅱ Pause</button><span id="kveCurrentTime">0:00.0</span><input id="kveSeek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Preview position" disabled><span id="kveClipEnd">0:00.0</span></div>' +
           '<div class="kve-clip-toolbar"><label class="kps-btn primary kve-file-button">＋ Add video clips<input id="kveFiles" type="file" accept="video/*,application/mp4,.mp4,.m4v,.webm,.mov,.ogg,.ogv,.3gp,.3g2" multiple></label><button type="button" class="kps-btn soft" data-kve-action="clear" data-kve-export-control>Clear timeline</button><span class="kve-hint">MP4 · WebM · MOV* · OGG · up to 150 MB per file</span></div>' +
           '<div class="kve-clip-list" id="kveClipList"><div class="kve-empty-list">No clips added. Select Add video clips to start a project.</div></div>' +
+          '<section class="kve-timeline"><div class="kve-timeline-head"><b>Multi-track timeline</b><small>Video · Music · Subtitles</small></div><div class="kve-timeline-ruler" id="kveTimelineRuler">00:00</div><div class="kve-timeline-row"><b>VIDEO 1</b><div class="kve-timeline-lane" id="kveVideoLane"></div></div><div class="kve-timeline-row"><b>AUDIO 1</b><div class="kve-timeline-lane" id="kveAudioLane"></div></div><div class="kve-timeline-row"><b>SUBTITLES</b><div class="kve-timeline-lane" id="kveCaptionLane"></div></div></section>' +
         '</div>' +
         '<aside class="kve-controls-column">' +
           '<section class="kve-control-card"><div class="kve-card-title"><b>Selected clip</b><span id="kveSelectedName">No clip selected</span></div>' +
@@ -678,6 +679,7 @@
             '<label class="kps-field"><span>Contrast</span><input id="kveContrast" type="range" min="50" max="150" value="100"><small id="kveContrastValue">100%</small></label>' +
             '<label class="kps-field"><span>Saturation</span><input id="kveSaturation" type="range" min="0" max="200" value="100"><small id="kveSaturationValue">100%</small></label>' +
             '<label class="kps-field"><span>Colour effect</span><select id="kveEffect"><option value="none">Original</option><option value="grayscale">Black and white</option><option value="sepia">Sepia</option><option value="vintage">Vintage</option><option value="cool">Cool tone</option><option value="warm">Warm tone</option></select></label>' +
+            '<div class="kve-chroma-box"><b>Green-screen / chroma key</b><label class="kve-check"><input id="kveChromaEnabled" type="checkbox"> Replace keyed pixels with a solid colour</label><div class="kve-two-inputs"><label class="kps-field"><span>Key colour</span><input id="kveChromaKeyColor" type="color" value="#00ff00"></label><label class="kps-field"><span>Replacement colour</span><input id="kveChromaColor" type="color" value="#183b68"></label></div><label class="kps-field"><span>Key sensitivity</span><input id="kveChromaTolerance" type="range" min="15" max="130" value="55"><small id="kveChromaToleranceValue">55</small></label><small>Works best with evenly lit green backgrounds. Replaces the selected colour with a solid colour, not another video or image.</small></div>' +
             '<div class="kve-two-inputs"><label class="kve-check"><input id="kveFadeIn" type="checkbox"> Fade in</label><label class="kve-check"><input id="kveFadeOut" type="checkbox"> Fade out</label></div>' +
           '</section>' +
           '<section class="kve-control-card"><div class="kve-card-title"><b>Audio mix</b><small>Control source audio and optional music</small></div>' +
@@ -739,6 +741,12 @@
       list.innerHTML = '<div class="kve-empty-list">No clips added. Select Add video clips to start a project.</div>';
       return;
     }
+    var timelineMax=state.clips.reduce(function(sum,c){return sum+Math.max(0,c.end-c.start);},0);
+    var videoLane=panel.querySelector('#kveVideoLane'),audioLane=panel.querySelector('#kveAudioLane'),captionLane=panel.querySelector('#kveCaptionLane'),ruler=panel.querySelector('#kveTimelineRuler');
+    if(ruler)ruler.textContent='00:00 — '+formatTime(timelineMax);
+    if(videoLane)videoLane.innerHTML=state.clips.map(function(c,i){var d=Math.max(.1,c.end-c.start),w=timelineMax?Math.max(2,d/timelineMax*100):100;return '<button type="button" class="kve-timeline-block video '+(c.id===state.selectedId?'active':'')+'" style="width:'+w+'%" data-kve-select="'+esc(c.id)+'" title="'+esc(c.name)+'">'+(i+1)+'. '+esc(c.name.slice(0,18))+'</button>';}).join('')||'<span class="kve-timeline-empty">No video clips</span>';
+    if(audioLane)audioLane.innerHTML=state.musicFile?'<span class="kve-timeline-block audio" style="width:100%">♫ '+esc(state.musicFile.name)+'</span>':'<span class="kve-timeline-empty">No background music loaded</span>';
+    if(captionLane)captionLane.innerHTML=(state.captions||[]).map(function(c){var left=timelineMax?Math.max(0,Math.min(100,c.start/timelineMax*100)):0,w=timelineMax?Math.max(1,Math.min(100-left,(c.end-c.start)/timelineMax*100)):5;return '<span class="kve-timeline-block caption" style="left:'+left+'%;width:'+w+'%" title="'+esc(c.text)+'">'+esc(c.text.slice(0,14))+'</span>';}).join('')||'<span class="kve-timeline-empty">No subtitle cues</span>';
     var cueList=panel.querySelector('#kveCaptionList');
     if(cueList)cueList.innerHTML=(state.captions||[]).length?state.captions.map(function(c){return '<div class="kve-caption-row"><span>'+esc(c.text)+' <small>'+formatTime(c.start)+'–'+formatTime(c.end)+'</small></span><button type="button" class="kve-mini" data-kve-caption-delete="'+esc(c.id)+'">×</button></div>';}).join(''):'<div class="kve-empty-list">No subtitle cues yet.</div>';
     list.innerHTML = state.clips.map(function (clip, index) {
@@ -1084,7 +1092,7 @@
       text: panel.querySelector('#kveWatermarkText').value || '',
       position: panel.querySelector('#kveWatermarkPosition').value || 'bottom-right',
       colour: panel.querySelector('#kveWatermarkColor').value || '#ffffff',
-      opacity: Number(panel.querySelector('#kveWatermarkOpacity').value || 80) / 100, brightness: Number(panel.querySelector('#kveBrightness').value || 100), contrast: Number(panel.querySelector('#kveContrast').value || 100), saturation: Number(panel.querySelector('#kveSaturation').value || 100), effect: panel.querySelector('#kveEffect').value || 'none', rotation: Number(panel.querySelector('#kveRotation').value || 0), mirror: panel.querySelector('#kveMirror').checked, fadeIn: panel.querySelector('#kveFadeIn').checked, fadeOut: panel.querySelector('#kveFadeOut').checked
+      opacity: Number(panel.querySelector('#kveWatermarkOpacity').value || 80) / 100, brightness: Number(panel.querySelector('#kveBrightness').value || 100), contrast: Number(panel.querySelector('#kveContrast').value || 100), saturation: Number(panel.querySelector('#kveSaturation').value || 100), effect: panel.querySelector('#kveEffect').value || 'none', rotation: Number(panel.querySelector('#kveRotation').value || 0), mirror: panel.querySelector('#kveMirror').checked, fadeIn: panel.querySelector('#kveFadeIn').checked, fadeOut: panel.querySelector('#kveFadeOut').checked, chromaEnabled: panel.querySelector('#kveChromaEnabled').checked, chromaTolerance: Number(panel.querySelector('#kveChromaTolerance').value||55), chromaColor: panel.querySelector('#kveChromaColor').value||'#183b68', chromaKeyColor: panel.querySelector('#kveChromaKeyColor').value||'#00ff00'
     };
   }
 
@@ -1123,6 +1131,17 @@
     }
 
     ctx.restore();
+    if (branding && branding.chromaEnabled) {
+      try {
+        var frame=ctx.getImageData(0,0,canvas.width,canvas.height),pixels=frame.data;
+        var key=branding.chromaKeyColor||'#00ff00',target=branding.chromaColor||'#183b68';
+        var kr=parseInt(key.slice(1,3),16),kg=parseInt(key.slice(3,5),16),kb=parseInt(key.slice(5,7),16);
+        var tr=parseInt(target.slice(1,3),16),tg=parseInt(target.slice(3,5),16),tb=parseInt(target.slice(5,7),16);
+        var tolerance=Number(branding.chromaTolerance||55)*2.2;
+        for(var px=0;px<pixels.length;px+=4){var dr=pixels[px]-kr,dg=pixels[px+1]-kg,db=pixels[px+2]-kb;var distance=Math.sqrt(dr*dr+dg*dg+db*db);if(distance<tolerance){var mix=distance/tolerance;pixels[px]=Math.round(tr*(1-mix)+pixels[px]*mix);pixels[px+1]=Math.round(tg*(1-mix)+pixels[px+1]*mix);pixels[px+2]=Math.round(tb*(1-mix)+pixels[px+2]*mix);}}
+        ctx.putImageData(frame,0,0);
+      } catch(chromaError) {}
+    }
     var caption = String(title || '').trim();
     (captionCues || []).forEach(function(cue){
       if ((elapsedGlobal || 0) < Number(cue.start) || (elapsedGlobal || 0) >= Number(cue.end)) return;
