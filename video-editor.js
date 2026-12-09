@@ -46,11 +46,18 @@
     state.exporting = !!active;
     var panel = document.getElementById('kveVideoEditor');
     if (!panel) return;
-    panel.querySelectorAll('[data-kve-export-control]').forEach(function (el) {
-      el.disabled = !!active;
+    panel.querySelectorAll('button,input,select').forEach(function (el) {
+      if (active) {
+        el.dataset.kvePreviousDisabled = el.disabled ? 'yes' : 'no';
+        el.disabled = true;
+      } else if (el.dataset.kvePreviousDisabled) {
+        el.disabled = el.dataset.kvePreviousDisabled === 'yes';
+        delete el.dataset.kvePreviousDisabled;
+      }
     });
     var progress = panel.querySelector('#kveProgressWrap');
     if (progress) progress.hidden = !active;
+    if (!active) updateControls();
   }
   function panelMarkup() {
     return '<section class="kps-panel kve-shell" id="kveVideoEditor">' +
@@ -197,13 +204,9 @@
     var inputFiles = Array.from(files || []);
     if (!inputFiles.length) return;
     if (state.clips.length + inputFiles.length > 12) throw new Error('A project can contain up to 12 clips. Add the remaining videos after removing a clip.');
-    var total = state.clips.reduce(function (sum, clip) {
-      if (sum.urlsSeen && sum.urlsSeen[clip.url]) return sum;
-      return sum + (clip.file ? clip.file.size : 0);
-    }, 0);
+    var total = 0;
     var seen = {};
     state.clips.forEach(function (clip) { seen[clip.url] = true; });
-    total = 0;
     Object.keys(seen).forEach(function (url) {
       var existing = state.clips.find(function (clip) { return clip.url === url; });
       if (existing && existing.file) total += existing.file.size;
@@ -751,5 +754,14 @@
     }
   }
 
-  window.KoromaVideoEditor = { render: render, mount: mount };
+  function unmount() {
+    if (!state.boundPanel) return;
+    var preview = state.boundPanel.querySelector('#kvePreview');
+    if (preview) {
+      try { preview.pause(); preview.removeAttribute('src'); preview.load(); } catch (ignore) {}
+    }
+    state.boundPanel = null;
+  }
+
+  window.KoromaVideoEditor = { render: render, mount: mount, unmount: unmount };
 })();
