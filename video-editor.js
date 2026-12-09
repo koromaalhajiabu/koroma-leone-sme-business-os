@@ -84,7 +84,7 @@
           '<section class="kve-control-card"><div class="kve-card-title"><b>Audio mix</b><small>Control source audio and optional music</small></div>' +
             '<label class="kve-check"><input id="kveMuteOriginal" type="checkbox"> Mute original clip audio</label>' +
             '<label class="kps-field"><span>Original audio volume</span><input id="kveOriginalVolume" type="range" min="0" max="100" value="100"><small id="kveOriginalVolumeValue">100%</small></label>' +
-            '<label class="kps-field"><span>Background music file</span><input id="kveMusic" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg"></label>' +
+            '<label class="kps-field"><span>Background music file</span><input id="kveMusic" type="file" accept="audio/*,video/mp4,application/mp4,.mp3,.m4a,.wav,.ogg,.aac,.mp4"></label>' +
             '<div class="kve-music-name" id="kveMusicName">No background music selected</div>' +
             '<label class="kps-field"><span>Music volume</span><input id="kveMusicVolume" type="range" min="0" max="100" value="25"><small id="kveMusicVolumeValue">25%</small></label>' +
           '</section>' +
@@ -208,6 +208,17 @@
     return /^video\//.test(mime) || mime === 'application/mp4' ||
       (knownExtension && (!mime || mime === 'application/octet-stream' || mime === 'binary/octet-stream'));
   }
+
+  function isSupportedAudioFile(file) {
+    var mime = String(file && file.type || '').toLowerCase().split(';')[0].trim();
+    var name = String(file && file.name || '').toLowerCase();
+    var extension = /\.(mp3|m4a|wav|wave|ogg|oga|opus|aac|mp4)$/i.test(name);
+    // Android may label audio-only MP4/M4A files as video/mp4, application/mp4 or octet-stream.
+    return /^audio\//.test(mime) || mime === 'application/mp4' ||
+      (mime === 'video/mp4' && /\.mp4$/i.test(name)) ||
+      (extension && (!mime || mime === 'application/octet-stream' || mime === 'binary/octet-stream'));
+  }
+
 
   async function addFiles(files) {
     if (state.exporting) return;
@@ -677,15 +688,15 @@
       if (el.id === 'kveMusic') {
         var file = el.files && el.files[0];
         if (!file) return;
-        if (!/^audio\//.test(file.type) && !/\.(mp3|m4a|wav|ogg|aac)$/i.test(file.name)) {
-          status('Choose an MP3, M4A, WAV or OGG audio file.', true);
+        if (!isSupportedAudioFile(file)) {
+          status('Choose an MP3, M4A, WAV, OGG, AAC or audio-only MP4 file.', true);
           return;
         }
         if (state.musicUrl) URL.revokeObjectURL(state.musicUrl);
         state.musicFile = file;
         state.musicUrl = URL.createObjectURL(file);
         panel.querySelector('#kveMusicName').textContent = file.name;
-        status('Background music selected. Its mix level can be changed before export.');
+        status(/\\.mp4$/i.test(file.name) ? 'MP4 audio selected. The file must contain a supported audio track (such as AAC) for the browser to mix it during export.' : 'Background music selected. Its mix level can be changed before export.');
         return;
       }
       if (el.id === 'kveOriginalVolume') panel.querySelector('#kveOriginalVolumeValue').textContent = el.value + '%';
