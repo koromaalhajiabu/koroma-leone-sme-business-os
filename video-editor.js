@@ -552,17 +552,7 @@
       updateProjectButtons();
       setSaveState('Project deleted from this device.');
     }
-    var remaining = await allProjects();
-    var referenced = {};
-    remaining.forEach(function (item) {
-      (item.clips || []).forEach(function (clip) { if (clip.assetId) referenced[clip.assetId] = true; });
-      if (item.musicAssetId) referenced[item.musicAssetId] = true;
-    });
-    var storedAssets = await dbRequest('assets', 'readonly', 'getAll');
-    for (var a = 0; a < storedAssets.length; a++) {
-      var asset = storedAssets[a];
-      if (asset.workspaceId === state.workspaceId && !referenced[asset.id]) await dbRequest('assets', 'readwrite', 'delete', asset.id);
-    }
+    await cleanupOrphanAssets(state.workspaceId);
     await renderProjectLibrary();
   }
   async function initializeWorkspace() {
