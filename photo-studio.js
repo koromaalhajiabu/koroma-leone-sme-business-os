@@ -645,9 +645,8 @@ async function runCloudflarePhotoEdit(form){
   if(undoButton)undoButton.disabled=false;
   drawEditor();syncEditorControls();
   say('AI edit complete. Review the result below. Undo restores your original photo; Open in Photo Editor lets you continue retouching and export.');
-  await refreshFreePhotoStudioQuota();
  }catch(e){say(e.message||'AI photo editing failed.',true);throw e}
- finally{if(button){button.disabled=false;button.textContent='✦ Apply AI edits to my photo'}}
+ finally{if(button){button.disabled=false;button.textContent='✦ Apply AI edits to my photo'}await refreshFreePhotoStudioQuota();}
 }
 async function runPhotoStudioAi(form){
  if(AI_EDITING_PAUSED)throw new Error('AI editing is temporarily paused because the connected API account has no available credits. Use the local Photo Studio tools instead.');
@@ -771,7 +770,7 @@ async function render(){
    if(aiSelection&&AI_EDITING_PAUSED){aiSelection.disabled=true;aiSelection.setAttribute('aria-disabled','true')}
   }
   wire(target);
-  if(activeTab==='shoots'){refreshFreePhotoStudioQuota();}
+  if(activeTab==='editor'){refreshFreePhotoStudioQuota();}
   if(activeTab==='editor'){drawEditor();syncEditorControls();}
  }catch(e){
   target.innerHTML='<div class="kps-loading"><b>Photo Studio could not open</b><p>'+esc(e.message||'Unable to load this workspace.')+'</p><button class="kps-btn primary" type="button" id="kpsRetry">Retry</button></div>';
