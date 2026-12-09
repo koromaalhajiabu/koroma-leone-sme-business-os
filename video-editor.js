@@ -14,7 +14,19 @@
     exporting: false,
     recorder: null,
     rafId: 0,
-    previewObject: null
+    previewObject: null,
+    projectId: '',
+    projectName: '',
+    projectCreatedAt: '',
+    workspaceId: '',
+    workspaceName: '',
+    loadedWorkspaceId: '',
+    dbPromise: null,
+    saveTimer: 0,
+    saving: false,
+    saveAgain: false,
+    loadingProject: false,
+    musicAssetId: ''
   };
 
   function esc(value) {
@@ -59,10 +71,396 @@
     if (progress) progress.hidden = !active;
     if (!active) updateControls();
   }
+  function storageKey() {
+    return 'klt-video-project:' + state.workspaceId;
+  }
+  function setSaveState(message, bad) {
+    var panel = document.getElementById('kveVideoEditor');
+    var label = panel && panel.querySelector('#kveSaveState');
+    if (!label) return;
+    label.textContent = message;
+    label.classList.toggle('is-error', !!bad);
+  }
+  function openProjectDb() {
+    if (state.dbPromise) return state.dbPromise;
+    if (!window.indexedDB) return Promise.reject(new Error('This browser does not support local project storage.'));
+    state.dbPromise = new Promise(function (resolve, reject) {
+      var request;
+      try { request = window.indexedDB.open('koroma-leone-video-projects', 1); }
+      catch (error) { state.dbPromise = null; reject(error); return; }
+      request.onupgradeneeded = function () {
+        var db = request.result;
+        if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('assets')) db.createObjectStore('assets', { keyPath: 'id' });
+      };
+      request.onsuccess = function () {
+        var db = request.result;
+        db.onversionchange = function () { db.close(); state.dbPromise = null; };
+        resolve(db);
+      };
+      request.onerror = function () { state.dbPromise = null; reject(request.error || new Error('Could not open local video storage.')); };
+      request.onblocked = function () { state.dbPromise = null; reject(new Error('Local video storage is busy in another tab. Close duplicate SME Business OS tabs and try again.')); };
+    });
+    return state.dbPromise;
+  }
+  function dbRequest(storeName, mode, method, value) {
+    return openProjectDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx;
+        try {
+          tx = db.transaction([storeName], mode);
+          var store = tx.objectStore(storeName);
+          var request = method === 'getAll' ? store.getAll() : method === 'get' ? store.get(value) : method === 'delete' ? store.delete(value) : store.put(value);
+          request.onsuccess = function () { resolve(request.result); };
+          request.onerror = function () { reject(request.error || new Error('Local project storage request failed.')); };
+          tx.onerror = function () { reject(tx.error || new Error('Local project storage transaction failed.')); };
+          tx.onabort = function () { reject(tx.error || new Error('Local project storage transaction was cancelled.')); };
+        } catch (error) { reject(error); }
+      });
+    });
+  }
+  function allProjects() {
+    return dbRequest('projects', 'readonly', 'getAll').then(function (rows) {
+      return (rows || []).filter(function (row) { return row.workspaceId === state.workspaceId; })
+        .sort(function (a, b) { return String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); });
+    });
+  }
+  function defaultProjectName() {
+    return 'Video project ' + new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  function ensureProject() {
+    if (state.projectId) return;
+    state.projectId = makeId();
+    state.projectCreatedAt = new Date().toISOString();
+    state.projectName = state.projectName || defaultProjectName();
+    try { window.localStorage.setItem(storageKey(), state.projectId); } catch (ignore) {}
+  }
+  function projectSettings() {
+    var panel = document.getElementById('kveVideoEditor');
+    if (!panel) return {};
+    function val(id, fallback) { var el = panel.querySelector('#' + id); return el ? el.value : fallback; }
+    function checked(id) { var el = panel.querySelector('#' + id); return !!(el && el.checked); }
+    return {
+      title: val('kveTitle', ''),
+      titlePosition: val('kveTitlePosition', 'bottom'),
+      titleColor: val('kveTitleColor', '#ffffff'),
+      titleSize: Number(val('kveTitleSize', 44)),
+      muteOriginal: checked('kveMuteOriginal'),
+      originalVolume: Number(val('kveOriginalVolume', 100)),
+      musicVolume: Number(val('kveMusicVolume', 25)),
+      resolution: val('kveResolution', '720'),
+      transition: val('kveTransition', 'none')
+    };
+  }
+  function applyProjectSettings(settings) {
+    var panel = document.getElementById('kveVideoEditor');
+    if (!panel) return;
+    settings = settings || {};
+    var fields = {
+      kveTitle: settings.title || '',
+      kveTitlePosition: settings.titlePosition || 'bottom',
+      kveTitleColor: settings.titleColor || '#ffffff',
+      kveTitleSize: settings.titleSize || 44,
+      kveOriginalVolume: settings.originalVolume == null ? 100 : settings.originalVolume,
+      kveMusicVolume: settings.musicVolume == null ? 25 : settings.musicVolume,
+      kveResolution: settings.resolution || '720',
+      kveTransition: settings.transition || 'none'
+    };
+    Object.keys(fields).forEach(function (id) {
+      var el = panel.querySelector('#' + id);
+      if (el) el.value = fields[id];
+    });
+    var mute = panel.querySelector('#kveMuteOriginal');
+    if (mute) mute.checked = !!settings.muteOriginal;
+    ['kveTitleSize', 'kveOriginalVolume', 'kveMusicVolume'].forEach(function (id) {
+      var el = panel.querySelector('#' + id);
+      var label = panel.querySelector('#' + id + 'Value');
+      if (el && label) label.textContent = el.value + (id === 'kveTitleSize' ? ' px' : '%');
+    });
+  }
+  async function saveAssetBlob(file, displayName) {
+    try {
+      var id = makeId();
+      await dbRequest('assets', 'readwrite', 'put', {
+        id: id,
+        workspaceId: state.workspaceId,
+        name: displayName || file.name || 'video asset',
+        type: file.type || 'application/octet-stream',
+        size: file.size || 0,
+        blob: file,
+        createdAt: new Date().toISOString()
+      });
+      return id;
+    } catch (error) {
+      setSaveState('Could not save source media to this device: ' + (error.message || 'Storage unavailable.'), true);
+      return '';
+    }
+  }
+  function scheduleAutosave(delay) {
+    if (state.loadingProject || state.exporting || !state.workspaceId) return;
+    if (!state.projectId && !state.clips.length) return;
+    if (state.saveTimer) window.clearTimeout(state.saveTimer);
+    setSaveState('Unsaved changes · saving automatically…');
+    state.saveTimer = window.setTimeout(function () {
+      state.saveTimer = 0;
+      saveProjectNow().catch(function (error) {
+        setSaveState('Autosave failed: ' + (error.message || 'Unknown storage error.'), true);
+      });
+    }, delay == null ? 800 : delay);
+  }
+  async function saveProjectNow() {
+    if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
+    if (state.saving) { state.saveAgain = true; return; }
+    if (!state.workspaceId || (!state.projectId && !state.clips.length)) return;
+    state.saving = true;
+    try {
+      ensureProject();
+      setSaveState('Saving project on this device…');
+      var now = new Date().toISOString();
+      var record = {
+        id: state.projectId,
+        workspaceId: state.workspaceId,
+        workspaceName: state.workspaceName,
+        name: String(state.projectName || '').trim().slice(0, 90) || defaultProjectName(),
+        createdAt: state.projectCreatedAt || now,
+        updatedAt: now,
+        selectedId: state.selectedId,
+        clips: state.clips.map(function (clip) {
+          return { id: clip.id, assetId: clip.assetId || '', name: clip.name, duration: clip.duration, start: clip.start, end: clip.end };
+        }),
+        musicAssetId: state.musicAssetId || '',
+        musicName: state.musicFile ? state.musicFile.name : '',
+        settings: projectSettings()
+      };
+      await dbRequest('projects', 'readwrite', 'put', record);
+      state.projectName = record.name;
+      state.projectCreatedAt = record.createdAt;
+      try { window.localStorage.setItem(storageKey(), state.projectId); } catch (ignore) {}
+      setSaveState('Saved on this device · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      updateProjectButtons();
+      await renderProjectLibrary();
+    } catch (error) {
+      setSaveState('Autosave failed: ' + (error.message || 'Local storage is unavailable.'), true);
+      throw error;
+    } finally {
+      state.saving = false;
+      if (state.saveAgain) {
+        state.saveAgain = false;
+        scheduleAutosave(120);
+      }
+    }
+  }
+  function updateProjectButtons() {
+    var panel = document.getElementById('kveVideoEditor');
+    if (!panel) return;
+    var name = panel.querySelector('#kveProjectName');
+    if (name && document.activeElement !== name) name.value = state.projectName || '';
+    var duplicate = panel.querySelector('[data-kve-library-action="duplicate"]');
+    var remove = panel.querySelector('[data-kve-library-action="delete"]');
+    if (duplicate) duplicate.disabled = !state.projectId;
+    if (remove) remove.disabled = !state.projectId;
+  }
+  async function renderProjectLibrary() {
+    var panel = document.getElementById('kveVideoEditor');
+    var list = panel && panel.querySelector('#kveProjectsList');
+    if (!list) return;
+    try {
+      var projects = await allProjects();
+      if (!panel.isConnected) return;
+      if (!projects.length) {
+        list.innerHTML = '<div class="kve-empty-list">No saved projects yet. Add a video clip and your project will be saved automatically.</div>';
+      } else {
+        list.innerHTML = projects.slice(0, 30).map(function (project) {
+          var count = (project.clips || []).length;
+          var when = project.updatedAt ? new Date(project.updatedAt).toLocaleString() : 'Saved project';
+          return '<article class="kve-project-card ' + (project.id === state.projectId ? 'active' : '') + '">' +
+            '<div class="kve-project-info"><b>' + esc(project.name) + '</b><small>' + count + ' timeline clip(s) · ' + esc(when) + '</small></div>' +
+            '<button type="button" class="kve-mini kve-project-open" data-kve-project-open="' + esc(project.id) + '">Open</button>' +
+            '<button type="button" class="kve-mini" data-kve-project-duplicate="' + esc(project.id) + '" aria-label="Duplicate project">Copy</button>' +
+            '<button type="button" class="kve-mini" data-kve-project-delete="' + esc(project.id) + '" aria-label="Delete project">×</button>' +
+          '</article>';
+        }).join('');
+      }
+      updateProjectButtons();
+    } catch (error) {
+      list.innerHTML = '<div class="kve-empty-list">Project library unavailable: ' + esc(error.message || 'Local storage could not be opened.') + '</div>';
+      setSaveState('Local project storage is unavailable in this browser.', true);
+    }
+  }
+  function blobAsFile(blob, name, type) {
+    var file;
+    try {
+      file = new File([blob], name || 'video-asset', { type: type || blob.type || 'application/octet-stream' });
+    } catch (ignore) {
+      file = blob;
+      try { Object.defineProperty(file, 'name', { value: name || 'video-asset' }); } catch (ignored) {}
+    }
+    return file;
+  }
+  function releaseCurrentMedia() {
+    state.clips.forEach(function (clip) { try { URL.revokeObjectURL(clip.url); } catch (ignore) {} });
+    state.clips = [];
+    if (state.musicUrl) { try { URL.revokeObjectURL(state.musicUrl); } catch (ignore) {} }
+    state.musicUrl = '';
+    state.musicFile = null;
+    state.musicAssetId = '';
+    var panel = document.getElementById('kveVideoEditor');
+    var preview = panel && panel.querySelector('#kvePreview');
+    if (preview) {
+      try { preview.pause(); preview.removeAttribute('src'); preview.load(); } catch (ignore) {}
+    }
+  }
+  async function restoreProject(project, announce) {
+    if (!project || project.workspaceId !== state.workspaceId) throw new Error('This project belongs to a different business workspace.');
+    state.loadingProject = true;
+    try {
+      var assets = {};
+      var required = (project.clips || []).map(function (clip) { return clip.assetId; }).filter(Boolean);
+      if (project.musicAssetId) required.push(project.musicAssetId);
+      for (var i = 0; i < required.length; i++) {
+        if (assets[required[i]]) continue;
+        var asset = await dbRequest('assets', 'readonly', 'get', required[i]);
+        if (asset && asset.workspaceId === state.workspaceId && asset.blob) assets[required[i]] = asset;
+      }
+      var restored = [];
+      (project.clips || []).forEach(function (clip) {
+        var asset = clip.assetId && assets[clip.assetId];
+        if (!asset || !asset.blob) return;
+        var file = blobAsFile(asset.blob, clip.name || asset.name, asset.type);
+        restored.push({
+          id: clip.id || makeId(),
+          assetId: clip.assetId,
+          file: file,
+          url: URL.createObjectURL(file),
+          name: clip.name || asset.name,
+          duration: Number(clip.duration || 0),
+          start: Number(clip.start || 0),
+          end: Number(clip.end || clip.duration || 0)
+        });
+      });
+      releaseCurrentMedia();
+      state.clips = restored;
+      state.selectedId = restored.some(function (clip) { return clip.id === project.selectedId; }) ? project.selectedId : (restored[0] && restored[0].id || '');
+      state.projectId = project.id;
+      state.projectName = project.name || 'Untitled video project';
+      state.projectCreatedAt = project.createdAt || new Date().toISOString();
+      state.musicAssetId = project.musicAssetId || '';
+      if (project.musicAssetId && assets[project.musicAssetId]) {
+        var musicAsset = assets[project.musicAssetId];
+        state.musicFile = blobAsFile(musicAsset.blob, project.musicName || musicAsset.name, musicAsset.type);
+        state.musicUrl = URL.createObjectURL(state.musicFile);
+      }
+      applyProjectSettings(project.settings);
+      var musicName = document.getElementById('kveMusicName');
+      if (musicName) musicName.textContent = state.musicFile ? state.musicFile.name : 'No background music selected';
+      updateControls();
+      updateProjectButtons();
+      try { window.localStorage.setItem(storageKey(), state.projectId); } catch (ignore) {}
+      if (project.clips && project.clips.length && restored.length !== project.clips.length) {
+        setSaveState('Project opened, but one or more source files are missing from this device.', true);
+      } else {
+        setSaveState('Project restored from this device.');
+      }
+      if (announce !== false) status('Project "' + state.projectName + '" reopened. Your timeline and settings have been restored.');
+      await renderProjectLibrary();
+    } finally {
+      state.loadingProject = false;
+    }
+  }
+  async function loadProjectById(id) {
+    var project = await dbRequest('projects', 'readonly', 'get', id);
+    if (!project) throw new Error('That saved project could not be found on this device.');
+    await restoreProject(project, true);
+  }
+  async function newProject() {
+    if (state.clips.length || state.projectId) await saveProjectNow();
+    releaseCurrentMedia();
+    state.projectId = '';
+    state.projectName = '';
+    state.projectCreatedAt = '';
+    state.selectedId = '';
+    var panel = document.getElementById('kveVideoEditor');
+    if (panel) {
+      applyProjectSettings({});
+      var name = panel.querySelector('#kveProjectName');
+      if (name) name.value = '';
+      var musicName = panel.querySelector('#kveMusicName');
+      if (musicName) musicName.textContent = 'No background music selected';
+    }
+    updateControls();
+    updateProjectButtons();
+    setSaveState('New project · changes will save automatically when you add clips.');
+    await renderProjectLibrary();
+  }
+  async function duplicateProjectById(id) {
+    var source = await dbRequest('projects', 'readonly', 'get', id);
+    if (!source || source.workspaceId !== state.workspaceId) throw new Error('The selected project is unavailable in this workspace.');
+    var copy = Object.assign({}, source, {
+      id: makeId(),
+      name: (source.name || 'Video project') + ' copy',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+    await dbRequest('projects', 'readwrite', 'put', copy);
+    await restoreProject(copy, true);
+    status('A duplicate project was created. It has its own timeline and shares the saved source files on this device.');
+  }
+  async function deleteProjectById(id) {
+    var project = await dbRequest('projects', 'readonly', 'get', id);
+    if (!project || project.workspaceId !== state.workspaceId) return;
+    if (!window.confirm('Delete "' + project.name + '" from this device? Original files in your Downloads folder will not be deleted.')) return;
+    await dbRequest('projects', 'readwrite', 'delete', id);
+    if (state.projectId === id) {
+      releaseCurrentMedia();
+      state.projectId = '';
+      state.projectName = '';
+      state.projectCreatedAt = '';
+      state.selectedId = '';
+      try { window.localStorage.removeItem(storageKey()); } catch (ignore) {}
+      updateControls();
+      updateProjectButtons();
+      setSaveState('Project deleted from this device.');
+    }
+    var remaining = await allProjects();
+    var referenced = {};
+    remaining.forEach(function (item) {
+      (item.clips || []).forEach(function (clip) { if (clip.assetId) referenced[clip.assetId] = true; });
+      if (item.musicAssetId) referenced[item.musicAssetId] = true;
+    });
+    var storedAssets = await dbRequest('assets', 'readonly', 'getAll');
+    for (var a = 0; a < storedAssets.length; a++) {
+      var asset = storedAssets[a];
+      if (asset.workspaceId === state.workspaceId && !referenced[asset.id]) await dbRequest('assets', 'readwrite', 'delete', asset.id);
+    }
+    await renderProjectLibrary();
+  }
+  async function initializeWorkspace() {
+    try {
+      await openProjectDb();
+      if (navigator.storage && navigator.storage.persist) {
+        try { await navigator.storage.persist(); } catch (ignore) {}
+      }
+      await renderProjectLibrary();
+      var savedId = '';
+      try { savedId = window.localStorage.getItem(storageKey()) || ''; } catch (ignore) {}
+      if (savedId) {
+        var last = await dbRequest('projects', 'readonly', 'get', savedId);
+        if (last && last.workspaceId === state.workspaceId) await restoreProject(last, false);
+      }
+      if (!savedId) setSaveState('Ready · projects save automatically on this device.');
+    } catch (error) {
+      setSaveState('Local project storage unavailable: ' + (error.message || 'Your browser may block local storage.'), true);
+    }
+  }
   function panelMarkup() {
     return '<section class="kps-panel kve-shell" id="kveVideoEditor">' +
       '<div class="kps-panel-head kve-heading"><div><h2>Video Editor</h2><p class="kps-sub">A local, multi-clip editor for short videos, social posts, studio reels and client previews.</p></div><span class="kps-pill">On-device editing</span></div>' +
       '<div class="kve-local-note"><b>Private local processing.</b> Video and music files are not uploaded to Koroma Leone Tech or Supabase. Keep this page open and in the foreground while exporting. Available export formats depend on the browser.</div>' +
+      '<section class="kve-project-library"><div class="kve-library-head"><div><b>Video Project Library</b><small id="kveSaveState">Projects save privately on this device.</small></div><div class="kve-library-actions"><button type="button" class="kps-btn soft" data-kve-library-action="new">＋ New project</button><button type="button" class="kps-btn soft" data-kve-library-action="save">Save now</button></div></div>' +
+      '<label class="kps-field kve-project-name"><span>Current project name</span><input id="kveProjectName" maxlength="90" placeholder="Untitled video project"></label>' +
+      '<div class="kve-project-actions"><button type="button" class="kps-btn soft" data-kve-library-action="duplicate" disabled>Duplicate project</button><button type="button" class="kps-btn soft" data-kve-library-action="delete" disabled>Delete current project</button></div>' +
+      '<div class="kve-project-list" id="kveProjectsList"><div class="kve-empty-list">Loading saved projects…</div></div>' +
+    '</section>' +
       '<div class="kve-workspace">' +
         '<div class="kve-preview-column">' +
           '<div class="kve-preview-frame"><video id="kvePreview" controls playsinline preload="metadata"></video><div class="kve-empty-preview" id="kveEmptyPreview"><span>▶</span><b>Your video preview appears here</b><small>Add one or more video clips to begin.</small></div></div>' +
@@ -106,6 +504,8 @@
     style.id = 'kve-video-css';
     style.textContent =
       '.kve-shell{margin-top:16px}.kve-heading{align-items:center}.kve-local-note{border:1px solid #cfe8df;background:#effaf5;color:#185c47;border-radius:12px;padding:11px 13px;font-size:11px;line-height:1.6;margin:0 0 15px}.kve-workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(290px,.85fr);gap:15px;align-items:start}.kve-preview-column,.kve-controls-column{min-width:0}.kve-preview-frame{position:relative;min-height:220px;aspect-ratio:16/9;background:#0b1220;border:1px solid #26364b;border-radius:14px;overflow:hidden;display:grid;place-items:center}.kve-preview-frame video{display:block;width:100%;height:100%;max-height:520px;object-fit:contain;background:#080e19}.kve-empty-preview{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#d5deeb;text-align:center;padding:16px}.kve-empty-preview[hidden]{display:none}.kve-empty-preview span{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#0e8667;font-size:19px}.kve-empty-preview small{color:#a8b4c5}.kve-transport{display:grid;grid-template-columns:auto auto auto minmax(65px,1fr) auto;align-items:center;gap:8px;margin:10px 0;font-size:10px;color:var(--muted,#728094)}.kve-transport input{width:100%;accent-color:#0b9c72}.kve-clip-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.kve-file-button{position:relative;overflow:hidden}.kve-file-button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.kve-hint,.kve-help,.kve-disclaimer{font-size:10px;color:var(--muted,#7b8798);line-height:1.55}.kve-clip-list{display:grid;gap:8px}.kve-empty-list{padding:22px 14px;border:1px dashed var(--line,#d9e1e8);border-radius:12px;text-align:center;color:var(--muted,#78869a);font-size:11px}.kve-clip{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px;border:1px solid var(--line,#dce4e9);border-radius:12px;background:var(--surface,#fff)}.kve-clip.active{border-color:#0b9a70;box-shadow:0 0 0 2px #0b9a7012}.kve-clip-number{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--surface-2,#eef3f5);font-weight:800;font-size:12px;color:var(--ink,#25354a)}.kve-clip-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:800;color:var(--ink,#1e2c40)}.kve-clip-meta{display:block;margin-top:4px;font-size:9px;color:var(--muted,#7b8798)}.kve-clip-actions{display:flex;gap:4px}.kve-mini{border:1px solid var(--line,#dce4e9);background:var(--surface-2,#f5f7f8);color:var(--ink,#25354a);border-radius:7px;padding:6px 8px;font-size:10px;cursor:pointer}.kve-mini:disabled{opacity:.35;cursor:not-allowed}.kve-control-card{border:1px solid var(--line,#e0e6eb);border-radius:13px;padding:12px;margin-bottom:10px;background:var(--surface,#fff)}.kve-card-title{display:flex;flex-direction:column;gap:4px;margin-bottom:11px}.kve-card-title b{font-size:12px;color:var(--ink,#1e2c40)}.kve-card-title span,.kve-card-title small{font-size:10px;color:var(--muted,#7b8798);overflow-wrap:anywhere}.kve-two-inputs{display:grid;grid-template-columns:1fr 1fr;gap:9px}.kve-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}.kve-actions .kps-btn{padding:8px 9px;font-size:10px}.kve-control-card .kps-field{margin-top:9px}.kve-control-card .kps-field input[type=range]{accent-color:#0b9c72;padding:0}.kve-control-card .kps-field input[type=color]{height:38px;padding:4px}.kve-control-card .kps-field small{font-size:9px;color:var(--muted,#7b8798)}.kve-control-card .kps-field input[type=file]{font-size:10px}.kve-check{display:flex;gap:8px;align-items:center;font-size:10px;color:var(--ink,#26364b)}.kve-check input{accent-color:#0b9c72}.kve-music-name{font-size:9px;color:var(--muted,#7b8798);overflow-wrap:anywhere;margin:5px 0}.kve-export-button{width:100%;margin-top:12px;min-height:43px}.kve-progress-wrap{margin-top:12px}.kve-progress-wrap[hidden]{display:none}.kve-progress-meta{display:flex;justify-content:space-between;gap:8px;font-size:10px;color:var(--muted,#728094);margin-bottom:5px}.kve-progress-wrap progress{width:100%;height:9px;accent-color:#0b9c72}.kve-status{margin-top:10px;border-radius:9px;background:var(--surface-2,#f2f5f7);padding:9px 10px;font-size:10px;line-height:1.5;color:var(--muted,#69788d)}.kve-status.is-error{background:#fff0ee;color:#9a3028}.kve-disclaimer{margin-top:12px}.kve-shell [disabled]{opacity:.5}@media(max-width:900px){.kve-workspace{grid-template-columns:1fr}.kve-controls-column{display:grid;grid-template-columns:1fr 1fr;gap:9px}.kve-control-card{margin:0}.kve-control-card:last-child{grid-column:1/-1}}@media(max-width:600px){.kve-controls-column{grid-template-columns:1fr}.kve-control-card:last-child{grid-column:auto}.kve-transport{grid-template-columns:auto auto auto minmax(45px,1fr) auto;gap:5px}.kve-transport .kps-btn{padding:8px;font-size:9px}.kve-clip{grid-template-columns:32px minmax(0,1fr) auto;gap:7px;padding:8px}.kve-clip-number{width:30px;height:30px}.kve-mini{padding:6px}.kve-two-inputs{gap:7px}.kve-heading{align-items:flex-start;flex-direction:column}}';
+    style.textContent +=
+      '.kve-project-library{border:1px solid var(--line,#dce4e9);border-radius:14px;padding:13px;margin:0 0 15px;background:var(--surface,#fff)}.kve-library-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.kve-library-head>div:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}.kve-library-head b{font-size:12px;color:var(--ink,#1e2c40)}.kve-library-head small{font-size:10px;color:var(--muted,#78869a);line-height:1.4}.kve-library-actions,.kve-project-actions{display:flex;gap:6px;flex-wrap:wrap}.kve-library-actions .kps-btn,.kve-project-actions .kps-btn{font-size:10px;padding:8px 10px}.kve-project-name{margin-top:11px;max-width:480px}.kve-project-name input{font-size:12px}.kve-project-actions{margin-top:8px}.kve-project-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;max-height:230px;overflow:auto}.kve-project-card{display:flex;justify-content:space-between;align-items:center;gap:9px;min-width:0;border:1px solid var(--line,#dce4e9);border-radius:10px;padding:9px;background:var(--surface-2,#f7f9fa)}.kve-project-card.active{border-color:#0b9a70;background:#edf8f3}.kve-project-info{min-width:0}.kve-project-info b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--ink,#213047)}.kve-project-info small{display:block;margin-top:4px;font-size:9px;line-height:1.35;color:var(--muted,#7b8798)}.kve-project-card .kve-mini{flex-shrink:0}.kve-project-card .kve-project-open{border-color:#0b9a70;background:#e9f7f1;color:#0b7052}.kve-project-actions [disabled],.kve-library-actions [disabled]{opacity:.4}@media(max-width:600px){.kve-library-head{align-items:flex-start;flex-direction:column}.kve-library-actions{width:100%}.kve-library-actions .kps-btn{flex:1}.kve-project-list{grid-template-columns:1fr}.kve-project-card{padding:10px}.kve-project-name{max-width:none}}';
     document.head.appendChild(style);
   }
 
@@ -192,6 +592,7 @@
     state.selectedId = clip.id;
     setPreviewClip(clip);
     updateControls();
+    scheduleAutosave();
   }
 
   function revokeUnusedUrl(url) {
@@ -250,7 +651,8 @@
       try {
         var duration = await readDuration(url);
         if (!isFinite(duration) || duration <= 0) throw new Error('The video has no readable duration.');
-        state.clips.push({ id: makeId(), file: file, url: url, name: file.name, duration: duration, start: 0, end: duration });
+        var assetId = await saveAssetBlob(file, file.name);
+        state.clips.push({ id: makeId(), assetId: assetId, file: file, url: url, name: file.name, duration: duration, start: 0, end: duration });
         total += file.size;
         added++;
       } catch (error) {
@@ -265,6 +667,7 @@
     }
     updateControls();
     if (added) status(added + ' video clip(s) added. Trim, reorder or split them, then export the sequence.');
+    if (added) scheduleAutosave();
   }
 
   function readDuration(url) {
@@ -306,6 +709,7 @@
     setPreviewClip(clip);
     updateControls();
     status('Trim applied to the selected timeline clip. The source file remains unchanged.');
+    scheduleAutosave();
   }
 
   function resetTrim() {
@@ -316,6 +720,7 @@
     setPreviewClip(clip);
     updateControls();
     status('The selected clip was reset to its full source duration.');
+    scheduleAutosave();
   }
 
   function splitClip() {
@@ -335,6 +740,7 @@
     setPreviewClip(right);
     updateControls();
     status('Clip split at ' + formatTime(point) + '. Both segments remain editable on the timeline.');
+    scheduleAutosave();
   }
 
   function moveClip(id, direction) {
@@ -344,6 +750,7 @@
     var item = state.clips.splice(index, 1)[0];
     state.clips.splice(next, 0, item);
     renderClipList();
+    scheduleAutosave();
   }
 
   function removeClip(id) {
@@ -357,6 +764,7 @@
     }
     updateControls();
     status('Clip removed from the timeline. Your source file on the device was not deleted.');
+    scheduleAutosave();
   }
 
   function clearTimeline() {
@@ -376,6 +784,7 @@
     }
     updateControls();
     status('Timeline cleared. Source files remain on your device.');
+    scheduleAutosave();
   }
 
   function setProgress(percent, label) {
@@ -694,13 +1103,17 @@
         if (state.musicUrl) URL.revokeObjectURL(state.musicUrl);
         state.musicFile = file;
         state.musicUrl = URL.createObjectURL(file);
+        state.musicAssetId = await saveAssetBlob(file, file.name);
         panel.querySelector('#kveMusicName').textContent = file.name;
+        scheduleAutosave();
         status(/\.mp4$/i.test(file.name) ? 'MP4 audio selected. The file must contain a supported audio track (such as AAC) for the browser to mix it during export.' : 'Background music selected. Its mix level can be changed before export.');
         return;
       }
       if (el.id === 'kveOriginalVolume') panel.querySelector('#kveOriginalVolumeValue').textContent = el.value + '%';
       if (el.id === 'kveMusicVolume') panel.querySelector('#kveMusicVolumeValue').textContent = el.value + '%';
       if (el.id === 'kveTitleSize') panel.querySelector('#kveTitleSizeValue').textContent = el.value + ' px';
+      if (el.id === 'kveProjectName') { state.projectName = el.value.trim(); scheduleAutosave(500); }
+      if (['kveTitle','kveTitlePosition','kveTitleColor','kveTitleSize','kveMuteOriginal','kveOriginalVolume','kveMusicVolume','kveResolution','kveTransition'].indexOf(el.id) >= 0) scheduleAutosave();
     });
     panel.addEventListener('input', function (event) {
       var el = event.target;
@@ -715,8 +1128,42 @@
       if (el && el.id === 'kveOriginalVolume') panel.querySelector('#kveOriginalVolumeValue').textContent = el.value + '%';
       if (el && el.id === 'kveMusicVolume') panel.querySelector('#kveMusicVolumeValue').textContent = el.value + '%';
       if (el && el.id === 'kveTitleSize') panel.querySelector('#kveTitleSizeValue').textContent = el.value + ' px';
+      if (el && ['kveTitle','kveTitlePosition','kveTitleColor','kveTitleSize','kveOriginalVolume','kveMusicVolume'].indexOf(el.id) >= 0) scheduleAutosave();
     });
     panel.addEventListener('click', async function (event) {
+      var libraryAction = event.target.closest('[data-kve-library-action]');
+      if (libraryAction) {
+        var libraryType = libraryAction.getAttribute('data-kve-library-action');
+        try {
+          if (libraryType === 'new') await newProject();
+          else if (libraryType === 'save') {
+            await saveProjectNow();
+            status('Video project saved on this device.');
+          } else if (libraryType === 'duplicate' && state.projectId) await duplicateProjectById(state.projectId);
+          else if (libraryType === 'delete' && state.projectId) await deleteProjectById(state.projectId);
+        } catch (error) {
+          setSaveState(error.message || 'The project action failed.', true);
+        }
+        return;
+      }
+      var openProjectButton = event.target.closest('[data-kve-project-open]');
+      if (openProjectButton) {
+        try { await loadProjectById(openProjectButton.getAttribute('data-kve-project-open')); }
+        catch (error) { setSaveState(error.message || 'Could not open this project.', true); }
+        return;
+      }
+      var duplicateProjectButton = event.target.closest('[data-kve-project-duplicate]');
+      if (duplicateProjectButton) {
+        try { await duplicateProjectById(duplicateProjectButton.getAttribute('data-kve-project-duplicate')); }
+        catch (error) { setSaveState(error.message || 'Could not duplicate this project.', true); }
+        return;
+      }
+      var deleteProjectButton = event.target.closest('[data-kve-project-delete]');
+      if (deleteProjectButton) {
+        try { await deleteProjectById(deleteProjectButton.getAttribute('data-kve-project-delete')); }
+        catch (error) { setSaveState(error.message || 'Could not delete this project.', true); }
+        return;
+      }
       var select = event.target.closest('[data-kve-select]');
       if (select) {
         selectClip(select.getAttribute('data-kve-select'));
@@ -762,20 +1209,44 @@
     return panelMarkup();
   }
 
-  function mount(target) {
+  function mount(target, workspace) {
     addStyles();
     var panel = target && target.querySelector('#kveVideoEditor');
     if (!panel) return;
+    workspace = workspace || {};
+    var nextWorkspaceId = String(workspace.id || '');
+    if (nextWorkspaceId && state.workspaceId && nextWorkspaceId !== state.workspaceId) {
+      releaseCurrentMedia();
+      state.projectId = '';
+      state.projectName = '';
+      state.projectCreatedAt = '';
+      state.selectedId = '';
+      state.musicAssetId = '';
+      state.loadedWorkspaceId = '';
+    }
+    state.workspaceId = nextWorkspaceId;
+    state.workspaceName = String(workspace.name || '');
     if (state.boundPanel !== panel) {
       state.boundPanel = panel;
       bind(panel);
       if (state.selectedId) setPreviewClip(selectedClip());
       updateControls();
     }
+    if (state.workspaceId && state.loadedWorkspaceId !== state.workspaceId) {
+      state.loadedWorkspaceId = state.workspaceId;
+      initializeWorkspace();
+    } else {
+      renderProjectLibrary().catch(function (error) { setSaveState(error.message || 'Could not load projects.', true); });
+    }
   }
 
   function unmount() {
     if (!state.boundPanel) return;
+    if (state.clips.length || state.projectId) {
+      saveProjectNow().catch(function (error) {
+        setSaveState(error.message || 'The latest changes could not be saved.', true);
+      });
+    }
     var preview = state.boundPanel.querySelector('#kvePreview');
     if (preview) {
       try { preview.pause(); preview.removeAttribute('src'); preview.load(); } catch (ignore) {}
