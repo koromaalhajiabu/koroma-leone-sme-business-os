@@ -26,7 +26,8 @@
     saving: false,
     saveAgain: false,
     loadingProject: false,
-    musicAssetId: ''
+    musicAssetId: '',
+    editingStarted: false
   };
 
   function esc(value) {
@@ -198,6 +199,7 @@
   }
   function scheduleAutosave(delay) {
     if (state.loadingProject || state.exporting || !state.workspaceId) return;
+    state.editingStarted = true;
     if (!state.projectId && !state.clips.length) return;
     if (state.saveTimer) window.clearTimeout(state.saveTimer);
     setSaveState('Unsaved changes · saving automatically…');
@@ -236,9 +238,12 @@
       state.projectName = record.name;
       state.projectCreatedAt = record.createdAt;
       try { window.localStorage.setItem(storageKey(), state.projectId); } catch (ignore) {}
-      setSaveState('Saved on this device · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      var missingMedia = state.clips.some(function (clip) { return !clip.assetId; }) || (!!state.musicFile && !state.musicAssetId);
+      if (missingMedia) setSaveState('Project settings saved, but one or more media files could not be stored on this device. Keep the originals available to re-add them.', true);
+      else setSaveState('Saved on this device · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       updateProjectButtons();
       await renderProjectLibrary();
+      await cleanupOrphanAssets();
     } catch (error) {
       setSaveState('Autosave failed: ' + (error.message || 'Local storage is unavailable.'), true);
       throw error;
@@ -247,6 +252,21 @@
       if (state.saveAgain) {
         state.saveAgain = false;
         scheduleAutosave(120);
+      }
+    }
+  }
+  async function cleanupOrphanAssets() {
+    var projects = await allProjects();
+    var referenced = {};
+    projects.forEach(function (project) {
+      (project.clips || []).forEach(function (clip) { if (clip.assetId) referenced[clip.assetId] = true; });
+      if (project.musicAssetId) referenced[project.musicAssetId] = true;
+    });
+    var assets = await dbRequest('assets', 'readonly', 'getAll');
+    for (var i = 0; i < assets.length; i++) {
+      var asset = assets[i];
+      if (asset.workspaceId === state.workspaceId && !referenced[asset.id]) {
+        await dbRequest('assets', 'readwrite', 'delete', asset.id);
       }
     }
   }
@@ -445,9 +465,12 @@
       try { savedId = window.localStorage.getItem(storageKey()) || ''; } catch (ignore) {}
       if (savedId) {
         var last = await dbRequest('projects', 'readonly', 'get', savedId);
-        if (last && last.workspaceId === state.workspaceId) await restoreProject(last, false);
+        if (last && last.workspaceId === state.workspaceId && !state.editingStarted) await restoreProject(last, false);
+        else if (!last || last.workspaceId !== state.workspaceId) {
+          try { window.localStorage.removeItem(storageKey()); } catch (ignore) {}
+        }
       }
-      if (!savedId) setSaveState('Ready · projects save automatically on this device.');
+      if (!savedId || state.editingStarted) setSaveState('Ready · projects save automatically on this device.');
     } catch (error) {
       setSaveState('Local project storage unavailable: ' + (error.message || 'Your browser may block local storage.'), true);
     }
@@ -624,6 +647,7 @@
     if (state.exporting) return;
     var inputFiles = Array.from(files || []);
     if (!inputFiles.length) return;
+    state.editingStarted = true;
     if (state.clips.length + inputFiles.length > 12) throw new Error('A project can contain up to 12 clips. Add the remaining videos after removing a clip.');
     var total = 0;
     var seen = {};
