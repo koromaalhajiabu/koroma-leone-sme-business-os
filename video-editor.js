@@ -491,7 +491,7 @@
     }
   }
   async function loadProjectById(id) {
-    if (state.projectId && (state.projectId !== id || state.saveTimer)) await saveProjectNow();
+    if (state.projectId && (state.projectId !== id || state.saveTimer || state.savePromise)) await saveProjectNow();
     var project = await dbRequest('projects', 'readonly', 'get', id);
     if (!project) throw new Error('That saved project could not be found on this device.');
     await restoreProject(project, true);
@@ -532,7 +532,7 @@
     status('A duplicate project was created. It has its own timeline and shares the saved source files on this device.');
   }
   async function deleteProjectById(id) {
-    if (state.projectId && state.projectId !== id) await saveProjectNow();
+    if (state.projectId && (state.projectId !== id || state.saveTimer || state.savePromise)) await saveProjectNow();
     var project = await dbRequest('projects', 'readonly', 'get', id);
     if (!project || project.workspaceId !== state.workspaceId) return;
     if (!window.confirm('Delete "' + project.name + '" from this device? Original files in your Downloads folder will not be deleted.')) return;
