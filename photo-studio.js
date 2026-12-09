@@ -955,7 +955,7 @@ async function render(){
    if(aiSelection&&AI_EDITING_PAUSED){aiSelection.disabled=true;aiSelection.setAttribute('aria-disabled','true')}
   }
   wire(target);
-  if(activeTab==='video'&&window.KoromaVideoEditor)window.KoromaVideoEditor.mount(target);
+  if(activeTab==='video'&&window.KoromaVideoEditor)window.KoromaVideoEditor.mount(target,business());
   if(activeTab==='editor'){refreshFreePhotoStudioQuota();}
   if(activeTab==='editor'){drawEditor();syncEditorControls();var saveHistoryButton=document.getElementById('kpsSaveEditVersion');if(saveHistoryButton)saveHistoryButton.disabled=!editor.image||!manager();loadEditHistory().catch(function(e){editHistoryStatus('Could not load saved edit history: '+(e.message||'Unknown error.'),true)})}
  }catch(e){
