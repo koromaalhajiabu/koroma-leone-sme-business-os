@@ -67,7 +67,7 @@
         '<div class="kve-preview-column">' +
           '<div class="kve-preview-frame"><video id="kvePreview" controls playsinline preload="metadata"></video><div class="kve-empty-preview" id="kveEmptyPreview"><span>▶</span><b>Your video preview appears here</b><small>Add one or more video clips to begin.</small></div></div>' +
           '<div class="kve-transport"><button type="button" class="kps-btn soft" data-kve-action="play" data-kve-export-control>▶ Play</button><button type="button" class="kps-btn soft" data-kve-action="pause" data-kve-export-control>Ⅱ Pause</button><span id="kveCurrentTime">0:00.0</span><input id="kveSeek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Preview position" disabled><span id="kveClipEnd">0:00.0</span></div>' +
-          '<div class="kve-clip-toolbar"><label class="kps-btn primary kve-file-button">＋ Add video clips<input id="kveFiles" type="file" accept="video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.webm,.mov,.ogg" multiple></label><button type="button" class="kps-btn soft" data-kve-action="clear" data-kve-export-control>Clear timeline</button><span class="kve-hint">MP4 · WebM · MOV* · OGG · up to 150 MB per file</span></div>' +
+          '<div class="kve-clip-toolbar"><label class="kps-btn primary kve-file-button">＋ Add video clips<input id="kveFiles" type="file" accept="video/*,application/mp4,.mp4,.m4v,.webm,.mov,.ogg,.ogv,.3gp,.3g2" multiple></label><button type="button" class="kps-btn soft" data-kve-action="clear" data-kve-export-control>Clear timeline</button><span class="kve-hint">MP4 · WebM · MOV* · OGG · up to 150 MB per file</span></div>' +
           '<div class="kve-clip-list" id="kveClipList"><div class="kve-empty-list">No clips added. Select Add video clips to start a project.</div></div>' +
         '</div>' +
         '<aside class="kve-controls-column">' +
@@ -180,7 +180,8 @@
       updateControls();
     };
     preview.onerror = function () {
-      status('This video format or codec is not supported by the current browser. Try an MP4 or WebM file.', true);
+      var selectedName = String(clip.name || '').toLowerCase();
+      status(/\.(mp4|m4v)$/i.test(selectedName) ? 'This MP4 could not be decoded by this browser. Use an MP4 encoded with H.264/AVC video and AAC audio, or choose another supported video.' : 'This video format or codec is not supported by the current browser. Try an H.264 MP4 or WebM file.', true);
     };
     updateControls();
   }
@@ -197,6 +198,15 @@
     if (url && !state.clips.some(function (clip) { return clip.url === url; })) {
       try { URL.revokeObjectURL(url); } catch (ignore) {}
     }
+  }
+
+  function isSupportedVideoFile(file) {
+    var mime = String(file && file.type || '').toLowerCase().split(';')[0].trim();
+    var name = String(file && file.name || '').toLowerCase();
+    var knownExtension = /\.(mp4|m4v|webm|mov|ogg|ogv|3gp|3g2)$/i.test(name);
+    // Android file providers can return application/mp4 or an empty/octet-stream MIME type.
+    return /^video\//.test(mime) || mime === 'application/mp4' ||
+      (knownExtension && (!mime || mime === 'application/octet-stream' || mime === 'binary/octet-stream'));
   }
 
   async function addFiles(files) {
@@ -222,7 +232,7 @@
         status('This project is limited to 400 MB of source video to protect phone memory. Remove a clip or use smaller files.', true);
         break;
       }
-      if (!/^video\//.test(file.type) && !/\.(mp4|webm|mov|ogg)$/i.test(file.name)) {
+      if (!isSupportedVideoFile(file)) {
         status(file.name + ' is not a recognised video file.', true);
         continue;
       }
@@ -550,7 +560,7 @@
         renderVideo.src = clip.url;
         renderVideo.load();
         if (renderVideo.readyState < 1) await waitForEvent(renderVideo, 'loadedmetadata');
-        if (!renderVideo.videoWidth || !renderVideo.videoHeight) throw new Error('One of the selected clips has an unsupported video codec.');
+        if (!renderVideo.videoWidth || !renderVideo.videoHeight) throw new Error(/\.(mp4|m4v)$/i.test(clip.name) ? 'The selected MP4 uses a codec this browser cannot decode. Re-export it as H.264/AVC MP4, then add it again.' : 'One of the selected clips has an unsupported video codec.');
         if (Math.abs(renderVideo.currentTime - clip.start) > 0.05) {
           var seekPromise = waitForEvent(renderVideo, 'seeked');
           renderVideo.currentTime = clip.start;
