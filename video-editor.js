@@ -246,9 +246,9 @@
       try {
         setSaveState('Saving project on this device…');
         var versionSignature = projectVersionSignature(record);
+        await saveProjectVersion(record, versionSignature);
         record.lastVersionSignature = versionSignature;
         await dbRequest('projects', 'readwrite', 'put', record);
-        await saveProjectVersion(record, versionSignature);
         state.projectName = record.name;
         state.projectCreatedAt = record.createdAt;
         try { window.localStorage.setItem('klt-video-project:' + record.workspaceId, record.id); } catch (ignore) {}
@@ -523,6 +523,7 @@
     var copy = Object.assign({}, source, {
       id: makeId(),
       name: (source.name || 'Video project') + ' copy',
+      lastVersionSignature: '',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     });
