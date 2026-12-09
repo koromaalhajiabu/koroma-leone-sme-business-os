@@ -351,7 +351,7 @@
     }
   }
   async function restoreProjectVersion(versionId) {
-    if (state.projectId && state.saveTimer) await saveProjectNow();
+    if (state.projectId && (state.saveTimer || state.savePromise)) await saveProjectNow();
     var version = await dbRequest('versions', 'readonly', 'get', versionId);
     if (!version || version.workspaceId !== state.workspaceId || version.projectId !== state.projectId) {
       throw new Error('That saved version is not available in the current business workspace.');
@@ -517,7 +517,7 @@
     await renderProjectLibrary();
   }
   async function duplicateProjectById(id) {
-    if (state.projectId && (state.projectId !== id || state.saveTimer)) await saveProjectNow();
+    if (state.projectId && (state.projectId !== id || state.saveTimer || state.savePromise)) await saveProjectNow();
     var source = await dbRequest('projects', 'readonly', 'get', id);
     if (!source || source.workspaceId !== state.workspaceId) throw new Error('The selected project is unavailable in this workspace.');
     var copy = Object.assign({}, source, {
