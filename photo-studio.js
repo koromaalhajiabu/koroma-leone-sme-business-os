@@ -4,8 +4,8 @@
 var AI_EDITING_PAUSED = true; // Legacy OpenAI editor remains paused; Gemini has its own secure endpoint.
 if(window.KoromaPhotoStudio)return;
 var activeTab='overview',activeBusinessId='',D={packages:[],bookings:[],payments:[],equipment:[],gallery:[],audit:[],aiUsage:[]},membershipRole='viewer',busy=false;
-var editor={image:null,imageUrl:'',fileName:'',cutout:null,bgImage:null,bgUrl:'',rotation:0,flip:false,ratio:'original',brightness:100,contrast:100,saturation:100,warmth:0,smooth:0,exposure:0,vibrance:0,temperature:0,tint:0,straighten:0,cropX:0,cropY:0,showOriginal:false,text:'',textColor:'#ffffff',background:'#e9edf2',maskCanvas:null,maskHasEdits:false,painting:false,maskLastPoint:null,activeTool:'heal',retouchSize:28,retouchOpacity:85,retouchHardness:62,retouchCanvas:null,retouchWorking:null,retouchPainting:false,retouchLastPoint:null,retouchCurrentStroke:[],retouchStrokes:[],retouchRedo:[],cloneSource:null,cloneSourceMode:false,cloneOffset:null,previewScheduled:false,aiHistory:[],activeVideoJob:null,aiReference:null,aiReferenceUrl:''};
-var segmentationEngine=null,freeImageResultDataUrl='';
+var editor={image:null,imageUrl:'',fileName:'',cutout:null,bgImage:null,bgUrl:'',rotation:0,flip:false,ratio:'original',brightness:100,contrast:100,saturation:100,warmth:0,smooth:0,exposure:0,vibrance:0,temperature:0,tint:0,straighten:0,cropX:0,cropY:0,showOriginal:false,text:'',textColor:'#ffffff',background:'#e9edf2',maskCanvas:null,maskHasEdits:false,painting:false,maskLastPoint:null,activeTool:'heal',retouchSize:28,retouchOpacity:85,retouchHardness:62,retouchCanvas:null,retouchWorking:null,retouchPainting:false,retouchLastPoint:null,retouchCurrentStroke:[],retouchStrokes:[],retouchRedo:[],cloneSource:null,cloneSourceMode:false,cloneOffset:null,previewScheduled:false,aiHistory:[],editSessionId:'',editSessionFileName:'',editVersions:[],editHistorySaving:false,editHistoryPromise:null,activeVideoJob:null,aiReference:null,aiReferenceUrl:''};
+var segmentationEngine=null,freeImageResultDataUrl='',editCompareUrls=[];
 var root=function(){return document.getElementById('view')};
 var client=function(){return window.whiteLionCloud&&window.whiteLionCloud.getClient&&window.whiteLionCloud.getClient()};
 var business=function(){return window.whiteLionCloud&&window.whiteLionCloud.getActiveBusiness&&window.whiteLionCloud.getActiveBusiness()};
@@ -28,6 +28,7 @@ function addStyles(){
  '.kps{max-width:1500px;margin:auto;color:var(--ink,#17243a)}.kps *{box-sizing:border-box}.kps-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;margin:4px 0 20px}.kps-brand{display:flex;align-items:center;gap:13px}.kps-mark{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,#0e765a,#12b88b);color:#fff;font-size:24px;box-shadow:0 9px 24px #0c8b662c}.kps-head h1{margin:0;font-size:clamp(23px,3vw,31px);letter-spacing:-.6px}.kps-head p{margin:5px 0 0;color:var(--muted,#748197);font-size:13px}.kps-badge{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line,#dbe3e9);background:var(--surface,#fff);border-radius:30px;padding:8px 12px;color:var(--muted,#718095);font-size:11px;font-weight:750;white-space:nowrap}.kps-badge i{width:7px;height:7px;border-radius:50%;background:#16a77b}.kps-tabs{display:flex;gap:6px;overflow:auto;padding:6px;background:var(--surface-2,#f0f4f6);border:1px solid var(--line,#dce4e9);border-radius:15px;margin:0 0 18px}.kps-tab{border:0;background:transparent;color:var(--muted,#718095);border-radius:10px;padding:10px 14px;font:700 12px system-ui;white-space:nowrap;cursor:pointer}.kps-tab.active{background:linear-gradient(110deg,#087b5d,#11b68a);color:#fff;box-shadow:0 5px 14px #0c8b6625}.kps-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:0 0 17px}.kps-stat,.kps-panel{background:var(--surface,#fff);border:1px solid var(--line,#e1e7ec);border-radius:17px;box-shadow:0 7px 24px #1d344008}.kps-stat{padding:16px}.kps-stat small{display:block;color:var(--muted,#728094);font-size:11px;font-weight:700}.kps-stat strong{display:block;font-size:25px;margin-top:8px;letter-spacing:-.6px;color:var(--ink,#17243a)}.kps-stat em{display:block;margin-top:5px;color:var(--muted,#8792a2);font-style:normal;font-size:10px}.kps-panel{padding:18px;margin-bottom:15px;min-width:0}.kps-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}.kps-panel h2,.kps-panel h3{margin:0;color:var(--ink,#17243a);letter-spacing:-.2px}.kps-panel h2{font-size:18px}.kps-panel h3{font-size:15px}.kps-sub{margin:5px 0 0;color:var(--muted,#748197);font-size:12px;line-height:1.6}.kps-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line,#dbe3e9);background:var(--surface,#fff);color:var(--ink,#223047);border-radius:10px;padding:10px 13px;font:700 11px system-ui;cursor:pointer;text-decoration:none}.kps-btn.primary{border-color:#0b936c;background:linear-gradient(110deg,#087d5e,#11b789);color:#fff}.kps-btn.soft{background:var(--surface-2,#f4f7f8)}.kps-btn:disabled{opacity:.5;cursor:not-allowed}.kps-actions{display:flex;flex-wrap:wrap;gap:8px}.kps-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.kps-field{display:grid;gap:6px;min-width:0}.kps-field.wide{grid-column:1/-1}.kps-field span{font-size:10px;font-weight:800;color:var(--muted,#6e7c91);letter-spacing:.25px;text-transform:uppercase}.kps-field input,.kps-field select,.kps-field textarea{width:100%;min-width:0;border:1px solid var(--line,#dce4e9);background:var(--surface,#fff);color:var(--ink,#17243a);border-radius:10px;padding:11px 12px;font:13px system-ui;outline:none}.kps-field textarea{resize:vertical;min-height:74px}.kps-field input:focus,.kps-field select:focus,.kps-field textarea:focus{border-color:#0ba67b;box-shadow:0 0 0 3px #0ba67b18}.kps-form-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px;margin-top:4px}.kps-table-wrap{width:100%;overflow:auto;border:1px solid var(--line,#e0e6eb);border-radius:12px}.kps-table{border-collapse:collapse;width:100%;min-width:720px}.kps-table th{text-align:left;padding:11px 12px;background:var(--surface-2,#f3f6f8);color:var(--muted,#78869a);font-size:9px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}.kps-table td{padding:11px 12px;border-top:1px solid var(--line,#edf0f3);font-size:11px;vertical-align:middle}.kps-table td b{font-size:11px}.kps-table select{max-width:160px;padding:7px 8px;border:1px solid var(--line,#dce4e9);border-radius:8px;background:var(--surface,#fff);color:var(--ink,#223047);font-size:10px}.kps-empty{padding:25px;text-align:center;color:var(--muted,#7e8a9b);font-size:12px}.kps-note{padding:11px 13px;border-radius:11px;border:1px solid #e8dfc6;background:#fff9e9;color:#765a24;font-size:11px;line-height:1.6;margin:12px 0}.kps-pill{display:inline-block;border-radius:30px;padding:5px 8px;background:#e9f6f1;color:#117453;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.2px}.kps-pill.muted{background:#eef1f4;color:#657386}.kps-pill.warn{background:#fff1d8;color:#98641a}.kps-two{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(0,1.5fr);gap:15px;align-items:start}.kps-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.kps-quick button{min-height:84px;text-align:left;border:1px solid var(--line,#e0e6eb);background:var(--surface,#fff);border-radius:13px;padding:13px;cursor:pointer;color:var(--ink,#17243a)}.kps-quick span{display:block;font-size:20px;margin-bottom:7px}.kps-quick b{display:block;font-size:11px}.kps-quick small{display:block;color:var(--muted,#7b8796);font-size:10px;margin-top:3px}.kps-gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.kps-image{border:1px solid var(--line,#e0e6eb);border-radius:13px;overflow:hidden;background:var(--surface-2,#f5f7f8)}.kps-image img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#e8edf0}.kps-image-info{padding:9px}.kps-image-info b{display:block;font-size:10px;overflow-wrap:anywhere}.kps-image-info small{display:block;color:var(--muted,#7d8998);font-size:9px;margin:4px 0}.kps-editor-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(270px,.8fr);gap:15px;align-items:start}.kps-editor-stage{min-height:330px;display:grid;place-items:center;border:1px dashed var(--line,#ccd7df);border-radius:14px;background:repeating-conic-gradient(#edf1f3 0% 25%,#f8fafb 0% 50%) 50%/22px 22px;padding:14px;overflow:hidden}.kps-editor-stage canvas{display:block;max-width:100%;max-height:640px;width:auto;height:auto;object-fit:contain;box-shadow:0 8px 28px #0002}.kps-editor-layer{position:relative;display:inline-block;max-width:100%;max-height:640px;line-height:0;touch-action:none}.kps-editor-layer #kpsMaskOverlay{position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:640px;box-shadow:none;cursor:crosshair;touch-action:none}.kps-mask-note{padding:9px 11px;border-radius:10px;background:#fff1ef;color:#8b3830;font-size:10px;line-height:1.5;margin:8px 0}.kps-ai-form{display:grid;gap:10px}.kps-ai-status{font-size:11px;color:var(--muted,#718095);line-height:1.5;min-height:18px}.kps-ai-video-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}.kps-editor-toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.kps-editor-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}.kps-slider{width:100%;accent-color:#07966e}.kps-editor-source{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.kps-editor-source input[type=file]{max-width:100%;font-size:11px}.kps-ai-note{border:1px solid #cfe8df;background:#effaf5;color:#185c47;border-radius:10px;padding:10px 12px;font-size:10px;line-height:1.55;margin:10px 0}.kps-editor-preview-note{font-size:10px;color:var(--muted,#7d8998);line-height:1.5;margin-top:7px}.kps-progress{height:7px;border-radius:9px;background:var(--surface-2,#edf1f3);overflow:hidden}.kps-progress i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#087d5e,#17b88d)}.kps-footer{font-size:10px;color:var(--muted,#8a95a4);text-align:right;padding:4px 2px 10px}.kps-loading{padding:30px;border:1px solid var(--line,#e2e8ed);border-radius:14px;background:var(--surface,#fff);color:var(--muted,#738195);font-size:13px}@media(max-width:1000px){.kps-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kps-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.kps-head{align-items:flex-start;flex-direction:column}.kps-two{grid-template-columns:1fr}.kps-editor-grid{grid-template-columns:1fr}.kps-editor-stage{min-height:250px}.kps-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.kps-panel{padding:14px}.kps-quick{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.kps-grid{gap:8px}.kps-stat{padding:12px}.kps-stat strong{font-size:20px}.kps-form{grid-template-columns:1fr}.kps-field.wide,.kps-form-actions{grid-column:1}.kps-table{min-width:680px}.kps-tab{padding:9px 11px}.kps-gallery{gap:8px}}'
   ,'.kps-gemini-note{padding:11px 12px;border:1px solid #cfe8df;background:#effaf5;color:#185c47;border-radius:10px;font-size:10px;line-height:1.55;margin:8px 0}.kps-gemini-pricing{font-size:10px;color:var(--muted,#778497);line-height:1.55;margin:12px 0;padding:10px 11px;border:1px solid var(--line,#dce4e9);border-radius:10px;background:var(--surface-2,#f5f7f8)}.kps-gemini-result{margin-top:12px;padding:11px;border:1px solid var(--line,#dce4e9);border-radius:13px;background:var(--surface-2,#f5f7f8)}.kps-gemini-result[hidden]{display:none}.kps-gemini-result img{display:block;max-width:100%;max-height:520px;width:auto;height:auto;object-fit:contain;margin:0 auto 10px;border-radius:8px;background:#e9edf0}.kps-gemini-result .kps-actions{justify-content:flex-end}@media(max-width:700px){.kps-gemini-result .kps-actions .kps-btn{flex:1}}','.kps-gemini-steps{margin:13px 0;padding:12px 14px;border:1px solid var(--line,#dce4e9);border-radius:12px;background:var(--surface-2,#f5f7f8);font-size:11px;color:var(--ink,#203047);line-height:1.6}.kps-gemini-steps ol{margin:7px 0 0;padding-left:20px}.kps-gemini-steps li{margin:5px 0}.kps-gemini-import{margin-top:12px;padding:12px;border:1px dashed #9ab7aa;border-radius:12px;background:var(--surface,#fff)}.kps-gemini-import input[type=file]{max-width:100%}','.kps-retouch-console{margin-top:13px;border:1px solid var(--line,#dfe7ec);border-radius:15px;background:linear-gradient(145deg,var(--surface,#fff),var(--surface-2,#f6f8fa));padding:13px}.kps-retouch-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:11px}.kps-retouch-head b{display:block;font-size:12px;color:var(--ink,#1c2d42)}.kps-retouch-head small{display:block;margin-top:4px;color:var(--muted,#7b8797);font-size:10px;line-height:1.45}.kps-retouch-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.kps-retouch-tool{min-width:0;min-height:67px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:9px;border:1px solid var(--line,#dfe6eb);border-radius:11px;background:var(--surface,#fff);color:var(--ink,#21324a);text-align:left;cursor:pointer}.kps-retouch-tool span{font-size:17px;line-height:1}.kps-retouch-tool b{font-size:10px}.kps-retouch-tool small{font-size:9px;color:var(--muted,#8090a0);line-height:1.2}.kps-retouch-tool.active{border-color:#0b9d75;background:#eaf8f2;box-shadow:0 0 0 2px #0b9d7517;color:#075d47}.kps-retouch-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:11px}.kps-retouch-settings .kps-field span{font-size:9px}.kps-retouch-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.kps-retouch-actions .kps-btn{flex:1 1 auto}.kps-retouch-status{margin-top:9px;padding:9px 10px;border-radius:9px;background:#eff7f4;color:#245c4b;font-size:10px;line-height:1.5;min-height:34px}.kps-retouch-source{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px}.kps-retouch-source small{font-size:9px;color:var(--muted,#7c8998)}.kps-editor-layer #kpsMaskOverlay{z-index:4}.kps-retouch-cursor{position:absolute;z-index:7;display:none;pointer-events:none;transform:translate(-50%,-50%);border:1.5px solid #fff;outline:1px solid #173b35;border-radius:50%;box-shadow:0 0 0 1px #ffffffa6}.kps-editor-toolbar .kps-btn{min-height:38px}.kps-slider{touch-action:pan-y}@media(max-width:700px){.kps-retouch-tools{grid-template-columns:repeat(3,minmax(0,1fr))}.kps-retouch-settings{grid-template-columns:1fr 1fr}.kps-retouch-tool{min-height:62px;padding:8px}}@media(max-width:390px){.kps-retouch-tools{grid-template-columns:repeat(2,minmax(0,1fr))}}'
  ].join('');
+ s.textContent += '.kps-edit-history-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:9px;align-items:end}.kps-edit-history-tools .kps-field{min-width:0}.kps-edit-history-list{display:grid;gap:12px;margin-top:13px}.kps-history-session{border:1px solid var(--line,#dce4e9);border-radius:13px;background:var(--surface,#fff);overflow:hidden}.kps-history-session>summary{cursor:pointer;padding:12px 14px;font-size:11px;font-weight:800;color:var(--ink,#17243a);background:var(--surface-2,#f4f7f8)}.kps-history-session-body{padding:10px;display:grid;gap:9px}.kps-history-version{display:grid;grid-template-columns:94px minmax(0,1fr) auto;gap:11px;align-items:center;padding:9px;border:1px solid var(--line,#e5eaee);border-radius:11px;min-width:0}.kps-history-thumb{width:94px;height:76px;object-fit:cover;border-radius:8px;background:#edf1f3}.kps-history-meta{min-width:0}.kps-history-meta b{display:block;font-size:11px;overflow-wrap:anywhere}.kps-history-meta small{display:block;color:var(--muted,#7d8998);font-size:9px;line-height:1.45;margin-top:4px}.kps-history-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.kps-history-actions .kps-btn{padding:8px 9px}.kps-history-empty{padding:18px;border:1px dashed var(--line,#dce4e9);border-radius:11px;color:var(--muted,#7d8998);font-size:11px;line-height:1.55}.kps-history-status{font-size:10px;color:var(--muted,#718095);margin-top:8px;min-height:16px}.kps-history-compare{margin-top:15px;padding:12px;border:1px solid var(--line,#dce4e9);border-radius:13px;background:var(--surface-2,#f5f7f8)}.kps-history-compare[hidden]{display:none}.kps-history-compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.kps-history-compare figure{margin:0;min-width:0}.kps-history-compare figcaption{font-size:10px;font-weight:800;margin-bottom:6px;color:var(--muted,#708094)}.kps-history-compare img{display:block;width:100%;max-height:430px;object-fit:contain;background:#e9edf0;border-radius:9px}.kps-history-compare-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.kps-history-compare-head b{font-size:12px}@media(max-width:700px){.kps-edit-history-tools{grid-template-columns:1fr 1fr}.kps-edit-history-tools .kps-field{grid-column:1/-1}.kps-history-version{grid-template-columns:72px minmax(0,1fr)}.kps-history-thumb{width:72px;height:64px}.kps-history-actions{grid-column:1/-1;justify-content:flex-start}.kps-history-compare-grid{grid-template-columns:1fr}}';
  document.head.appendChild(s);
 }
 function selectOptions(rows,value,label,includeBlank){var out=includeBlank===false?'':'<option value="">Select '+esc(label||'option')+'</option>';return rows.map(function(r){return '<option value="'+esc(r.id)+'" '+(r.id===value?'selected':'')+'>'+esc(r.name||r.booking_reference||r.equipment_name)+'</option>'}).join('')+out}
@@ -36,7 +37,7 @@ function memberName(){return session()&&session().user&&session().user.email?ses
 async function loadContext(){
  var b=business(),s=session(),c=client();
  if(!b||!b.id||!s||!s.user||!c)throw new Error('Sign in and select a Photo Studio workspace first.');
- if(activeBusinessId!==b.id){if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);if(editor.bgUrl)URL.revokeObjectURL(editor.bgUrl);editor.image=null;editor.imageUrl='';editor.fileName='';editor.cutout=null;editor.bgImage=null;editor.bgUrl='';editor.outputCanvas=null;editor.aiReference=null;editor.aiReferenceUrl='';editor.maskCanvas=null;editor.maskHasEdits=false;editor.painting=false;editor.maskLastPoint=null;editor.aiHistory=[];editor.activeVideoJob=null;activeBusinessId=b.id;activeTab='overview';D={packages:[],bookings:[],payments:[],equipment:[],gallery:[],audit:[],aiUsage:[]};}
+ if(activeBusinessId!==b.id){if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);if(editor.bgUrl)URL.revokeObjectURL(editor.bgUrl);editor.image=null;editor.imageUrl='';editor.fileName='';editor.cutout=null;editor.bgImage=null;editor.bgUrl='';editor.outputCanvas=null;editor.aiReference=null;editor.aiReferenceUrl='';editor.maskCanvas=null;editor.maskHasEdits=false;editor.painting=false;editor.maskLastPoint=null;editor.aiHistory=[];editor.editSessionId='';editor.editSessionFileName='';editor.editVersions=[];editor.editHistorySaving=false;editor.editHistoryPromise=null;editor.activeVideoJob=null;activeBusinessId=b.id;activeTab='overview';D={packages:[],bookings:[],payments:[],equipment:[],gallery:[],audit:[],aiUsage:[]};}
  var results=await Promise.all([
   c.from('business_members').select('role,is_active').eq('business_id',b.id).eq('user_id',s.user.id).maybeSingle(),
   c.from('business_industry_modules').select('is_enabled').eq('business_id',b.id).eq('module_key','photo_studio').maybeSingle()
@@ -306,7 +307,7 @@ function renderEditor(){
  '<label class="kps-field"><span>Crop ratio</span><select id="kpsCropRatio"><option value="original">Original</option><option value="1:1">Square 1:1</option><option value="4:5">Portrait 4:5</option><option value="3:4">Portrait 3:4</option><option value="16:9">Landscape 16:9</option><option value="4:3">Landscape 4:3</option><option value="passport">Passport 35:45</option></select></label><label class="kps-field"><span>Straighten <b id="kpsValstraighten">0°</b></span><input type="range" class="kps-slider" data-kps-adjust="straighten" min="-10" max="10" value="0"></label><label class="kps-field"><span>Crop horizontal</span><input type="range" class="kps-slider" id="kpsCropX" min="-100" max="100" value="0"></label><label class="kps-field"><span>Crop vertical</span><input type="range" class="kps-slider" id="kpsCropY" min="-100" max="100" value="0"></label></div><div class="kps-editor-toolbar"><button class="kps-btn soft" type="button" data-kps-preset="natural">Natural</button><button class="kps-btn soft" type="button" data-kps-preset="vivid">Vivid</button><button class="kps-btn soft" type="button" data-kps-preset="portrait">Portrait soft</button><button class="kps-btn soft" type="button" data-kps-preset="mono">Black &amp; white</button></div><p class="kps-note">Soft focus affects the whole image; it is not face-aware beauty retouching. Review the result before saving.</p>')+
  panel('Change background / location','Remove a portrait background, then use a studio preset or upload a photo of any place.','<label class="kps-field"><span>Background scene</span><select id="kpsBgMode"><option value="original">Keep original</option><option value="transparent">Transparent</option><option value="blur">Blur original background</option><option value="white">Clean white studio</option><option value="warm">Warm studio</option><option value="cool">Cool grey studio</option><option value="navy">Midnight blue</option><option value="teal">Emerald studio</option><option value="sunset">Sunset gradient</option><option value="custom">Uploaded place / custom scene</option></select></label><label class="kps-field" style="margin-top:10px"><span>Upload any location photograph</span><input type="file" id="kpsBgFile" accept="image/jpeg,image/png,image/webp,image/avif"></label><p class="kps-sub">Upload a beach, city, landmark, office, garden, hotel, home or other scene image you have permission to use.</p><div class="kps-ai-note">AI cut-out is designed for portraits of people. Fine hair, transparent materials and complex edges may need manual professional retouching.</div>')+
  panel('Text & animation','Add a title and export a short motion-photo clip.','<label class="kps-field"><span>Text overlay</span><input id="kpsEditorText" maxlength="70" placeholder="Name / event title"></label><label class="kps-field" style="margin-top:9px"><span>Text colour</span><input type="color" id="kpsEditorTextColor" value="#ffffff"></label><button class="kps-btn soft" type="button" id="kpsApplyText" style="margin-top:9px">Apply text</button><label class="kps-field" style="margin-top:12px"><span>Motion style</span><select id="kpsLocalMotionStyle"><option value="cinematic">Cinematic zoom</option><option value="pan">Slow horizontal pan</option><option value="rise">Gentle vertical rise</option><option value="pulse">Soft breathing zoom</option><option value="fade">Elegant fade-in</option></select></label><p class="kps-sub" style="margin-top:8px">Create a five-second WebM motion-photo clip locally on this device. The original photograph is retained.</p><button class="kps-btn primary" type="button" id="kpsAnimatePhoto2">Create motion video</button>')+
- renderImageToImagePanel()+renderGeminiStudio()+'</div></div>';
+ renderImageToImagePanel()+renderGeminiStudio()+'</div></div>'+renderEditHistoryPanel();
 }
 function editorStatus(t,bad){var e=document.getElementById('kpsEditorStatus');if(e){e.textContent=t;e.style.color=bad?'#b33b43':''}}
 function imageFromFile(file){return new Promise(function(resolve,reject){var url=URL.createObjectURL(file),img=new Image();img.onload=function(){var scale=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);resolve({img:c,url:url})};img.onerror=function(){URL.revokeObjectURL(url);reject(new Error('Could not open that image file.'))};img.src=url})}
@@ -546,8 +547,9 @@ async function importPhotoStudioImage(file){
  editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=file.name||'gemini-image';editor.cutout=null;
  editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;
  editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.text='';
- editor.maskCanvas=null;editor.maskHasEdits=false;editor.aiHistory=[];clearRetouchHistory();
+ editor.maskCanvas=null;editor.maskHasEdits=false;editor.aiHistory=[];editor.editSessionId=makeEditUuid();editor.editSessionFileName=file.name||'Imported photo';editor.editVersions=[];editor.editHistoryPromise=null;clearRetouchHistory();
  drawEditor();
+ beginEditHistorySession(editor.editSessionFileName);
  var undo=document.getElementById('kpsUndoAi');if(undo)undo.disabled=true;
  setFreeGeminiStatus('Image imported. Use the Photo Studio editing tools, then export or save it to your client gallery.');
 }
@@ -646,6 +648,7 @@ async function runCloudflarePhotoEdit(form){
   if(resultBox)resultBox.hidden=false;
   if(undoButton)undoButton.disabled=false;
   drawEditor();syncEditorControls();
+  if(manager())await saveEditVersion('AI edit',{canvas:editor.outputCanvas,summary:'Cloudflare AI photo edit',prompt:prompt,quiet:true}).catch(function(e){editHistoryStatus('AI edit applied, but its saved history copy failed: '+e.message,true)});
   say('AI edit complete. Review the result below. Undo restores your original photo; Open in Photo Editor lets you continue retouching and export.');
  }catch(e){say(e.message||'AI photo editing failed.',true);throw e}
  finally{if(button){button.disabled=false;button.textContent='✦ Apply AI edits to my photo'}await refreshFreePhotoStudioQuota();}
@@ -723,7 +726,185 @@ async function cutoutPortrait(){
 }
 function toBlob(canvas,type,quality){return new Promise(function(resolve,reject){canvas.toBlob(function(b){b?resolve(b):reject(new Error('Could not export image.'))},type,quality)})}
 function download(blob,name){var u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},10000)}
-async function exportEdit(type){if(!editor.outputCanvas)throw new Error('Choose a photograph first.');var png=type==='image/png',b=await toBlob(editor.outputCanvas,type,png?1:.94);download(b,'koroma-leone-photo-'+Date.now()+(png?'.png':'.jpg'))}
+function makeEditUuid(){
+ if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID();
+ return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
+}
+function editHistoryStatus(message,bad){
+ var el=document.getElementById('kpsEditHistoryStatus');
+ if(el){el.textContent=message||'';el.style.color=bad?'#b33b43':''}
+}
+function renderEditHistoryPanel(){
+ return panel('Editing history & saved versions','The original and saved revisions are kept in this private Photo Studio workspace. Restore a previous version, compare it with the version before it, reuse a saved prompt, or export it again.',
+  '<div class="kps-edit-history-tools"><label class="kps-field"><span>Version name</span><input id="kpsEditVersionLabel" maxlength="100" placeholder="e.g. Warm portrait retouch" value="Saved edit"></label><button class="kps-btn primary" type="button" id="kpsSaveEditVersion" '+(!manager()||!editor.image?'disabled':'')+'>＋ Save current version</button><button class="kps-btn soft" type="button" id="kpsRefreshEditHistory">↻ Refresh</button></div>'+
+  '<p class="kps-editor-preview-note">The original is archived when you load a photo. After local retouching or adjustments, save a named version. AI edits are recorded automatically. Versions remain private to this business workspace.</p>'+
+  '<div class="kps-history-status" id="kpsEditHistoryStatus" aria-live="polite">Loading saved versions…</div>'+
+  '<div class="kps-edit-history-list" id="kpsEditHistoryList"><div class="kps-history-empty">Loading your saved editing sessions…</div></div>'+
+  '<div class="kps-history-compare" id="kpsEditCompare" hidden><div class="kps-history-compare-head"><b>Before-and-after comparison</b><button type="button" class="kps-btn soft" id="kpsCloseEditCompare">Close comparison</button></div><div class="kps-history-compare-grid"><figure><figcaption id="kpsEditCompareBeforeLabel">Previous version</figcaption><img id="kpsEditCompareBefore" alt="Previous saved photo version"></figure><figure><figcaption id="kpsEditCompareAfterLabel">Selected version</figcaption><img id="kpsEditCompareAfter" alt="Selected saved photo version"></figure></div></div>');
+}
+function beginEditHistorySession(fileName){
+ editor.editSessionId=makeEditUuid();
+ editor.editSessionFileName=String(fileName||editor.fileName||'Photo');
+ editor.editVersions=[];
+ editor.editHistoryPromise=null;
+ var button=document.getElementById('kpsSaveEditVersion');if(button)button.disabled=!manager();
+ if(!manager()){editHistoryStatus('The original is loaded locally. An owner or manager must save workspace history versions.');return}
+ editHistoryStatus('Saving the original photograph to the private workspace history…');
+ editor.editHistoryPromise=saveEditVersion('Original',{canvas:editor.image,isOriginal:true,summary:'Original uploaded photograph',quiet:true})
+  .then(function(){editHistoryStatus('Original photograph saved privately. Save another named version after making edits.')})
+  .catch(function(error){editHistoryStatus('Original loaded locally, but its private history copy could not be saved: '+(error.message||'Unknown error.'),true);throw error});
+}
+async function saveEditVersion(label,options){
+ options=options||{};
+ if(!manager())throw new Error('Only the studio owner or an authorised manager can save edit-history versions.');
+ if(!editor.editSessionId)editor.editSessionId=makeEditUuid();
+ var b=business(),u=session()&&session().user&&session().user.id;
+ var sessionId=editor.editSessionId,sessionFileName=editor.editSessionFileName||editor.fileName||'photo';
+ var canvas=options.canvas||editor.outputCanvas;
+ if(!canvas||!canvas.width||!canvas.height)throw new Error('Choose a photo before saving a version.');
+ if(editor.editHistorySaving)throw new Error('A version is already being saved. Wait for that upload to finish.');
+ if(!b||!b.id||!u)throw new Error('Sign in and select a Photo Studio workspace first.');
+ editor.editHistorySaving=true;
+ var name=String(label||'Saved version').trim().slice(0,100)||'Saved version';
+ var fullPath=null,previewPath=null;
+ try{
+  var last=await client().from('photo_studio_edit_versions').select('version_number').eq('business_id',b.id).eq('edit_session_id',sessionId).order('version_number',{ascending:false}).limit(1);
+  if(last.error)throw last.error;
+  var versionNumber=last.data&&last.data.length?Number(last.data[0].version_number)+1:1;
+  var fullBlob=await toBlob(canvas,'image/png',1);
+  if(fullBlob.size>19*1024*1024){
+   var webpBlob=await toBlob(canvas,'image/webp',.96);
+   if(webpBlob&&webpBlob.type==='image/webp'&&webpBlob.size<fullBlob.size)fullBlob=webpBlob;
+  }
+  if(fullBlob.size>20*1024*1024)throw new Error('This version is larger than the Photo Studio storage limit of 20 MB. Reduce the image dimensions before saving.');
+  var preview=document.createElement('canvas'),scale=Math.min(1,360/Math.max(canvas.width,canvas.height));
+  preview.width=Math.max(1,Math.round(canvas.width*scale));preview.height=Math.max(1,Math.round(canvas.height*scale));
+  preview.getContext('2d').drawImage(canvas,0,0,preview.width,preview.height);
+  var previewBlob=await toBlob(preview,'image/jpeg',.8);
+  var uid=makeEditUuid(),folder=b.id+'/edit-history/'+sessionId+'/';
+  var ext=fullBlob.type==='image/webp'?'webp':'png';
+  fullPath=folder+'v'+String(versionNumber).padStart(4,'0')+'-'+uid+'.'+ext;
+  previewPath=folder+'v'+String(versionNumber).padStart(4,'0')+'-'+uid+'-preview.jpg';
+  var bucket=client().storage.from('klt-photo-studio');
+  var fullUpload=await bucket.upload(fullPath,fullBlob,{cacheControl:'3600',upsert:false,contentType:fullBlob.type||'image/png'});
+  if(fullUpload.error)throw fullUpload.error;
+  var previewUpload=await bucket.upload(previewPath,previewBlob,{cacheControl:'3600',upsert:false,contentType:'image/jpeg'});
+  if(previewUpload.error)throw previewUpload.error;
+  var inserted=await client().from('photo_studio_edit_versions').insert({
+   business_id:b.id,edit_session_id:sessionId,version_number:versionNumber,version_label:name,
+   source_file_name:sessionFileName,storage_path:fullPath,preview_path:previewPath,
+   mime_type:fullBlob.type||'image/png',file_size_bytes:fullBlob.size,width:canvas.width,height:canvas.height,
+   change_summary:String(options.summary||'').slice(0,500)||null,edit_prompt:String(options.prompt||'').slice(0,1500)||null,
+   is_original:options.isOriginal===true,created_by:u
+  });
+  if(inserted.error)throw inserted.error;
+  if(!options.quiet)notify('Version '+versionNumber+' saved to private edit history.');
+  await loadEditHistory();
+  return {version_number:versionNumber};
+ }catch(error){
+  if(fullPath||previewPath){try{await client().storage.from('klt-photo-studio').remove([fullPath,previewPath].filter(Boolean))}catch(e){}}
+  throw error;
+ }finally{editor.editHistorySaving=false}
+}
+async function saveCurrentEditVersion(){
+ if(!editor.image)throw new Error('Upload or open a photograph first.');
+ if(editor.editHistoryPromise)await editor.editHistoryPromise;
+ if(!editor.editSessionId)beginEditHistorySession(editor.fileName||'Photo');
+ if(editor.editHistoryPromise)await editor.editHistoryPromise;
+ var currentRows=(editor.editVersions||[]).filter(function(row){return row.edit_session_id===editor.editSessionId});
+ if(!currentRows.some(function(row){return row.is_original})){
+  await saveEditVersion('Original',{canvas:editor.image,isOriginal:true,summary:'Original photograph',quiet:true});
+ }
+ var label=(document.getElementById('kpsEditVersionLabel')||{}).value||'Saved edit';
+ await saveEditVersion(label,{canvas:editor.outputCanvas,summary:'Saved editor result'});
+ var input=document.getElementById('kpsEditVersionLabel');if(input)input.value='Saved edit';
+}
+async function loadEditHistory(){
+ var list=document.getElementById('kpsEditHistoryList');
+ if(!business()||!business().id||!client())return;
+ if(list)list.innerHTML='<div class="kps-history-empty">Loading saved editing sessions…</div>';
+ var result=await client().from('photo_studio_edit_versions').select('*').eq('business_id',business().id).order('created_at',{ascending:false}).limit(60);
+ if(result.error)throw result.error;
+ editor.editVersions=result.data||[];
+ if(!list)return;
+ if(!editor.editVersions.length){list.innerHTML='<div class="kps-history-empty">No saved editing versions yet. Load a photo to archive its original, then save named versions as you retouch it.</div>';return}
+ var rows=editor.editVersions,groups={};
+ rows.forEach(function(row){(groups[row.edit_session_id]||(groups[row.edit_session_id]=[])).push(row)});
+ var html='';
+ Object.keys(groups).forEach(function(sessionId){
+  var group=groups[sessionId].slice().sort(function(a,b){return Number(b.version_number)-Number(a.version_number)});
+  var first=group[0],label=first.source_file_name||'Photo editing session';
+  html+='<details class="kps-history-session" '+(sessionId===editor.editSessionId?'open':'')+'><summary>'+esc(label)+' · '+group.length+' version(s) · '+esc(dateTime(first.created_at))+'</summary><div class="kps-history-session-body">';
+  group.forEach(function(row){
+   var thumb='<div class="kps-history-thumb" aria-hidden="true"></div>';
+   html+='<div class="kps-history-version" data-kps-version-row="'+esc(row.id)+'">'+thumb+
+    '<div class="kps-history-meta"><b>v'+esc(row.version_number)+' · '+esc(row.version_label)+(row.is_original?' · Original':'')+'</b><small>'+esc(dateTime(row.created_at))+' · '+esc(row.width)+' × '+esc(row.height)+' · '+esc((Number(row.file_size_bytes)/1024/1024).toFixed(1))+' MB'+(row.change_summary?' · '+esc(row.change_summary):'')+'</small></div>'+
+    '<div class="kps-history-actions"><button class="kps-btn soft" type="button" data-kps-history-restore="'+esc(row.id)+'">Restore</button><button class="kps-btn soft" type="button" data-kps-history-compare="'+esc(row.id)+'" '+(Number(row.version_number)<=1?'disabled':'')+'>Compare</button><button class="kps-btn soft" type="button" data-kps-history-export="'+esc(row.id)+'">Export</button>'+(row.edit_prompt?'<button class="kps-btn soft" type="button" data-kps-history-prompt="'+esc(row.id)+'">Reuse prompt</button>':'')+'</div></div>';
+  });
+  html+='</div></details>';
+ });
+ list.innerHTML=html;
+ await Promise.all(rows.slice(0,40).map(async function(row){
+  var box=list.querySelector('[data-kps-version-row="'+row.id+'"] .kps-history-thumb');
+  if(!box)return;
+  try{
+   var signed=await client().storage.from('klt-photo-studio').createSignedUrl(row.preview_path,900);
+   if(signed.error||!signed.data||!signed.data.signedUrl)return;
+   var img=document.createElement('img');img.className='kps-history-thumb';img.alt='Preview of '+(row.version_label||'saved edit');img.src=signed.data.signedUrl;box.replaceWith(img);
+  }catch(e){}
+ }));
+ editHistoryStatus(rows.length+' saved version(s) in this private workspace.');
+}
+async function getEditVersionBlob(row){
+ var result=await client().storage.from('klt-photo-studio').download(row.storage_path);
+ if(result.error)throw result.error;
+ return result.data;
+}
+async function restoreEditVersion(id){
+ var row=(editor.editVersions||[]).find(function(item){return item.id===id});
+ if(!row)throw new Error('That saved version is no longer in the loaded history list. Refresh and try again.');
+ var blob=await getEditVersionBlob(row),file=new File([blob],row.source_file_name||('photo-version-'+row.version_number+'.png'),{type:row.mime_type||blob.type||'image/png'});
+ var loaded=await imageFromFile(file);
+ if(editor.imageUrl){try{URL.revokeObjectURL(editor.imageUrl)}catch(e){}}
+ if(editor.bgUrl){try{URL.revokeObjectURL(editor.bgUrl)}catch(e){}}
+ editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=row.source_file_name||file.name;editor.editSessionFileName=editor.fileName;
+ editor.editSessionId=row.edit_session_id;editor.cutout=null;editor.bgImage=null;editor.bgUrl='';
+ editor.rotation=0;editor.flip=false;editor.ratio='original';editor.brightness=100;editor.contrast=100;editor.saturation=100;
+ editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.text='';editor.textColor='#ffffff';
+ editor.maskCanvas=null;editor.maskHasEdits=false;editor.aiHistory=[];editor.outputCanvas=null;editor.showOriginal=false;clearRetouchHistory();
+ var bg=document.getElementById('kpsBgMode');if(bg)bg.value='original';
+ var textField=document.getElementById('kpsEditorText');if(textField)textField.value='';
+ drawEditor();syncEditorControls();
+ editorStatus('Restored v'+row.version_number+' · '+row.version_label+'. Save as a new version after making further changes.');
+ editHistoryStatus('Restored '+row.version_label+' from '+dateTime(row.created_at)+'. The saved history is unchanged.');
+}
+async function compareEditVersion(id){
+ var row=(editor.editVersions||[]).find(function(item){return item.id===id});
+ if(!row)throw new Error('That saved version could not be found.');
+ var previous=(editor.editVersions||[]).filter(function(item){return item.edit_session_id===row.edit_session_id&&Number(item.version_number)<Number(row.version_number)}).sort(function(a,b){return Number(b.version_number)-Number(a.version_number)})[0];
+ if(!previous)throw new Error('This is the first saved version. Save another edit before comparing.');
+ var bucket=client().storage.from('klt-photo-studio');
+ var urls=await Promise.all([previous,row].map(async function(item){var r=await bucket.createSignedUrl(item.preview_path,900);if(r.error)throw r.error;return r.data.signedUrl}));
+ closeEditCompare();editCompareUrls=urls.slice();
+ var box=document.getElementById('kpsEditCompare'),before=document.getElementById('kpsEditCompareBefore'),after=document.getElementById('kpsEditCompareAfter');
+ if(before)before.src=urls[0];if(after)after.src=urls[1];
+ var beforeLabel=document.getElementById('kpsEditCompareBeforeLabel'),afterLabel=document.getElementById('kpsEditCompareAfterLabel');
+ if(beforeLabel)beforeLabel.textContent='Before · v'+previous.version_number+' · '+previous.version_label;
+ if(afterLabel)afterLabel.textContent='After · v'+row.version_number+' · '+row.version_label;
+ if(box){box.hidden=false;box.scrollIntoView({behavior:'smooth',block:'nearest'})}
+}
+function closeEditCompare(){
+ var box=document.getElementById('kpsEditCompare');if(box)box.hidden=true;
+ editCompareUrls=[];var a=document.getElementById('kpsEditCompareBefore'),b=document.getElementById('kpsEditCompareAfter');if(a)a.removeAttribute('src');if(b)b.removeAttribute('src');
+}
+async function exportEditVersion(id){
+ var row=(editor.editVersions||[]).find(function(item){return item.id===id});
+ if(!row)throw new Error('That saved version could not be found.');
+ var blob=await getEditVersionBlob(row),ext=row.mime_type==='image/webp'?'webp':row.mime_type==='image/jpeg'?'jpg':'png';
+ var base=(row.source_file_name||'photo').replace(/\\.[^.]+$/,'').replace(/[^a-z0-9_-]+/gi,'-').slice(0,48)||'photo';
+ download(blob,'koroma-leone-'+base+'-v'+row.version_number+'.'+ext);
+}
+if(!editor.outputCanvas)throw new Error('Choose a photograph first.');var png=type==='image/png',b=await toBlob(editor.outputCanvas,type,png?1:.94);download(b,'koroma-leone-photo-'+Date.now()+(png?'.png':'.jpg'))}
 async function saveEdited(form){
  if(!editor.outputCanvas)throw new Error('Choose and edit a photo first.');var v=Object.fromEntries(new FormData(form).entries());if(!v.booking_id)throw new Error('Select a client booking.');
  var blob=await toBlob(editor.outputCanvas,'image/png',1),b=business(),path=b.id+'/'+v.booking_id+'/'+token().replace(/[^a-z0-9]/gi,'')+'.png';
@@ -773,7 +954,7 @@ async function render(){
   }
   wire(target);
   if(activeTab==='editor'){refreshFreePhotoStudioQuota();}
-  if(activeTab==='editor'){drawEditor();syncEditorControls();}
+  if(activeTab==='editor'){drawEditor();syncEditorControls();var saveHistoryButton=document.getElementById('kpsSaveEditVersion');if(saveHistoryButton)saveHistoryButton.disabled=!editor.image||!manager();loadEditHistory().catch(function(e){editHistoryStatus('Could not load saved edit history: '+(e.message||'Unknown error.'),true)})}
  }catch(e){
   target.innerHTML='<div class="kps-loading"><b>Photo Studio could not open</b><p>'+esc(e.message||'Unable to load this workspace.')+'</p><button class="kps-btn primary" type="button" id="kpsRetry">Retry</button></div>';
   var retry=document.getElementById('kpsRetry');if(retry)retry.onclick=render;
@@ -797,6 +978,18 @@ function wire(target){
   if(ev.target.closest('#kpsImageEditUndo')){ev.preventDefault();undoLastAiEdit();return}
   if(ev.target.closest('#kpsImageEditOpen')){ev.preventDefault();activeTab='editor';await render();notify('AI-edited photo opened in the Photo Editor.');return}
   if(ev.target.closest('#kpsImageEditDownload')){ev.preventDefault();if(editor.imageUrl){var editDownload=document.createElement('a');editDownload.href=editor.imageUrl;editDownload.download='koroma-leone-ai-edited-photo.'+(editor.fileName&&editor.fileName.endsWith('.png')?'png':editor.fileName&&editor.fileName.endsWith('.webp')?'webp':'jpg');document.body.appendChild(editDownload);editDownload.click();editDownload.remove()}return}
+  var saveVersionButton=ev.target.closest('#kpsSaveEditVersion');
+  if(saveVersionButton){ev.preventDefault();if(busy)return;busy=true;saveVersionButton.disabled=true;try{await saveCurrentEditVersion();notify('Photo version saved to private edit history.')}catch(error){editHistoryStatus(error.message||'Could not save this version.',true);notify(error.message||'Could not save this version.',true)}finally{busy=false;saveVersionButton.disabled=false}return}
+  if(ev.target.closest('#kpsRefreshEditHistory')){ev.preventDefault();try{await loadEditHistory();editHistoryStatus('Saved edit history refreshed.')}catch(error){editHistoryStatus(error.message||'Could not refresh history.',true)}return}
+  if(ev.target.closest('#kpsCloseEditCompare')){ev.preventDefault();closeEditCompare();return}
+  var restoreVersionButton=ev.target.closest('[data-kps-history-restore]');
+  if(restoreVersionButton){ev.preventDefault();if(busy)return;busy=true;restoreVersionButton.disabled=true;try{await restoreEditVersion(restoreVersionButton.dataset.kpsHistoryRestore);notify('Selected photo version restored in the editor.')}catch(error){notify(error.message||'Could not restore that version.',true)}finally{busy=false;restoreVersionButton.disabled=false}return}
+  var compareVersionButton=ev.target.closest('[data-kps-history-compare]');
+  if(compareVersionButton){ev.preventDefault();try{await compareEditVersion(compareVersionButton.dataset.kpsHistoryCompare)}catch(error){notify(error.message||'Could not compare those versions.',true)}return}
+  var exportVersionButton=ev.target.closest('[data-kps-history-export]');
+  if(exportVersionButton){ev.preventDefault();try{await exportEditVersion(exportVersionButton.dataset.kpsHistoryExport)}catch(error){notify(error.message||'Could not export that version.',true)}return}
+  var reusePromptButton=ev.target.closest('[data-kps-history-prompt]');
+  if(reusePromptButton){ev.preventDefault();var savedPromptRow=(editor.editVersions||[]).find(function(item){return item.id===reusePromptButton.dataset.kpsHistoryPrompt});var promptBox=document.querySelector('#kpsImageToImageForm textarea[name="prompt"]');if(savedPromptRow&&savedPromptRow.edit_prompt&&promptBox){promptBox.value=savedPromptRow.edit_prompt;promptBox.focus();notify('Saved AI prompt loaded into the Photo Studio editor.')}return}
   var useFreeImage=ev.target.closest('#kpsFreeImageUse');
   if(useFreeImage){ev.preventDefault();if(busy)return;busy=true;useFreeImage.disabled=true;try{await useFreePhotoStudioImage()}catch(error){setFreeGeminiStatus(error.message||'Could not open the generated image.',true);notify(error.message||'Could not open the generated image.',true)}finally{busy=false;useFreeImage.disabled=false}return}
   var downloadFreeImage=ev.target.closest('#kpsFreeImageDownload');
@@ -816,7 +1009,7 @@ function wire(target){
   if(ev.target.closest('#kpsUndoAi')){undoLastAiEdit();return}
   if(ev.target.closest('[data-kps-rotate]')){editor.rotation=(editor.rotation+Number(ev.target.closest('[data-kps-rotate]').getAttribute('data-kps-rotate')||0)+360)%360;clearRetouchHistory();drawEditor();editorStatus('Photograph rotated. Brush edits were cleared to keep their positions accurate.');return}
   if(ev.target.closest('[data-kps-flip]')){editor.flip=!editor.flip;clearRetouchHistory();drawEditor();editorStatus('Photograph flipped. Brush edits were cleared to keep their positions accurate.');return}
-  var editGallery=ev.target.closest('[data-kps-edit-gallery]');if(editGallery){var galleryItem=D.gallery.find(function(x){return x.id===editGallery.dataset.kpsEditGallery});if(!galleryItem)return;try{var dl=await client().storage.from('klt-photo-studio').download(galleryItem.storage_path);if(dl.error)throw dl.error;var loaded=await imageFromFile(dl.data);if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=galleryItem.file_name;editor.cutout=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.text='';editor.showOriginal=false;clearRetouchHistory();activeTab='editor';await render();editorStatus('Gallery image loaded into the editor. Your saved original remains in the gallery.')}catch(e){notify(e.message,true)}return}
+  var editGallery=ev.target.closest('[data-kps-edit-gallery]');if(editGallery){var galleryItem=D.gallery.find(function(x){return x.id===editGallery.dataset.kpsEditGallery});if(!galleryItem)return;try{var dl=await client().storage.from('klt-photo-studio').download(galleryItem.storage_path);if(dl.error)throw dl.error;var loaded=await imageFromFile(dl.data);if(editor.imageUrl)URL.revokeObjectURL(editor.imageUrl);editor.image=loaded.img;editor.imageUrl=loaded.url;editor.fileName=galleryItem.file_name;editor.cutout=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.text='';editor.showOriginal=false;editor.editSessionId=makeEditUuid();editor.editSessionFileName=galleryItem.file_name;editor.editVersions=[];editor.editHistoryPromise=null;clearRetouchHistory();activeTab='editor';await render();beginEditHistorySession(galleryItem.file_name);editorStatus('Gallery image loaded. Original version is being saved to edit history.')}catch(e){notify(e.message,true)}return}
   if(ev.target.closest('#kpsRemoveBackground')){try{await cutoutPortrait()}catch(e){editorStatus(e.message,true);notify(e.message,true)}return}
   if(ev.target.closest('#kpsResetEditor')){if(editor.image){editor.cutout=null;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.text='';editor.bgImage=null;editor.bgUrl='';clearRetouchHistory();target.querySelectorAll('[data-kps-adjust]').forEach(function(x){x.value=x.dataset.kpsAdjust==='brightness'||x.dataset.kpsAdjust==='contrast'||x.dataset.kpsAdjust==='saturation'?100:0});var crop=target.querySelector('#kpsCropRatio');if(crop)crop.value='original';['kpsRetouchSize','kpsRetouchOpacity','kpsRetouchHardness'].forEach(function(id){var input=target.querySelector('#'+id);if(input)input.value=id==='kpsRetouchSize'?28:id==='kpsRetouchOpacity'?85:62});updateRetouchToolUi();var bg=target.querySelector('#kpsBgMode');if(bg)bg.value='original';drawEditor();syncEditorControls();editorStatus('Edits reset. The original photograph is still unchanged.')}return}
   if(ev.target.closest('#kpsExportPng')){try{await exportEdit('image/png')}catch(e){notify(e.message,true)}return}
@@ -867,7 +1060,7 @@ function wire(target){
  target.addEventListener('change',async function(ev){
   var el=ev.target;
   if(el.matches('#kpsAiOperation')){var mode=el.value;var help=target.querySelector('#kpsAiPrompt');if(help){var examples={generative_edit:'Describe the full image edit you need. State what must stay unchanged.',background_replacement:'Replace the background with a realistic location of your choice. Preserve the person, clothing, pose, lighting and proportions.',object_removal:'Remove the unwanted object cleanly and reconstruct the background naturally. Keep the rest of the image unchanged.',photo_restoration:'Restore fading, scratches, dust and age damage. Preserve the original person, facial features, clothing and historical character.',portrait_retouch:'Apply subtle professional portrait retouching: natural skin texture, balanced exposure, controlled highlights and realistic colour. Do not alter identity or facial structure.',product_enhancement:'Create a clean commercial product photograph with accurate shape, colour, material, natural shadows and a professional background.'};help.placeholder=examples[mode]||help.placeholder;}return}
-  if(el.matches('#kpsEditorFile,#kpsImageEditFile')){try{var f=el.files&&el.files[0];if(!f)return;if(f.size>20*1024*1024)throw new Error('Choose an image smaller than 20 MB.');if(!/^image\/(jpeg|png|webp|avif)$/.test(f.type))throw new Error('Use a JPG, PNG, WebP or AVIF image.');var loaded=await imageFromFile(f);var oldImageUrls=[editor.imageUrl].concat(editor.aiHistory.map(function(snapshot){return snapshot.imageUrl})).filter(Boolean);if(editor.aiReferenceUrl)URL.revokeObjectURL(editor.aiReferenceUrl);oldImageUrls.forEach(function(url){try{URL.revokeObjectURL(url)}catch(e){}});editor.aiReference=null;editor.aiReferenceUrl='';editor.image=loaded.img;editor.imageUrl=loaded.url;editor.outputCanvas=null;editor.aiHistory=[];editor.fileName=f.name;var uploadStatus=document.getElementById('kpsImageEditUploadStatus');if(uploadStatus)uploadStatus.textContent='Photo ready: '+f.name+' · '+Math.round(f.size/1024)+' KB';var uploadPreview=document.getElementById('kpsImageEditUploadPreview');if(uploadPreview){uploadPreview.src=editor.imageUrl;uploadPreview.hidden=false;}editor.showOriginal=false;editor.cutout=null;editor.maskCanvas=null;editor.maskHasEdits=false;editor.maskLastPoint=null;editor.activeVideoJob=null;var editResultBox=document.getElementById('kpsImageEditResult');if(editResultBox)editResultBox.hidden=true;var editUndoButton=document.getElementById('kpsImageEditUndo');if(editUndoButton)editUndoButton.disabled=true;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.text='';clearRetouchHistory();drawEditor();syncEditorControls();editorStatus('Photo loaded locally. Adjust the image or remove the portrait background.');}catch(e){notify(e.message,true)}return}
+  if(el.matches('#kpsEditorFile,#kpsImageEditFile')){try{var f=el.files&&el.files[0];if(!f)return;if(f.size>20*1024*1024)throw new Error('Choose an image smaller than 20 MB.');if(!/^image\/(jpeg|png|webp|avif)$/.test(f.type))throw new Error('Use a JPG, PNG, WebP or AVIF image.');var loaded=await imageFromFile(f);var oldImageUrls=[editor.imageUrl].concat(editor.aiHistory.map(function(snapshot){return snapshot.imageUrl})).filter(Boolean);if(editor.aiReferenceUrl)URL.revokeObjectURL(editor.aiReferenceUrl);oldImageUrls.forEach(function(url){try{URL.revokeObjectURL(url)}catch(e){}});editor.aiReference=null;editor.aiReferenceUrl='';editor.image=loaded.img;editor.imageUrl=loaded.url;editor.outputCanvas=null;editor.aiHistory=[];editor.fileName=f.name;var uploadStatus=document.getElementById('kpsImageEditUploadStatus');if(uploadStatus)uploadStatus.textContent='Photo ready: '+f.name+' · '+Math.round(f.size/1024)+' KB';var uploadPreview=document.getElementById('kpsImageEditUploadPreview');if(uploadPreview){uploadPreview.src=editor.imageUrl;uploadPreview.hidden=false;}editor.showOriginal=false;editor.cutout=null;editor.maskCanvas=null;editor.maskHasEdits=false;editor.maskLastPoint=null;editor.activeVideoJob=null;var editResultBox=document.getElementById('kpsImageEditResult');if(editResultBox)editResultBox.hidden=true;var editUndoButton=document.getElementById('kpsImageEditUndo');if(editUndoButton)editUndoButton.disabled=true;editor.rotation=0;editor.flip=false;editor.ratio='original';editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.brightness=100;editor.contrast=100;editor.saturation=100;editor.warmth=0;editor.smooth=0;editor.exposure=0;editor.vibrance=0;editor.temperature=0;editor.tint=0;editor.straighten=0;editor.cropX=0;editor.cropY=0;editor.text='';clearRetouchHistory();drawEditor();syncEditorControls();beginEditHistorySession(f.name);editorStatus('Photo loaded locally. Original version is being saved privately to this workspace.');}catch(e){notify(e.message,true)}return}
   if(el.matches('#kpsAiReferenceFile')){try{var rf=el.files&&el.files[0];if(!rf)return;if(rf.size>20*1024*1024)throw new Error('Choose a reference photo smaller than 20 MB.');if(!/^image\/(jpeg|png|webp)$/.test(rf.type))throw new Error('Use a JPG, PNG or WebP reference photo.');var refLoaded=await imageFromFile(rf);if(editor.aiReferenceUrl)URL.revokeObjectURL(editor.aiReferenceUrl);editor.aiReference=refLoaded.img;editor.aiReferenceUrl=refLoaded.url;setAiStatus('Reference photograph loaded. AI edits can use it as a scene or style reference.');}catch(e){notify(e.message,true)}return}
   if(el.matches('#kpsBgFile')){try{var bf=el.files&&el.files[0];if(!bf)return;var bg=await imageFromFile(bf);if(editor.bgUrl)URL.revokeObjectURL(editor.bgUrl);editor.bgImage=bg.img;editor.bgUrl=bg.url;var mode=target.querySelector('#kpsBgMode');if(mode)mode.value='custom';drawEditor();editorStatus('Custom location background loaded. Remove the portrait background to composite it behind the subject.');}catch(e){notify(e.message,true)}return}
   if(el.matches('[data-kps-adjust]')){var key=el.dataset.kpsAdjust;editor[key]=Number(el.value);var val=target.querySelector('#kpsVal'+key);if(val)val.textContent=el.value+(key==='brightness'||key==='contrast'||key==='saturation'?'%':'');drawEditor();return}
