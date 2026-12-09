@@ -752,7 +752,7 @@ function beginEditHistorySession(fileName){
  editHistoryStatus('Saving the original photograph to the private workspace history…');
  editor.editHistoryPromise=saveEditVersion('Original',{canvas:editor.image,isOriginal:true,summary:'Original uploaded photograph',quiet:true})
   .then(function(){editHistoryStatus('Original photograph saved privately. Save another named version after making edits.')})
-  .catch(function(error){editHistoryStatus('Original loaded locally, but its private history copy could not be saved: '+(error.message||'Unknown error.'),true);throw error});
+  .catch(function(error){editHistoryStatus('Original loaded locally, but its private history copy could not be saved: '+(error.message||'Unknown error.'),true);editor.editHistoryPromise=null;throw error});
 }
 async function saveEditVersion(label,options){
  options=options||{};
@@ -901,10 +901,10 @@ async function exportEditVersion(id){
  var row=(editor.editVersions||[]).find(function(item){return item.id===id});
  if(!row)throw new Error('That saved version could not be found.');
  var blob=await getEditVersionBlob(row),ext=row.mime_type==='image/webp'?'webp':row.mime_type==='image/jpeg'?'jpg':'png';
- var base=(row.source_file_name||'photo').replace(/\\.[^.]+$/,'').replace(/[^a-z0-9_-]+/gi,'-').slice(0,48)||'photo';
+ var base=(row.source_file_name||'photo').replace(/\.[^.]+$/,'').replace(/[^a-z0-9_-]+/gi,'-').slice(0,48)||'photo';
  download(blob,'koroma-leone-'+base+'-v'+row.version_number+'.'+ext);
 }
-if(!editor.outputCanvas)throw new Error('Choose a photograph first.');var png=type==='image/png',b=await toBlob(editor.outputCanvas,type,png?1:.94);download(b,'koroma-leone-photo-'+Date.now()+(png?'.png':'.jpg'))}
+async function exportEdit(type){if(!editor.outputCanvas)throw new Error('Choose a photograph first.');var png=type==='image/png',b=await toBlob(editor.outputCanvas,type,png?1:.94);download(b,'koroma-leone-photo-'+Date.now()+(png?'.png':'.jpg'))}
 async function saveEdited(form){
  if(!editor.outputCanvas)throw new Error('Choose and edit a photo first.');var v=Object.fromEntries(new FormData(form).entries());if(!v.booking_id)throw new Error('Select a client booking.');
  var blob=await toBlob(editor.outputCanvas,'image/png',1),b=business(),path=b.id+'/'+v.booking_id+'/'+token().replace(/[^a-z0-9]/gi,'')+'.png';
