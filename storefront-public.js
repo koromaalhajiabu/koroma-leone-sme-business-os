@@ -5,7 +5,7 @@ const SUPABASE_KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImage=value=>{try{const u=new URL(String(value||''),location.href);return u.protocol==='https:'?u.href:''}catch(_){return ''}};
-let sb,store,items=[],cart=new Map(),category='All',search='',sort='featured';
+let sb,store,items=[],cart=new Map(),category='All',search='',sort='featured',externalProductFilter=null,appliedCoupon=null;
 const methodLabels={cash_on_delivery:'Cash on delivery',cash_on_pickup:'Cash on pickup',bank_transfer:'Bank transfer',mobile_money:'Mobile Money'};
 const money=value=>{
  const currency=store?.currency_code||'SLE';
@@ -17,7 +17,8 @@ function message(text,kind=''){const node=$('message');node.className=kind;node.
 function visibleItems(){
  let rows=items.slice();
  if(category!=='All')rows=rows.filter(p=>(p.category||'Uncategorised')===category);
- if(search){const q=search.toLowerCase();rows=rows.filter(p=>[p.name,p.sku,p.category,p.description].some(x=>String(x||'').toLowerCase().includes(q)))}
+ if(search){const q=search.toLowerCase();rows=rows.filter(p=>[p.name,p.sku,p.barcode,p.category,p.description].some(x=>String(x||'').toLowerCase().includes(q)))}
+ if(externalProductFilter)rows=rows.filter(externalProductFilter);
  if(sort==='price-low')rows.sort((a,b)=>Number(a.price)-Number(b.price));
  else if(sort==='price-high')rows.sort((a,b)=>Number(b.price)-Number(a.price));
  else if(sort==='name')rows.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
@@ -39,7 +40,7 @@ function drawProducts(){
  $('products').innerHTML=rows.length?rows.map(p=>{
   const stock=Math.max(0,Number(p.stock_available||0)), entry=cart.get(p.product_id);
   const image=safeImage(p.image_url);
-  return '<article class="product-card">'+
+  return '<article class="product-card" id="product-'+esc(p.product_id)+'">'+
    '<div class="product-image">'+(image?'<img src="'+esc(image)+'" alt="'+esc(p.image_alt||p.name)+'" loading="lazy" referrerpolicy="no-referrer">':'<div class="image-placeholder"><span>KL</span><small>'+esc(p.category||'PRODUCT')+'</small></div>')+
    (p.is_featured?'<span class="featured-badge">Featured</span>':'')+'</div>'+
    '<div class="product-copy"><div class="product-category">'+esc(p.category||'General')+'</div><h3>'+esc(p.name)+'</h3><p>'+esc(p.description||'')+'</p>'+
@@ -54,7 +55,7 @@ function addToCart(id){
  const stock=Math.max(0,Number(p.stock_available||0));
  const row=cart.get(String(id))||{id:String(id),name:p.name,price:Number(p.price),quantity:0,max:stock,sku:p.sku};
  if(row.quantity+1>row.max){message('The available stock limit has been reached. Contact the store for current availability.','error');return}
- row.quantity++;cart.set(String(id),row);drawCart();message('Added to your basket.','success');
+ row.quantity++;cart.set(String(id),row);persistCart();drawCart();message('Added to your basket.','success');
 }
 function changeQuantity(id,delta){
  const row=cart.get(String(id));if(!row)return;
@@ -62,7 +63,7 @@ function changeQuantity(id,delta){
  if(next<=0)cart.delete(String(id));
  else if(next>row.max){message('The displayed stock limit has been reached.','error');return}
  else row.quantity=next;
- drawCart();message('');
+ persistCart();drawCart();message('');
 }
 function buildCheckoutOptions(){
  const allowed=Array.isArray(store.payment_methods)?store.payment_methods:[];
@@ -104,7 +105,8 @@ function buildCheckoutOptions(){
  refreshPayments();
 }
 function drawCartTotals(){
- const fee=currentDeliveryFee(),sub=subtotal(),total=sub+fee,min=Number(store?.minimum_order_amount||0);
+ const fee=currentDeliveryFee(),sub=subtotal(),discount=Number(appliedCoupon?.discount_amount||0),total=Math.max(0,sub+fee-discount),min=Number(store?.minimum_order_amount||0);
+ const discountLine=$('couponDiscountLine');if(discountLine){discountLine.hidden=discount<=0;$('couponDiscountAmount').textContent='−'+money(discount)}
  $('cartSubtotal').textContent=money(sub);
  $('cartDelivery').textContent=money(fee);
  $('cartTotal').textContent=money(total);
@@ -121,6 +123,23 @@ function drawCart(){
  $('cart').querySelectorAll('[data-minus]').forEach(b=>b.addEventListener('click',()=>changeQuantity(b.dataset.minus,-1)));
  $('cart').querySelectorAll('[data-plus]').forEach(b=>b.addEventListener('click',()=>changeQuantity(b.dataset.plus,1)));
  drawCartTotals();
+ window.dispatchEvent(new Event('kltCartChanged'));
+}
+function persistCart(){
+ if(!store?.slug)return;
+ try{localStorage.setItem('klt-store-cart-'+store.slug,JSON.stringify([...cart.values()].map(x=>({id:x.id,quantity:x.quantity}))))}catch(e){}
+}
+function restoreCart(){
+ if(!store?.slug)return;
+ try{
+  const saved=JSON.parse(localStorage.getItem('klt-store-cart-'+store.slug)||'[]');
+  if(!Array.isArray(saved))return;
+  saved.forEach(row=>{
+   const p=items.find(x=>String(x.product_id)===String(row.id));
+   const q=Math.max(0,Math.min(Number(row.quantity)||0,Number(p?.stock_available)||0));
+   if(p&&q>0)cart.set(String(p.product_id),{id:String(p.product_id),name:p.name,price:Number(p.price),quantity:q,max:Number(p.stock_available)||0,sku:p.sku});
+  });
+ }catch(e){}
 }
 async function start(){
  try{
@@ -131,7 +150,7 @@ async function start(){
   const {data,error}=await sb.rpc('get_public_storefront',{p_slug:slug});
   if(error)throw error;
   if(!data||data.status!=='success')throw new Error(data?.message||'This storefront is unavailable.');
-  store=data.storefront;items=data.products||[];$('storeBrand').textContent=store.display_name||'ONLINE STORE';
+  store=data.storefront;items=data.products||[];restoreCart();$('storeBrand').textContent=store.display_name||'ONLINE STORE';
   const color=/^#[0-9a-f]{6}$/i.test(store.accent_color||'')?store.accent_color:'#087a43';
   document.documentElement.style.setProperty('--brand',color);
   document.title=(store.display_name||'Online Store')+' | Shop online';
@@ -148,6 +167,7 @@ async function start(){
   if(!store.accepts_orders){message('This store is currently not accepting online orders. You can browse the catalogue or contact the business.','error');$('checkoutForm').hidden=true}
   buildCheckoutOptions();
   drawCategories();drawProducts();drawCart();
+  window.dispatchEvent(new Event('kltStorefrontReady'));
  }catch(e){
   message(e.message||String(e),'error');
   $('products').innerHTML='<div class="empty-products"><h3>Storefront unavailable</h3><p>Check the store link or contact the business.</p></div>';
@@ -156,7 +176,7 @@ async function start(){
 }
 $('productSearch').addEventListener('input',e=>{search=e.target.value.trim();drawProducts()});
 $('productSort').addEventListener('change',e=>{sort=e.target.value;drawProducts()});
-$('clearBasket').addEventListener('click',()=>{cart.clear();drawCart();message('Basket cleared.')});
+$('clearBasket').addEventListener('click',()=>{cart.clear();persistCart();drawCart();message('Basket cleared.')});
 $('checkoutForm').addEventListener('submit',async e=>{
  e.preventDefault();
  if(!store||!store.accepts_orders){message('This store is not accepting orders.','error');return}
@@ -167,7 +187,7 @@ $('checkoutForm').addEventListener('submit',async e=>{
  const fd=new FormData(e.currentTarget),button=$('submitOrder');
  button.disabled=true;button.textContent='Submitting order…';message('Submitting your order securely…');
  try{
-  const {data,error}=await sb.rpc('submit_public_store_order_v2',{
+  const {data,error}=await sb.rpc('submit_public_store_order_v3',{
    p_slug:store.slug,
    p_customer_name:fd.get('customer_name'),
    p_customer_phone:fd.get('customer_phone'),
@@ -177,11 +197,13 @@ $('checkoutForm').addEventListener('submit',async e=>{
    p_customer_notes:fd.get('customer_notes')||null,
    p_fulfilment_method:fd.get('fulfilment_method'),
    p_payment_method:fd.get('payment_method'),
-   p_payment_reference:fd.get('payment_reference')||null
+   p_payment_reference:fd.get('payment_reference')||null,
+   p_coupon_code:appliedCoupon?.code||null
   });
   if(error)throw error;
-  cart.clear();drawCart();e.currentTarget.reset();
+  cart.clear();persistCart();appliedCoupon=null;drawCart();e.currentTarget.reset();
   $('orderConfirmationNumber').textContent=data.order_number;
+  window.dispatchEvent(new CustomEvent('kltOrderPlaced',{detail:{order_number:data.order_number,total_amount:data.total_amount,currency_code:data.currency_code}}));
   $('orderConfirmationTotal').textContent=money(data.total_amount);
   $('orderConfirmation').hidden=false;
   $('orderConfirmation').scrollIntoView({behavior:'smooth',block:'center'});
@@ -189,5 +211,18 @@ $('checkoutForm').addEventListener('submit',async e=>{
  }catch(err){message(err.message||String(err),'error')}
  finally{button.disabled=false;button.textContent='Place order'}
 });
+window.kltOnlineStore={
+ getStore:()=>store,
+ getItems:()=>items.slice(),
+ getCart:()=>[...cart.values()],
+ addToCart,
+ drawProducts,
+ drawCart,
+ setProductFilter(fn){externalProductFilter=typeof fn==='function'?fn:null;drawProducts()},
+ setAppliedCoupon(value){appliedCoupon=value||null;drawCartTotals()},
+ getAppliedCoupon:()=>appliedCoupon,
+ getClient:()=>sb,
+ money
+};
 start();
 })();
