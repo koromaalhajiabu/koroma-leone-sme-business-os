@@ -1,58 +1,120 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script src="./i18n.js?v=26" defer></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#075b35">
+<meta name="description" content="Shop products directly from a Koroma Leone Tech SME Business OS business storefront.">
+<meta name="robots" content="noindex,follow">
 <title>Online Store | Koroma Leone Tech</title>
+<link rel="stylesheet" href="./motion-2026.css?v=2">
 <style>
-:root{--green:#087a43;--deep:#102b20;--gold:#d4b36b;--bg:#f4f8f5;--line:#e0eae3;--muted:#718078}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#172a22;font:15px/1.5 Inter,system-ui,Arial,sans-serif}
-header{background:linear-gradient(135deg,#075b35,#0d7544);color:#fff;padding:25px 18px 35px}
-.head{max-width:1100px;margin:auto;display:flex;justify-content:space-between;gap:20px;align-items:center}
-.brand{font-size:12px;letter-spacing:2px;font-weight:900}.brand small{display:block;font-size:10px;letter-spacing:1px;color:#d7e9dc;margin-top:4px}
-.hero{max-width:1100px;margin:28px auto 0}.hero h1{font-size:clamp(26px,5vw,42px);line-height:1.1;margin:0 0 10px}.hero p{margin:0;color:#e0f0e5;max-width:650px}
-main{max-width:1100px;margin:-15px auto 50px;padding:0 16px;position:relative}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-items:start}
-.panel{background:#fff;border:1px solid var(--line);border-radius:17px;padding:18px;box-shadow:0 10px 28px rgba(7,91,53,.06);margin-bottom:16px}
-.panel h2{font-size:17px;margin:0 0 14px}.muted{color:var(--muted);font-size:12px}
-.products{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
-.product{border:1px solid #e8eee9;border-radius:14px;padding:14px;background:linear-gradient(145deg,#fff,#fbfdfb);display:flex;flex-direction:column;gap:8px}
-.product h3{font-size:14px;margin:0}.product .sku{font-size:10px;color:#8a988f}.product .price{font-size:19px;font-weight:850;color:var(--green);margin-top:auto}
-button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 13px;font-weight:750}
-.primary{background:var(--green);color:#fff}.soft{background:#eaf5ed;color:var(--green)}button:disabled{opacity:.45;cursor:not-allowed}
-input,textarea{width:100%;border:1px solid #dce7df;border-radius:10px;padding:11px;background:#fff;font:inherit}
-.field{display:grid;gap:6px;margin:10px 0}.field label{font-size:11px;font-weight:750;color:#53665a}
-.cart-row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #edf2ee;font-size:12px}.cart-row:last-child{border:0}
-.qty{display:flex;align-items:center;gap:7px;margin-top:6px}.qty button{padding:4px 9px;background:#edf5ef;color:var(--green)}
-.total{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:13px;margin-top:10px;font-weight:850}
-.notice{padding:12px;border-radius:11px;background:#f0f8f2;color:#45634f;font-size:11px;margin:12px 0}
-#message{margin:10px 0;font-size:12px;overflow-wrap:anywhere}.success{color:#087a43}.error{color:#b33d45}
-@media(max-width:760px){.layout{grid-template-columns:1fr}.cart-panel{order:-1}.products{grid-template-columns:repeat(2,minmax(0,1fr))}.product{padding:11px}.hero{margin-top:22px}}
-@media(max-width:390px){.products{grid-template-columns:1fr}}
+:root{color-scheme:light;--brand:#087a43;--deep:#102b20;--gold:#d4b36b;--bg:#f4f7f5;--line:#e3eae5;--muted:#718078;--ink:#1b2c24;--white:#fff;--shadow:0 14px 42px rgba(10,48,32,.08)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}.wrap{width:min(1160px,calc(100% - 38px));margin:auto}
+.topline{background:#102f25;color:#d4e8dc;font-size:11px}.topline .wrap{display:flex;justify-content:space-between;gap:12px;padding:8px 0}
+header{color:#fff;background:linear-gradient(125deg,#075b35,#0d7544);background-size:cover;background-position:center;padding:0 0 36px}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;border-bottom:1px solid rgba(255,255,255,.15)}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none;font-weight:900;letter-spacing:.04em;font-size:12px}
+.brand img{width:42px;height:42px;object-fit:cover;border-radius:12px;background:#fff}
+.monogram{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,#fff0c4,#d6ae57);color:#123526;font-weight:950;font-size:16px}
+.nav a:last-child{color:#fff;text-decoration:none;font-size:12px}
+.hero{padding:37px 0 12px}.hero h1{font-size:clamp(29px,5vw,48px);line-height:1.08;letter-spacing:-.045em;margin:0 0 8px}.hero .tagline{color:#f2dba4;font-weight:750;font-size:14px;margin:0 0 10px}.hero p{color:#e1efe6;max-width:700px;margin:0}
+main{width:min(1160px,calc(100% - 30px));margin:23px auto 55px}
+.announcement{background:#fff7e6;color:#695019;border:1px solid #f0dfb9;border-radius:12px;padding:12px 15px;margin-bottom:18px;font-size:12px;font-weight:750}
+.shop-head{display:flex;align-items:end;justify-content:space-between;gap:14px;margin:20px 0 16px}.shop-head h2{font-size:21px;letter-spacing:-.03em;margin:0}.shop-head p{font-size:12px;color:var(--muted);margin:4px 0 0}
+.tools{display:grid;grid-template-columns:1fr 190px;gap:10px;margin-bottom:12px}
+.searchbox,.sortbox{position:relative}.searchbox input,.sortbox select{width:100%;border:1px solid #dce5df;border-radius:12px;background:#fff;padding:12px 14px;min-height:47px;color:#20352a;outline:none}.searchbox input:focus,.sortbox select:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 13%,transparent)}
+.categories{display:flex;gap:8px;overflow:auto;padding:3px 0 15px}.category-chip{border:1px solid #dce6df;background:#fff;color:#52635a;border-radius:99px;padding:8px 14px;font-size:11px;font-weight:800;white-space:nowrap}.category-chip.active{background:var(--brand);border-color:var(--brand);color:#fff}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 365px;gap:20px;align-items:start}
+.catalog-panel,.cart-panel{background:#fff;border:1px solid #e3ebe5;border-radius:18px;box-shadow:var(--shadow)}
+.catalog-panel{padding:18px}.panel-title{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}.panel-title h2{font-size:16px;margin:0}.count{font-size:10px;color:var(--muted);background:#f0f5f1;padding:5px 9px;border-radius:99px}
+.products{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.product-card{border:1px solid #e9efeb;border-radius:15px;overflow:hidden;background:#fff;display:flex;flex-direction:column;transition:box-shadow .18s,border-color .18s,transform .18s}
+.product-card:hover{border-color:#c8dbcf;box-shadow:0 10px 25px rgba(20,73,49,.08);transform:translateY(-2px)}
+.product-image{height:168px;background:linear-gradient(140deg,#f0f6f1,#e2eee6);position:relative;overflow:hidden}
+.product-image img{width:100%;height:100%;object-fit:cover;display:block}
+.image-placeholder{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;color:var(--brand);gap:6px}.image-placeholder span{font-size:38px;font-weight:950;opacity:.5}.image-placeholder small{font-size:9px;letter-spacing:.13em;font-weight:850;opacity:.7}
+.featured-badge{position:absolute;top:10px;left:10px;background:#fff7e4;color:#7b5a17;padding:5px 9px;border-radius:99px;font-size:9px;font-weight:900;box-shadow:0 2px 8px #0001}
+.product-copy{padding:14px;display:flex;flex-direction:column;flex:1}
+.product-category{font-size:9px;text-transform:uppercase;letter-spacing:.12em;color:var(--brand);font-weight:900}
+.product-copy h3{font-size:14px;line-height:1.35;margin:6px 0}.product-copy p{color:var(--muted);font-size:11px;line-height:1.6;margin:0 0 10px;min-height:30px}
+.stock-line{font-size:10px;color:#16804d;margin-top:auto;padding-top:4px}.stock-line.out{color:#b34040}
+.product-buy{display:flex;justify-content:space-between;gap:9px;align-items:center;margin-top:12px}.product-buy strong{font-size:16px;letter-spacing:-.02em}
+.add-button,.primary{background:var(--brand);color:#fff;border:0;border-radius:10px;padding:10px 12px;font-size:11px;font-weight:850}
+.add-button:disabled{opacity:.4;cursor:not-allowed}
+.cart-panel{padding:18px;position:sticky;top:14px}
+.cart-title{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.cart-title h2{font-size:17px;margin:0}.cart-count{font-size:10px;background:#eff6f1;color:var(--brand);border-radius:99px;padding:5px 9px;font-weight:900}
+.empty-cart{text-align:center;padding:20px 8px;color:var(--muted)}.empty-cart span{font-size:27px}.empty-cart p{font-weight:800;color:#506357;margin:7px 0 2px}.empty-cart small{font-size:10px}
+.cart-row{display:flex;justify-content:space-between;gap:9px;padding:12px 0;border-bottom:1px solid #edf2ee;font-size:11px}.cart-row-main{min-width:0}.cart-row b{overflow-wrap:anywhere}.cart-row small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.qty{display:flex;align-items:center;gap:9px;margin-top:7px}.qty button{width:25px;height:25px;border:1px solid #dce7df;border-radius:7px;background:#f1f7f3;color:var(--brand);font-weight:900;padding:0}.qty span{font-weight:850}
+.cart-total-lines{display:grid;gap:8px;padding:14px 0;border-bottom:1px solid #e7eee9;font-size:11px}.total-line{display:flex;justify-content:space-between;gap:10px;color:#66786d}.total-line.grand{font-size:17px;font-weight:900;color:#1d3327;padding-top:5px}
+.clear-basket{border:0;background:transparent;color:#738279;font-size:10px;text-decoration:underline;padding:4px 0}
+#message{font-size:12px;min-height:21px;margin:0 0 12px;overflow-wrap:anywhere}.success{color:#087a43}.error{color:#b33d45}
+.checkout-form{border-top:1px solid #e8efea;margin-top:14px;padding-top:16px}.checkout-form h3{font-size:14px;margin:0 0 12px}
+.field{display:grid;gap:5px;margin:10px 0}.field label{font-size:10px;font-weight:850;color:#52665a}.field input,.field select,.field textarea{width:100%;border:1px solid #dce6df;border-radius:9px;padding:10px 11px;background:#fff;color:#20352a;font:inherit;font-size:12px;outline:none}.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
+.payment-instructions{background:#f1f8f3;border:1px solid #dcefe2;border-radius:11px;padding:12px;margin:10px 0;color:#365c45;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+.notice{border-radius:10px;background:#f7f6f0;color:#6e623c;padding:10px 12px;font-size:10px;line-height:1.6;margin:11px 0}
+.minimum-notice{background:#fff6e4;color:#806117;border:1px solid #f2e0b7}
+#checkoutHint{color:var(--muted);font-size:10px;margin:8px 0}
+#submitOrder{width:100%;min-height:45px}.secondary-button{background:#edf5ef;color:#23553a;border:0;border-radius:9px;padding:9px 13px;font-weight:800;font-size:11px}
+.empty-products{grid-column:1/-1;text-align:center;padding:45px 12px;color:var(--muted)}.empty-products span{font-size:30px}.empty-products h3{color:#263b2f;margin:7px}.empty-products p{font-size:12px}
+.confirmation{margin-top:18px;padding:17px;border:1px solid #cdebd7;background:#f0faf3;color:#20583a;border-radius:13px}.confirmation h3{margin:0 0 5px}.confirmation p{font-size:11px;margin:4px 0}
+footer{padding:22px 0 34px;color:#77847b;text-align:center;font-size:10px}footer a{color:var(--brand);font-weight:800;text-decoration:none}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.cart-panel{position:static;order:2}.products{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.wrap{width:calc(100% - 28px)}.topline .wrap{font-size:9px}.nav{padding:13px 0}.hero{padding:29px 0 7px}.hero h1{font-size:32px}.layout{gap:13px}.catalog-panel,.cart-panel{padding:13px}.products{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.product-image{height:120px}.product-copy{padding:10px}.product-copy h3{font-size:12px}.product-buy{align-items:flex-start;flex-direction:column}.product-buy strong{font-size:15px}.add-button{width:100%}.tools{grid-template-columns:1fr}.shop-head{align-items:start}.shop-head h2{font-size:19px}}
+@media(max-width:380px){.products{grid-template-columns:1fr}.product-image{height:165px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
-  <link rel="stylesheet" href="./motion-2026.css?v=2">
 </head>
 <body>
-<header><div class="head"><div class="brand">KOROMA LEONE TECH <small>SME BUSINESS STOREFRONT</small></div><a href="https://koromaalhajiabu.github.io/koroma-leone-sme-business-os/" style="color:#fff;font-size:11px">Koroma Leone Tech platform ↗</a></div><div class="hero"><h1 id="storeName">Online Store</h1><p id="storeDescription">Browse available products and place an order directly with this business.</p></div></header>
+<div class="topline"><div class="wrap"><span>Secure business storefront</span><span id="storeCurrency">SLE</span></div></div>
+<header id="storeHero">
+ <div class="wrap nav">
+  <a class="brand" href="#" aria-label="Store homepage"><span class="monogram" id="storeMonogram">KL</span><img id="storeLogo" alt="Store logo" hidden><span id="storeBrand">ONLINE STORE</span></a>
+  <a href="https://koromaalhajiabu.github.io/koroma-leone-sme-business-os/">Powered by Koroma Leone Tech ↗</a>
+ </div>
+ <div class="wrap hero">
+  <p class="tagline" id="storeTagline">Shop directly with this business.</p>
+  <h1 id="storeName">Online Store</h1>
+  <p id="storeDescription">Explore the collection and place an order directly with the business.</p>
+  <p id="storeContact" hidden></p>
+ </div>
+</header>
 <main>
-<div id="message" role="status"></div>
-<div class="layout">
-<section class="panel"><h2>Shop products</h2><div id="products" class="products"><p class="muted">Loading products…</p></div></section>
-<aside class="panel cart-panel"><h2>Your basket</h2><div id="cart"><p class="muted">Your basket is empty.</p></div><div class="total"><span>Total</span><span id="cartTotal">SLE 0.00</span></div>
-<form id="checkout">
-<div class="field"><label>Your name *</label><input name="customer_name" required minlength="2" autocomplete="name"></div>
-<div class="field"><label>Phone number *</label><input name="customer_phone" required minlength="5" autocomplete="tel"></div>
-<div class="field"><label>Email (optional)</label><input name="customer_email" type="email" autocomplete="email"></div>
-<div class="field"><label>Delivery address (optional)</label><textarea name="delivery_address" rows="2"></textarea></div>
-<div class="field"><label>Order notes (optional)</label><textarea name="customer_notes" rows="2"></textarea></div>
-<div class="notice">Submitting an order does not take payment. The business will contact you to confirm payment and fulfilment.</div>
-<button class="primary" id="submitOrder" type="submit" style="width:100%">Place order</button>
-</form></aside>
-</div>
+ <div id="announcement" class="announcement" hidden></div>
+ <div id="message" role="status" aria-live="polite"></div>
+ <div class="shop-head"><div><h2>Shop the collection</h2><p>Browse available products and add your selection to the basket.</p></div><span class="count" id="productCount">Loading products…</span></div>
+ <div class="tools"><div class="searchbox"><input id="productSearch" type="search" placeholder="Search products, SKU or category…" autocomplete="off" aria-label="Search products"></div><div class="sortbox"><select id="productSort" aria-label="Sort products"><option value="featured">Featured first</option><option value="name">Name A–Z</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></div></div>
+ <div class="categories" id="categories" aria-label="Product categories"></div>
+ <div class="layout">
+  <section class="catalog-panel"><div class="panel-title"><h2>Products</h2><span class="count" id="storeCatalogLabel">Store catalogue</span></div><div id="products" class="products"><p>Loading products…</p></div></section>
+  <aside class="cart-panel">
+   <div class="cart-title"><h2>Your basket</h2><span class="cart-count"><span id="cartItemCount">0</span> items</span></div>
+   <div id="cart"><div class="empty-cart"><span>🛍</span><p>Your basket is empty.</p><small>Choose products to begin your order.</small></div></div>
+   <button type="button" class="clear-basket" id="clearBasket">Clear basket</button>
+   <div class="cart-total-lines"><div class="total-line"><span>Subtotal</span><b id="cartSubtotal">SLE 0</b></div><div class="total-line"><span>Delivery</span><b id="cartDelivery">SLE 0</b></div><div class="total-line grand"><span>Total</span><b id="cartTotal">SLE 0</b></div></div>
+   <div id="minimumNotice" class="notice minimum-notice" hidden></div>
+   <form id="checkoutForm" class="checkout-form">
+    <h3>Checkout details</h3>
+    <div class="field"><label for="customerName">Full name *</label><input id="customerName" name="customer_name" required minlength="2" maxlength="120" autocomplete="name"></div>
+    <div class="field"><label for="customerPhone">Phone / WhatsApp *</label><input id="customerPhone" name="customer_phone" required minlength="5" maxlength="40" autocomplete="tel"></div>
+    <div class="field"><label for="customerEmail">Email address</label><input id="customerEmail" name="customer_email" type="email" maxlength="254" autocomplete="email"></div>
+    <div class="field"><label for="fulfilmentMethod">How would you like to receive your order? *</label><select id="fulfilmentMethod" name="fulfilment_method" required></select></div>
+    <div class="field" id="deliveryAddressField"><label for="deliveryAddress">Delivery address *</label><textarea id="deliveryAddress" name="delivery_address" rows="2" maxlength="500" autocomplete="street-address"></textarea></div>
+    <div class="field"><label for="paymentMethod">Payment method *</label><select id="paymentMethod" name="payment_method" required></select></div>
+    <p class="notice" id="paymentEmpty" hidden>This store has not configured a payment method for this fulfilment option. Contact the store.</p>
+    <div class="payment-instructions" id="paymentInstructions" hidden><b>Payment instructions</b><p id="paymentInstructionsText"></p></div>
+    <div class="field" id="paymentReferenceField" hidden><label for="paymentReference">Payment reference (optional)</label><input id="paymentReference" name="payment_reference" maxlength="160" placeholder="Enter transfer or mobile-money reference"></div>
+    <div class="field"><label for="customerNotes">Order notes (optional)</label><textarea id="customerNotes" name="customer_notes" rows="2" maxlength="1000" placeholder="Delivery directions or other instructions"></textarea></div>
+    <div class="notice">No payment is collected automatically on this page. Follow the store’s manual instructions. The business confirms payment and fulfilment.</div>
+    <p id="checkoutHint">Add products to your basket to place an order.</p>
+    <button class="primary" id="submitOrder" type="submit" disabled>Place order</button>
+   </form>
+   <div id="orderConfirmation" class="confirmation" hidden><h3>Order received</h3><p>Order number: <b id="orderConfirmationNumber"></b></p><p>Total: <b id="orderConfirmationTotal"></b></p><p>The business will contact you to confirm the next steps.</p></div>
+  </aside>
+ </div>
 </main>
+<footer>Shop directly with this business · <a href="https://koromaalhajiabu.github.io/koroma-leone-sme-business-os/">Koroma Leone Tech SME Business OS</a></footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="./storefront-public.js?v=1"></script>
-  <script src="./motion-2026.js?v=2" defer></script>
+<script src="./storefront-public.js?v=2"></script>
 </body></html>
