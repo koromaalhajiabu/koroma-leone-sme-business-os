@@ -12,6 +12,8 @@
   let products = [];
   let storeProducts = [];
   let orders = [];
+  let coupons = [];
+  let reviews = [];
 
   function notify(message) {
     const toast = document.getElementById('toast');
@@ -34,20 +36,26 @@
   async function loadData() {
     const sb = client(), biz = business();
     if (!sb || !biz?.id) throw new Error('Sign in and select an active business workspace first.');
-    const [storeResult, productResult, listingResult, orderResult] = await Promise.all([
+    const [storeResult, productResult, listingResult, orderResult, couponResult, reviewResult] = await Promise.all([
       sb.from('online_storefronts').select('*').eq('business_id', biz.id).maybeSingle(),
       sb.from('products').select('id,name,sku,selling_price,is_active').eq('business_id', biz.id).eq('is_active', true).order('name'),
       sb.from('online_store_products').select('product_id,is_published,online_price,description').eq('business_id', biz.id),
-      sb.from('online_store_orders').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100)
+      sb.from('online_store_orders').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100),
+      sb.from('online_store_coupons').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}),
+      sb.from('online_store_reviews').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100)
     ]);
     if (storeResult.error) throw storeResult.error;
     if (productResult.error) throw productResult.error;
     if (listingResult.error) throw listingResult.error;
     if (orderResult.error) throw orderResult.error;
+    if (couponResult.error) throw couponResult.error;
+    if (reviewResult.error) throw reviewResult.error;
     currentStore = storeResult.data || null;
     products = productResult.data || [];
     storeProducts = listingResult.data || [];
     orders = orderResult.data || [];
+    coupons = couponResult.data || [];
+    reviews = reviewResult.data || [];
   }
   function tabButton(key,label) {
     return '<button class="btn '+(currentTab===key?'primary':'')+'" type="button" data-store-tab="'+key+'">'+label+'</button>';
@@ -56,7 +64,7 @@
     const biz = business();
     return '<div class="welcome"><div><div class="eyebrow">Commerce channel</div><h1>Online Store</h1><p>Publish products, receive customer orders and manage fulfilment from this business workspace.</p></div><button class="btn" id="storeRefresh" type="button">↻ Refresh</button></div>'+
       '<div class="notice">Customer orders are created through the secure Supabase order functions. Stock is checked and deducted only when staff fulfil an order from a selected branch.</div>'+
-      '<div class="toolbar" style="margin-bottom:16px">'+tabButton('orders','Customer orders')+tabButton('catalogue','Store catalogue')+tabButton('settings','Store settings')+'</div>'+
+      '<div class="toolbar" style="margin-bottom:16px">'+tabButton('orders','Customer orders')+tabButton('catalogue','Store catalogue')+tabButton('coupons','Coupons')+tabButton('reviews','Customer reviews')+tabButton('settings','Store settings')+'</div>'+
       '<div id="storeTabContent">'+body+'</div>';
   }
   function renderSettings() {
@@ -109,6 +117,38 @@
       (products.length?'<div class="table-wrap"><table><thead><tr><th>Product</th><th>Business price</th><th>Online price</th><th>Image URL</th><th>Shop description</th><th>Visibility</th><th>Action</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No active products found. Add products to your business catalogue first.</div>')+
       '<div class="notice">For image URLs, use an HTTPS address to an image you own or are licensed to use. Product prices are recalculated by the server when a customer checks out.</div></div>';
   }
+
+  function renderCoupons() {
+    const rows=coupons.map(c=>'<tr><td><b>'+esc(c.code)+'</b><br><small>'+esc(c.description||'')+'</small></td>'+
+      '<td>'+esc(c.discount_type==='percentage'?c.discount_value+'%':money(c.discount_value))+'</td>'+
+      '<td>'+money(c.minimum_order_amount||0)+'</td>'+
+      '<td>'+Number(c.usage_count||0)+' / '+(c.usage_limit==null?'Unlimited':Number(c.usage_limit))+'</td>'+
+      '<td>'+statusPill(c.is_active?'active':'inactive')+'</td>'+
+      '<td><button class="btn small" type="button" data-coupon-toggle="'+esc(c.id)+'" data-active="'+(c.is_active?'true':'false')+'">'+(c.is_active?'Disable':'Enable')+'</button></td></tr>').join('');
+    return '<div class="panel"><div class="panel-head"><div><h3>Discount coupons</h3><div class="panel-sub">Create store promotions. Coupon eligibility and discount totals are validated by the database during checkout.</div></div><span class="pill">'+coupons.length+' coupons</span></div>'+
+      '<form id="storeCouponForm"><div class="form-grid">'+
+      '<div class="field"><label>Coupon code</label><input name="code" required minlength="3" maxlength="40" pattern="[A-Za-z0-9_-]{3,40}" placeholder="e.g. WELCOME10"></div>'+
+      '<div class="field"><label>Discount type</label><select name="discount_type"><option value="percentage">Percentage</option><option value="fixed">Fixed amount</option></select></div>'+
+      '<div class="field"><label>Discount value</label><input name="discount_value" type="number" min="0.01" step="0.01" required></div>'+
+      '<div class="field"><label>Minimum basket ('+esc(business()?.currency_code||'SLE')+')</label><input name="minimum_order_amount" type="number" min="0" step="0.01" value="0"></div>'+
+      '<div class="field"><label>Usage limit (optional)</label><input name="usage_limit" type="number" min="1" step="1" placeholder="Leave blank for unlimited"></div>'+
+      '<div class="field"><label>Starts at (optional)</label><input name="starts_at" type="datetime-local"></div>'+
+      '<div class="field"><label>Ends at (optional)</label><input name="ends_at" type="datetime-local"></div>'+
+      '<div class="field full"><label>Customer-facing description</label><input name="description" maxlength="240" placeholder="Optional promotion details"></div>'+
+      '</div><div class="modal-actions"><button class="btn primary" type="submit">Create coupon</button></div></form></div>'+
+      '<div class="panel"><div class="panel-head"><div><h3>Existing coupons</h3><div class="panel-sub">Disable a coupon to stop new checkouts using it. Historical orders retain their discount.</div></div></div>'+
+      (rows?'<div class="table-wrap"><table><thead><tr><th>Code</th><th>Discount</th><th>Minimum</th><th>Uses</th><th>Status</th><th>Action</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No coupons created for this store yet.</div>')+'</div>';
+  }
+  function renderReviews() {
+    const rows=reviews.map(r=>'<tr><td><b>'+esc(r.customer_name)+'</b><br><small>'+new Date(r.created_at).toLocaleString()+'</small></td>'+
+      '<td>'+esc(products.find(p=>String(p.id)===String(r.product_id))?.name||'Product')+'</td>'+
+      '<td>'+('★'.repeat(Number(r.rating)||0))+'</td><td>'+esc(r.review_text)+'</td><td>'+statusPill(r.status)+'</td>'+
+      '<td>'+(r.status!=='approved'?'<button class="btn small primary" data-review-status="'+esc(r.id)+'" data-next-status="approved">Approve</button>':'')+
+      (r.status!=='rejected'?'<button class="btn small" data-review-status="'+esc(r.id)+'" data-next-status="rejected">Reject</button>':'')+'</td></tr>').join('');
+    return '<div class="panel"><div class="panel-head"><div><h3>Customer reviews</h3><div class="panel-sub">Only approved reviews appear publicly on the storefront. Reviews require a paid or fulfilled order and the checkout phone number.</div></div><span class="pill">'+reviews.filter(r=>r.status==='pending').length+' pending</span></div>'+
+      (rows?'<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Product</th><th>Rating</th><th>Review</th><th>Status</th><th>Moderation</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No customer reviews have been received.</div>')+'</div>';
+  }
+
   function statusPill(status) {
     const warning = ['pending','cancelled','failed'].includes(String(status));
     return '<span class="pill '+(warning?'warn':'')+'">'+esc(String(status||'').replaceAll('_',' '))+'</span>';
@@ -144,7 +184,7 @@
     view.innerHTML = '<div class="panel"><h3>Loading Online Store…</h3><p class="panel-sub">Connecting to your active business workspace.</p></div>';
     try {
       await loadData();
-      const body = currentTab==='settings' ? renderSettings() : currentTab==='catalogue' ? renderCatalogue() : renderOrders();
+      const body = currentTab==='settings' ? renderSettings() : currentTab==='catalogue' ? renderCatalogue() : currentTab==='coupons' ? renderCoupons() : currentTab==='reviews' ? renderReviews() : renderOrders();
       view.innerHTML = shell(body);
       bind();
     } catch (e) {
@@ -156,6 +196,26 @@
     document.querySelectorAll('[data-store-tab]').forEach(b=>b.addEventListener('click',()=>{currentTab=b.dataset.storeTab;render()}));
     document.getElementById('storeRefresh')?.addEventListener('click',render);
     document.getElementById('refreshOrders')?.addEventListener('click',render);
+    document.getElementById('storeCouponForm')?.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const fd=new FormData(e.currentTarget),code=String(fd.get('code')||'').trim().toUpperCase(),type=String(fd.get('discount_type')||'percentage'),value=Number(fd.get('discount_value')),minimum=Number(fd.get('minimum_order_amount')||0),limitText=String(fd.get('usage_limit')||'').trim();
+      const limit=limitText?Number(limitText):null;
+      if(!/^[A-Z0-9_-]{3,40}$/.test(code)){notify('Use 3–40 letters, numbers, hyphens or underscores for the coupon code.');return}
+      if(!Number.isFinite(value)||value<=0||(type==='percentage'&&value>100)||!Number.isFinite(minimum)||minimum<0||(limit!==null&&(!Number.isInteger(limit)||limit<1))){notify('Check the discount, minimum basket and usage limit.');return}
+      const parseDate=x=>x?new Date(x).toISOString():null;
+      let startsAt,endsAt;try{startsAt=parseDate(fd.get('starts_at'));endsAt=parseDate(fd.get('ends_at'));if(startsAt&&endsAt&&new Date(endsAt)<=new Date(startsAt))throw new Error()}catch(_){notify('The coupon end date must be after its start date.');return}
+      const {error}=await client().from('online_store_coupons').insert({business_id:business().id,code,description:String(fd.get('description')||'').trim()||null,discount_type:type,discount_value:value,minimum_order_amount:minimum,usage_limit:limit,starts_at:startsAt,ends_at:endsAt,is_active:true});
+      if(error){notify(error.code==='23505'?'That coupon code already exists for this business.':error.message);return}
+      notify('Coupon created.');await render();
+    });
+    document.querySelectorAll('[data-coupon-toggle]').forEach(b=>b.addEventListener('click',async()=>{
+      b.disabled=true;const {error}=await client().from('online_store_coupons').update({is_active:b.dataset.active!=='true',updated_at:new Date().toISOString()}).eq('id',b.dataset.couponToggle).eq('business_id',business().id);
+      if(error){notify(error.message);b.disabled=false;return}notify('Coupon status updated.');await render();
+    }));
+    document.querySelectorAll('[data-review-status]').forEach(b=>b.addEventListener('click',async()=>{
+      b.disabled=true;const {error}=await client().from('online_store_reviews').update({status:b.dataset.nextStatus,updated_at:new Date().toISOString()}).eq('id',b.dataset.reviewStatus).eq('business_id',business().id);
+      if(error){notify(error.message);b.disabled=false;return}notify('Review '+b.dataset.nextStatus+'.');await render();
+    }));
     document.getElementById('storeSettingsForm')?.addEventListener('submit',async e=>{
       e.preventDefault();
       const form=e.currentTarget, fd=new FormData(form), biz=business();
