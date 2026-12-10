@@ -8,7 +8,7 @@ const note=m=>{const t=document.getElementById('toast');if(t){t.textContent=m;t.
 const trackingUrl=code=>new URL('delivery-tracking.html?code='+encodeURIComponent(code),location.href).href;
 async function load(){const b=biz(),s=db();if(!b?.id||!s)throw Error('Sign in and select a business first.');
 const [a,c,d]=await Promise.all([
-s.from('online_store_orders').select('id,order_number,customer_name,customer_phone,delivery_address,total_amount,order_status').eq('business_id',b.id).order('created_at',{ascending:false}).limit(100),
+s.from('online_store_orders').select('id,order_number,customer_name,customer_phone,delivery_address,total_amount,order_status,fulfilment_method').eq('business_id',b.id).eq('fulfilment_method','delivery').order('created_at',{ascending:false}).limit(100),
 s.from('delivery_jobs').select('*').eq('business_id',b.id).order('created_at',{ascending:false}).limit(200),
 s.from('delivery_riders').select('*').eq('business_id',b.id).order('full_name')
 ]);for(const x of [a,c,d])if(x.error)throw x.error;orders=a.data||[];jobs=c.data||[];riders=d.data||[]}
