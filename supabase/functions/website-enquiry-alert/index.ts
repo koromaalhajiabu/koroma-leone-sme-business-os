@@ -1,0 +1,119 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+async function writeAll(conn: Deno.TlsConn, value: string) {
+  const data = encoder.encode(value);
+  let offset = 0;
+  while (offset < data.length) offset += await conn.write(data.subarray(offset));
+}
+async function readReply(conn: Deno.TlsConn): Promise<string> {
+  let buffer = "";
+  const chunk = new Uint8Array(2048);
+  while (true) {
+    const n = await conn.read(chunk);
+    if (n === null) throw new Error("SMTP connection closed");
+    buffer += decoder.decode(chunk.subarray(0, n));
+    const lines = buffer.split("\r\n");
+    if (lines.length > 1 && /^\d{3} /.test(lines[lines.length - 2])) return lines.slice(0, -1).join("\n");
+    if (buffer.length > 16000) throw new Error("Unexpected SMTP response");
+  }
+}
+async function command(conn: Deno.TlsConn, cmd: string, expected: number[]) {
+  await writeAll(conn, cmd + "\r\n");
+  const reply = await readReply(conn);
+  const status = Number(reply.slice(0, 3));
+  if (!expected.includes(status)) throw new Error("SMTP command rejected (code " + status + ")");
+  return reply;
+}
+function clean(value: unknown, max = 2000): string {
+  return String(value ?? "").replace(/[\r\n\u0000]/g, " ").slice(0, max);
+}
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const expectedSecret = Deno.env.get("ENQUIRY_WEBHOOK_SECRET") ?? "";
+  const providedSecret = req.headers.get("x-enquiry-webhook-secret") ?? "";
+  if (!expectedSecret) return new Response("Webhook secret is not configured in function secrets", { status: 503 });
+  if (!providedSecret) return new Response("Webhook secret header is missing", { status: 401 });
+  const a = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(providedSecret)));
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(expectedSecret)));
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  if (diff !== 0) return new Response("Webhook secret does not match", { status: 401 });
+
+  // These are the account's public email addresses, not credentials.
+  const user = "koromaalhajiabu0@gmail.com";
+  const recipient = "koromaalhajiabu0@gmail.com";
+  // Keep the Gmail App Password exclusively in Supabase Function Secrets.
+  const password = (Deno.env.get("GMAIL_APP_PASSWORD") ?? "").replace(/\s/g, "");
+  if (!password) return new Response("GMAIL_APP_PASSWORD is not configured", { status: 500 });
+
+  let payload: Record<string, unknown>;
+  try {
+    const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) return new Response("Invalid JSON", { status: 400 });
+    payload = body as Record<string, unknown>;
+  } catch { return new Response("Invalid JSON", { status: 400 }); }
+
+  const rawRecord = payload.record;
+  const record = rawRecord && typeof rawRecord === "object" && !Array.isArray(rawRecord)
+    ? rawRecord as Record<string, unknown>
+    : payload;
+  const eventType = clean(payload.event_type ?? record.event_type ?? "website_enquiry", 40);
+  let subject: string;
+  let bodyText: string;
+  if (eventType === "account_registration") {
+    subject = "New account registration - Koroma Leone Tech";
+    bodyText = [
+      "A new account registered on Koroma Leone Tech SME Business OS.",
+      "",
+      "Name: " + (clean(record.full_name, 160) || "(not provided)"),
+      "Email: " + clean(record.email, 254),
+      "Registered at: " + clean(record.registered_at, 80),
+    ].join("\r\n");
+  } else {
+    const fields = [
+      ["Name", clean(record.full_name, 160)],
+      ["Organisation", clean(record.organisation, 160)],
+      ["Email", clean(record.email, 254)],
+      ["Phone", clean(record.phone, 80)],
+      ["Interest", clean(record.interest, 160)],
+      ["Source", clean(record.source, 100)],
+    ];
+    const message = clean(record.message, 5000);
+    subject = "New website enquiry - Koroma Leone Tech";
+    bodyText = "A new enquiry was submitted on the Koroma Leone Tech website.\r\n\r\n" +
+      fields.map(([k, v]) => k + ": " + v).join("\r\n") + "\r\n\r\nMessage:\r\n" + message;
+  }
+  const encodedSubject = "=?UTF-8?B?" + btoa(unescape(encodeURIComponent(subject))) + "?=";
+  const safeBody = bodyText.replace(/(^|\r\n)\./g, "$1..");
+  let conn: Deno.TlsConn | null = null;
+  try {
+    conn = await Deno.connectTls({ hostname: "smtp.gmail.com", port: 465 });
+    const greeting = await readReply(conn);
+    if (!greeting.startsWith("220")) throw new Error("SMTP greeting failed");
+    await command(conn, "EHLO koromaleonetech.local", [250]);
+    await command(conn, "AUTH LOGIN", [334]);
+    await command(conn, btoa(user), [334]);
+    await command(conn, btoa(password), [235]);
+    await command(conn, "MAIL FROM:<" + user + ">", [250]);
+    await command(conn, "RCPT TO:<" + recipient + ">", [250, 251]);
+    await command(conn, "DATA", [354]);
+    const headers = [
+      "From: Koroma Leone Tech <" + user + ">",
+      "To: <" + recipient + ">",
+      "Subject: " + encodedSubject,
+      "MIME-Version: 1.0",
+      "Content-Type: text/plain; charset=UTF-8",
+      "Content-Transfer-Encoding: 8bit",
+    ].join("\r\n");
+    await writeAll(conn, headers + "\r\n\r\n" + safeBody + "\r\n.\r\n");
+    const sent = await readReply(conn);
+    if (!sent.startsWith("250")) throw new Error("SMTP message not accepted");
+    await writeAll(conn, "QUIT\r\n");
+    return new Response(JSON.stringify({ ok: true, message: "Accepted by Gmail SMTP" }), { status: 200, headers: { "Content-Type": "application/json" } });
+  } catch (error) {
+    console.error("Enquiry email delivery failed:", error instanceof Error ? error.message : "unknown error");
+    return new Response(JSON.stringify({ ok: false, error: "Email delivery failed. Check Gmail SMTP settings and function logs." }), { status: 502, headers: { "Content-Type": "application/json" } });
+  } finally { try { conn?.close(); } catch { /* ignore */ } }
+});
