@@ -113,11 +113,11 @@ create policy academy_course_instructors_staff_manage on public.academy_course_i
  with check(business_id='50b69fb6-688c-4f28-8755-12cb5c34dc77'::uuid and has_business_role(business_id,array['owner'::business_role,'admin'::business_role,'manager'::business_role]));
 drop policy if exists academy_course_instructors_self_read on public.academy_course_instructors;
 create policy academy_course_instructors_self_read on public.academy_course_instructors for select to authenticated
- using(business_id='50b69fb6-688c4f28-8755-12cb5c34dc77'::uuid and instructor_user_id=(select auth.uid()));
+ using(business_id='50b69fb6-688c-4f28-8755-12cb5c34dc77'::uuid and instructor_user_id=(select auth.uid()));
 
 drop policy if exists academy_courses_instructor_read on public.academy_courses;
 create policy academy_courses_instructor_read on public.academy_courses for select to authenticated
- using(business_id='50b69fb6-688c4f28-8755-12cb5c34dc77'::uuid and exists(
+ using(business_id='50b69fb6-688c-4f28-8755-12cb5c34dc77'::uuid and exists(
   select 1 from public.academy_course_instructors i where i.business_id=academy_courses.business_id and i.course_id=academy_courses.id and i.instructor_user_id=(select auth.uid())));
 drop policy if exists academy_lessons_instructor_manage on public.academy_lessons;
 create policy academy_lessons_instructor_manage on public.academy_lessons for all to authenticated
@@ -157,7 +157,7 @@ create policy academy_submissions_instructor_grade on public.academy_assignment_
 
 drop policy if exists academy_quizzes_student_read on public.academy_quizzes;
 create policy academy_quizzes_student_read on public.academy_quizzes for select to authenticated
- using(business_id='50b69fb6-688c4f28-8755-12cb5c34dc77'::uuid and is_published and exists(
+ using(business_id='50b69fb6-688c-4f28-8755-12cb5c34dc77'::uuid and is_published and exists(
   select 1 from public.academy_course_enrollments e where e.business_id=academy_quizzes.business_id and e.course_id=academy_quizzes.course_id
   and e.student_user_id=(select auth.uid()) and e.enrollment_status='active' and e.payment_status in('paid','waived')));
 drop policy if exists academy_quizzes_staff_manage on public.academy_quizzes;
@@ -166,13 +166,13 @@ create policy academy_quizzes_staff_manage on public.academy_quizzes for all to 
  with check(business_id='50b69fb6-688c-4f28-8755-12cb5c34dc77'::uuid and has_business_role(business_id,array['owner'::business_role,'admin'::business_role,'manager'::business_role]));
 drop policy if exists academy_quizzes_instructor_manage on public.academy_quizzes;
 create policy academy_quizzes_instructor_manage on public.academy_quizzes for all to authenticated
- using(business_id='50b69fb6-688c4f28-8755-12cb5c34dc77'::uuid and exists(
+ using(business_id='50b69fb6-688c-4f28-8755-12cb5c34dc77'::uuid and exists(
   select 1 from public.academy_course_instructors i where i.business_id=academy_quizzes.business_id and i.course_id=academy_quizzes.course_id and i.instructor_user_id=(select auth.uid())))
- with check(business_id='50b69fb6-688c4f28-8755-12cb5c34dc77'::uuid and exists(
+ with check(business_id='50b69fb6-688c-4f28-8755-12cb5c34dc77'::uuid and exists(
   select 1 from public.academy_course_instructors i where i.business_id=academy_quizzes.business_id and i.course_id=academy_quizzes.course_id and i.instructor_user_id=(select auth.uid())));
 drop policy if exists academy_quiz_questions_student_read on public.academy_quiz_questions;
 create policy academy_quiz_questions_student_read on public.academy_quiz_questions for select to authenticated
- using(business_id='50b69fb6-688c4f28-8755-12cb5c34dc77'::uuid and exists(
+ using(business_id='50b69fb6-688c-4f28-8755-12cb5c34dc77'::uuid and exists(
   select 1 from public.academy_quizzes q join public.academy_course_enrollments e on e.business_id=q.business_id and e.course_id=q.course_id
   where q.id=academy_quiz_questions.quiz_id and q.business_id=academy_quiz_questions.business_id and q.is_published
    and e.student_user_id=(select auth.uid()) and e.enrollment_status='active' and e.payment_status in('paid','waived')));
