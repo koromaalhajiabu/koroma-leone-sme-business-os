@@ -137,7 +137,8 @@
     #wlSyncCentre .wl-sync-empty{margin:8px 0 0;color:#718078;font-size:9px;line-height:1.6}
     @media(max-width:520px){#wlSyncCentre{padding:11px}#wlSyncCentre .wl-sync-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#wlSyncCentre .wl-sync-conflict{display:block}#wlSyncCentre .wl-sync-conflict-actions{margin-top:7px}#wlSyncCentre .wl-sync-conflict button{margin-top:0}}
   `;
-  style.textContent += `\n    @media(max-width:520px){#wlDevEnquiries .wl-enquiry-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}#wlDevEnquiries .wl-enquiry-search{grid-template-columns:1fr!important}}\n  `;\n  document.head.appendChild(style);
+  style.textContent += `\n    @media(max-width:520px){#wlDevEnquiries .wl-enquiry-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}#wlDevEnquiries .wl-enquiry-search{grid-template-columns:1fr!important}}\n  `;
+  document.head.appendChild(style);
 
   function say(message) {
     const el = $('wlCloudStatus');
