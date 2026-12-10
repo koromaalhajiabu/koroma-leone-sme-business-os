@@ -276,6 +276,13 @@
       <div style="margin:10px 0;padding:10px;border:1px solid #8d7548;border-radius:10px;background:#1a2b43"><strong style="color:#f0d28b">GLOBAL SCOUT RECRUITMENT</strong><div class="dev-meta" style="margin:5px 0 8px">Track real scout organisations, invitations, responses and follow-ups.</div><a href="./football-scout-recruitment.html" target="_blank" rel="noopener" style="display:inline-block;padding:9px 12px;border-radius:8px;background:#d6ad57;color:#152238;font-weight:800;text-decoration:none">Open Recruitment Centre ↗</a></div>
       <div id="wlDevStatus" class="cloud-status">Loading secure platform controls…</div>
       <div id="wlDevStats" class="dev-meta"></div>
+      <section id="wlDevEnquiries" style="margin:14px 0;padding:15px;border:1px solid #52647c;border-radius:14px;background:#192e47;color:#fff">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div><strong style="color:#f0d28b;font-size:13px">PUBLIC WEBSITE ENQUIRIES</strong><div class="dev-meta">Messages submitted through koromaleonetech.github.io</div></div>
+          <button id="wlDevEnquiriesRefresh" type="button">Refresh enquiries</button>
+        </div>
+        <div id="wlDevEnquiriesResults" aria-live="polite" style="margin-top:10px">Enquiry inbox will load after developer verification.</div>
+      </section>
       <section id="wlDevGlobalControlPanel" class="wl-dev-global-control-panel">
         <div class="wl-dev-global-control-copy">
           <strong>GLOBAL PLATFORM CONTROL</strong>
@@ -556,6 +563,7 @@
     const globalSearchInput = commandTools.querySelector('#wlDevGlobalSearch');
     globalSearchInput?.addEventListener('input', renderDeveloperGlobalSearch);
     $('wlDevHealthRefresh').onclick = runDeveloperHealthChecks;
+    $('wlDevEnquiriesRefresh').onclick = loadDeveloperEnquiries;
     $('wlDevAuditRefresh').onclick = loadDeveloperAuditActivity;
     const developerAuditDetails = $('wlDevAuditDetails');
     developerAuditDetails?.addEventListener('toggle', () => {
@@ -1281,6 +1289,36 @@
     }).join(''):'<div class="dev-meta">No platform audit events have been recorded yet.</div>';
     if(button) button.disabled=false;
   }
+  async function loadDeveloperEnquiries() {
+    const host=$('wlDevEnquiriesResults');
+    const button=$('wlDevEnquiriesRefresh');
+    if(!host || !session || session.user.email?.toLowerCase()!=='koromaalhajiabu0@gmail.com') return;
+    if(button) button.disabled=true;
+    host.textContent='Loading website enquiries…';
+    const {data,error}=await client.from('website_enquiries')
+      .select('id,full_name,organisation,email,phone,interest,message,status,created_at')
+      .eq('source','koroma_leone_tech_public_website')
+      .order('created_at',{ascending:false})
+      .limit(50);
+    if(error){
+      host.textContent='Enquiry inbox could not be loaded: '+error.message;
+      if(button) button.disabled=false;
+      return;
+    }
+    const rows=Array.isArray(data)?data:[];
+    host.innerHTML=rows.length?rows.map(item=>{
+      const contact=[item.email,item.phone].filter(Boolean).join(' · ');
+      const detail=[item.organisation,item.interest].filter(Boolean).join(' · ');
+      return '<article style="padding:11px 0;border-top:1px solid #40536a;display:grid;gap:4px">'
+        +'<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>'+esc(item.full_name||'Unnamed enquiry')+'</strong><span style="color:#f0d28b;font-size:10px">'+esc(item.status||'New')+'</span></div>'
+        +'<small style="color:#c3cfdd">'+esc(contact||'No contact details')+'</small>'
+        +(detail?'<small style="color:#c3cfdd">'+esc(detail)+'</small>':'')
+        +(item.message?'<p style="margin:3px 0;color:#edf2f8;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(item.message)+'</p>':'')
+        +'<small style="color:#aebdd0">'+esc(item.created_at?new Date(item.created_at).toLocaleString():'Date unavailable')+'</small>'
+        +'</article>';
+    }).join(''):'<div class="dev-meta">No public website enquiries have been received yet.</div>';
+    if(button) button.disabled=false;
+  }
   async function loadDeveloperDashboard() {
     const status = $('wlDevStatus');
     if (!session || session.user.email?.toLowerCase() !== 'koromaalhajiabu0@gmail.com') return;
@@ -1288,6 +1326,7 @@
     const { data, error } = await client.rpc('get_platform_dashboard');
     if (error) { status.textContent = 'Developer database setup required: ' + error.message; return; }
     window.__wlPlatformBusinesses = sortBusinessesByName(Array.isArray(data.businesses) ? data.businesses : []);
+    await loadDeveloperEnquiries();
     populateDeveloperInviteBusinesses();
     populateDeveloperRoleForm();
     const maintenance = data.maintenance || {enabled:false};
