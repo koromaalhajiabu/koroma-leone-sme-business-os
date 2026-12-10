@@ -11,6 +11,7 @@ on:
       - 'scripts/browser-smoke.mjs'
       - 'scripts/business-application-catalog-smoke.mjs'
       - 'scripts/delivery-tracking-security-smoke.mjs'
+      - 'scripts/digital-academy-smoke.mjs'
       - '.github/workflows/browser-smoke.yml'
   workflow_dispatch:
 
@@ -50,6 +51,10 @@ jobs:
         env:
           WHITE_LION_SMOKE_URL: http://127.0.0.1:4173/
         run: node scripts/business-application-catalog-smoke.mjs
+      - name: Verify standalone Digital Academy pages on a mobile viewport
+        env:
+          WHITE_LION_SMOKE_URL: http://127.0.0.1:4173/
+        run: node scripts/digital-academy-smoke.mjs
       - name: Verify delivery tracking renders untrusted fields as text
         env:
           WHITE_LION_SMOKE_URL: http://127.0.0.1:4173/
