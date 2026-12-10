@@ -1,7 +1,7 @@
 /* Standalone Koroma Leone Tech Digital Academy — owner-only administration */
 (function(){
 'use strict';
-const URL='https://nclncqlgnxnijlumznznnt.supabase.co'.replace('znzn','znnt');
+const URL='https://nclncqlgnxnijlumznnt.supabase.co';
 const KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const BUSINESS_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
 const db=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
