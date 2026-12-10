@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102f27"><title>Instructor Workspace · Koroma Leone Tech Digital Academy</title>
+<link rel="icon" href="./icons/koroma-leone-tech-crest.svg">
+<style>
+:root{--green:#103d2d;--green2:#176347;--gold:#d7b66c;--ink:#1e3028;--muted:#718078;--line:#e3ebe5;--paper:#f4f8f5}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{height:70px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(16px,calc((100% - 1200px)/2));gap:12px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}.brand img{width:38px;height:38px}.brand b{display:block;font-size:11px;letter-spacing:.8px}.brand small{display:block;color:var(--muted);font-size:10px}
+.btn{border:1px solid var(--line);border-radius:10px;background:#fff;padding:10px 13px;font-size:11px;font-weight:850;cursor:pointer;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center}.btn.primary{background:var(--green);color:#fff;border-color:var(--green)}.btn.warn{background:#8e382f;color:#fff;border-color:#8e382f}.btn:disabled{opacity:.5}
+main{width:min(1200px,calc(100% - 30px));margin:20px auto 50px}
+.hero{border-radius:20px;padding:22px 25px;background:linear-gradient(115deg,#102f27,#176045 65%,#244b69);color:white;margin-bottom:17px}.hero small{color:#e5ce95;letter-spacing:1.8px;font-weight:900;font-size:9px}.hero h1{font-size:27px;margin:8px 0 5px}.hero p{font-size:11px;color:#dceae1;margin:0;line-height:1.6}
+.hidden{display:none!important}
+.login{max-width:430px;margin:55px auto;background:white;border:1px solid var(--line);border-radius:17px;padding:22px;box-shadow:0 8px 25px #163b2208}.login h2{font-size:19px;margin:0}.login p{font-size:11px;color:var(--muted);line-height:1.6}
+.field{display:grid;gap:5px;margin:10px 0}.field label{font-size:10px;color:var(--muted);font-weight:850}.field input,.field select,.field textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 11px;font:inherit;font-size:12px;background:#fff;color:var(--ink)}.field textarea{min-height:75px;resize:vertical}
+.message{padding:10px 12px;background:#edf5ee;color:#225c40;border-radius:10px;font-size:11px;margin:12px 0}.message.error{background:#fff0ef;color:#a1322a}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 14px}.tab{border:1px solid var(--line);background:#fff;border-radius:99px;padding:9px 12px;font-size:10px;font-weight:850;cursor:pointer}.tab.active{background:var(--green);color:#fff;border-color:var(--green)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-bottom:14px}.stat,.panel{background:white;border:1px solid var(--line);border-radius:15px;padding:15px;box-shadow:0 8px 25px #163b2206}.stat small{font-size:10px;color:var(--muted)}.stat b{display:block;font-size:22px;margin:5px 0}.panel{margin:0 0 14px}.panel h3{font-size:14px;margin:0 0 5px}.sub{font-size:10px;color:var(--muted);line-height:1.6;margin:0 0 12px}
+.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px}.full{grid-column:1/-1}.check{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--muted);margin:10px 0}.check input{width:auto}
+.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #edf1ed;font-size:10px;vertical-align:top}th{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted)}td small{color:var(--muted)}.pill{display:inline-block;background:#eaf4ec;color:#285d3e;border-radius:99px;padding:4px 7px;font-size:9px;font-weight:850}.pill.pending{background:#fff2de;color:#865c14}.pill.bad{background:#ffedeb;color:#9c3129}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+@media(max-width:780px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:540px){main{width:calc(100% - 20px);margin-top:12px}.hero{padding:18px}.hero h1{font-size:22px}.formgrid{grid-template-columns:1fr}.full{grid-column:auto}.stats{gap:7px}.stat{padding:11px}.stat b{font-size:19px}header{padding:0 11px}}
+</style></head>
+<body>
+<header><a class="brand" href="./academy.html"><img src="./icons/koroma-leone-tech-crest.svg" alt=""><span><b>KOROMA LEONE TECH</b><small>Digital Academy · Instructor workspace</small></span></a><div class="actions"><a class="btn" href="./academy.html">Student website</a><a class="btn" href="./academy-admin.html">Administration</a><button class="btn hidden" id="logout">Sign out</button></div></header>
+<main>
+<section class="hero"><small>ACADEMY OPERATIONS</small><h1>Digital Academy Instructor Workspace</h1><p>Manage lessons, online examinations, live classes, assignments and feedback for the courses assigned to you.</p></section>
+<section class="login" id="loginPanel"><h2>Administrator sign in</h2><p>Use your authorised Koroma Leone Tech owner, administrator, manager or assigned course-instructor account.</p><form id="loginForm"><div class="field"><label>Email</label><input name="email" type="email" required autocomplete="username"></div><div class="field"><label>Password</label><input name="password" type="password" required autocomplete="current-password"></div><button class="btn primary" type="submit" id="loginButton">Sign in securely</button></form><div class="message hidden" id="loginMessage"></div></section>
+<section id="dashboard" class="hidden"><div id="adminMessage" class="message hidden"></div><nav class="tabs" id="tabs"></nav><div id="view"></div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./academy-admin.js?v=4"></script>
+</body></html>
