@@ -6,7 +6,7 @@ const SUPABASE_KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const BUSINESS_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id),esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let session=null,registerMode=false,courses=[],myEnrollments=[];
+let session=null,registerMode=false,courses=[],myEnrollments=[],quizTimer=null;
 const levelLabel=v=>({diploma_support:'Diploma support',bachelors_support:"Bachelor's support",masters_support:"Master's support",professional:'Professional skills'})[v]||v;
 const fmt=n=>{try{return new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(n||0))}catch(_){return 'Le '+Number(n||0).toFixed(2)}};
 function notice(id,text,error){const el=$(id);el.textContent=text;el.classList.remove('hidden','error');if(error)el.classList.add('error')}
@@ -58,25 +58,29 @@ async function loadMyLearning(){
 }
 async function loadCourseLearning(enrolment){
  const host=document.querySelector('.courseLearning[data-course="'+enrolment.course_id+'"]');if(!host)return;
- const [lessons,sessions,assignments]=await Promise.all([
+ const [lessons,sessions,assignments,quizzes,submissions]=await Promise.all([
   db.from('academy_lessons').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('lesson_order'),
   db.from('academy_live_sessions').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).eq('session_status','scheduled').order('starts_at'),
-  db.from('academy_assignments').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('due_at')
+  db.from('academy_assignments').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('due_at'),
+  db.from('academy_quizzes').select('id,title,instructions,time_limit_minutes,max_attempts').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('created_at'),
+  db.from('academy_assignment_submissions').select('id,assignment_id,score,feedback,submitted_at,graded_at').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id)
  ]);
- if(lessons.error||sessions.error||assignments.error){host.textContent=(lessons.error||sessions.error||assignments.error).message;return;}
- let progress=await db.from('academy_lesson_progress').select('lesson_id').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id);
+ if(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error){host.textContent=(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error).message;return;}
+ const progress=await db.from('academy_lesson_progress').select('lesson_id').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id);
  const completed=new Set((progress.data||[]).map(x=>x.lesson_id));
- let html='<h4 style="font-size:12px;margin:12px 0 6px">Course lessons</h4>';
- html+=(lessons.data||[]).length?(lessons.data||[]).map(l=>{
- const video=url(l.video_url),resource=url(l.resource_url);
- return '<div class="lesson"><div class="row"><h4>'+esc(l.lesson_order)+'. '+esc(l.title)+'</h4><span class="tag">'+(completed.has(l.id)?'Completed':'Lesson')+'</span></div><p>'+esc(l.content)+'</p>'+(video?'<p><a href="'+esc(video)+'" target="_blank" rel="noopener">Open video lesson ↗</a></p>':'')+(resource?'<p><a href="'+esc(resource)+'" target="_blank" rel="noopener">Open learning resource ↗</a></p>':'')+(completed.has(l.id)?'':'<button class="btn" data-complete="'+esc(l.id)+'">Mark lesson complete</button>')+'</div>';
- }).join(''):'<p class="muted">Your instructor has not published lessons for this course yet.</p>';
+ const lessonList=lessons.data||[],percent=lessonList.length?Math.round(lessonList.filter(l=>completed.has(l.id)).length/lessonList.length*100):0;
+ let html='<div class="progressbox"><div class="row"><b>Learning progress</b><strong>'+percent+'%</strong></div><div class="progressbar"><span style="width:'+percent+'%"></span></div><p class="muted">'+lessonList.filter(l=>completed.has(l.id)).length+' of '+lessonList.length+' published lessons completed.</p></div><h4 style="font-size:12px;margin:12px 0 6px">Course lessons</h4>';
+ html+=lessonList.length?lessonList.map(l=>{const video=url(l.video_url),resource=url(l.resource_url);return '<div class="lesson"><div class="row"><h4>'+esc(l.lesson_order)+'. '+esc(l.title)+'</h4><span class="tag">'+(completed.has(l.id)?'Completed':'Lesson')+'</span></div><p>'+esc(l.content)+'</p>'+(video?'<p><a href="'+esc(video)+'" target="_blank" rel="noopener">Open video lesson ↗</a></p>':'')+(resource?'<p><a href="'+esc(resource)+'" target="_blank" rel="noopener" download>Open / download learning resource ↗</a></p>':'')+(completed.has(l.id)?'':'<button class="btn" data-complete="'+esc(l.id)+'">Mark lesson complete</button>')+'</div>'}).join(''):'<p class="muted">Your instructor has not published lessons for this course yet.</p>';
  html+='<h4 style="font-size:12px;margin:15px 0 6px">Live online classes</h4>';
- html+=(sessions.data||[]).length?(sessions.data||[]).map(s=>'<div class="session"><h4>'+esc(s.title)+'</h4><p class="muted">'+esc(new Date(s.starts_at).toLocaleString())+' – '+esc(new Date(s.ends_at).toLocaleTimeString())+'</p><p>'+esc(s.description)+'</p>'+(url(s.meeting_url)?'<a class="btn primary" href="'+esc(url(s.meeting_url))+'" target="_blank" rel="noopener">Join live class ↗</a>':'<span class="muted">Meeting link will be provided by the instructor.</span>')+'</div>').join(''):'<p class="muted">No upcoming live classes have been scheduled.</p>';
+ html+=(sessions.data||[]).length?sessions.data.map(s=>'<div class="session"><h4>'+esc(s.title)+'</h4><p class="muted">'+esc(new Date(s.starts_at).toLocaleString())+' – '+esc(new Date(s.ends_at).toLocaleTimeString())+'</p><p>'+esc(s.description)+'</p>'+(url(s.meeting_url)?'<a class="btn primary" href="'+esc(url(s.meeting_url))+'" target="_blank" rel="noopener">Join live class ↗</a>':'<span class="muted">Meeting link will be provided by the instructor.</span>')+'</div>').join(''):'<p class="muted">No upcoming live classes have been scheduled.</p>';
+ html+='<h4 style="font-size:12px;margin:15px 0 6px">Online examinations</h4>';
+ html+=(quizzes.data||[]).length?quizzes.data.map(q=>'<div class="assignment"><h4>'+esc(q.title)+'</h4><p>'+esc(q.instructions||'Timed multiple-choice assessment')+'</p><p class="muted">Time limit: '+esc(q.time_limit_minutes)+' minutes · Attempts allowed: '+esc(q.max_attempts)+'</p><button class="btn primary" data-start-quiz="'+esc(q.id)+'">Start timed examination</button><div class="quizHost" data-quiz-host="'+esc(q.id)+'"></div></div>').join(''):'<p class="muted">No online examinations have been published for this course yet.</p>';
  html+='<h4 style="font-size:12px;margin:15px 0 6px">Assignments</h4>';
- html+=(assignments.data||[]).length?(assignments.data||[]).map(a=>'<div class="assignment"><h4>'+esc(a.title)+'</h4><p>'+esc(a.instructions)+'</p><p class="muted">Due: '+(a.due_at?esc(new Date(a.due_at).toLocaleString()):'No deadline')+' · Maximum score '+esc(a.max_score)+'</p><form class="assignmentForm" data-assignment="'+esc(a.id)+'"><div class="field"><label>Your submission</label><textarea name="response" required maxlength="20000" placeholder="Write your response here."></textarea></div><button class="btn" type="submit">Submit assignment</button></form></div>').join(''):'<p class="muted">No assignments have been published.</p>';
+ html+=(assignments.data||[]).length?assignments.data.map(a=>{const latest=(submissions.data||[]).filter(x=>x.assignment_id===a.id).sort((x,y)=>new Date(y.submitted_at)-new Date(x.submitted_at))[0];return '<div class="assignment"><h4>'+esc(a.title)+'</h4><p>'+esc(a.instructions)+'</p><p class="muted">Due: '+(a.due_at?esc(new Date(a.due_at).toLocaleString()):'No deadline')+' · Maximum score '+esc(a.max_score)+'</p>'+(latest?'<p class="muted">'+(latest.graded_at?'Graded · '+esc(latest.score)+' / '+esc(a.max_score):'Submitted · awaiting review')+'</p>'+(latest.feedback?'<p><b>Instructor feedback:</b> '+esc(latest.feedback)+'</p>':''):'')+'<form class="assignmentForm" data-assignment="'+esc(a.id)+'"><div class="field"><label>Your submission</label><textarea name="response" required maxlength="20000" placeholder="Write your response here."></textarea></div><button class="btn" type="submit">Submit assignment</button></form></div>'}).join(''):'<p class="muted">No assignments have been published.</p>';
+ html+='<div class="certificateAction"><button class="btn" data-certificate="'+esc(enrolment.id)+'">Check eligibility and issue completion certificate</button><p class="muted">Requires all published lessons completed, all published assignments graded, every published quiz passed and an overall score of at least 60%.</p><div class="certificateResult"></div></div>';
  host.innerHTML=html;
 }
+
 async function onAuthSubmit(ev){
  ev.preventDefault();const f=ev.currentTarget,fd=new FormData(f),email=String(fd.get('email')||'').trim(),password=String(fd.get('password')||'');
  const btn=$('authSubmit');btn.disabled=true;
@@ -97,16 +101,38 @@ async function signedIn(){
  await loadMyLearning();$('studentPanel').scrollIntoView({behavior:'smooth',block:'start'});
 }
 document.addEventListener('click',async ev=>{
+ const startQuiz=ev.target.closest('[data-start-quiz]');
+ if(startQuiz){
+  startQuiz.disabled=true;const quizId=startQuiz.dataset.startQuiz,host=startQuiz.parentElement.querySelector('.quizHost');
+  try{
+   const {data:attempt,error}=await db.rpc('academy_start_quiz',{p_quiz_id:quizId});if(error)throw error;
+   const {data:questions,error:qError}=await db.from('academy_quiz_questions').select('id,question_text,options,question_order').eq('business_id',BUSINESS_ID).eq('quiz_id',quizId).order('question_order');if(qError)throw qError;
+   if(!questions?.length)throw new Error('This examination has no questions yet.');
+   const fields=questions.map((q,index)=>'<fieldset class="quizQuestion" data-qid="'+esc(q.id)+'"><legend>'+(index+1)+'. '+esc(q.question_text)+'</legend>'+(q.options||[]).map((option,i)=>'<label class="quizOption"><input type="radio" name="q_'+esc(q.id)+'" value="'+i+'" required><span>'+esc(option)+'</span></label>').join('')+'</fieldset>').join('');
+   host.innerHTML='<div class="quizPanel"><div class="row"><b>'+esc(attempt.title)+'</b><strong class="quizClock" data-expires="'+esc(attempt.expires_at)+'"></strong></div><p class="muted">This attempt is timed. Submit before the countdown expires. Starting an examination uses one attempt.</p><form class="quizAttemptForm" data-attempt="'+esc(attempt.attempt_id)+'">'+fields+'<button class="btn primary" type="submit">Submit examination</button></form></div>';
+   startQuiz.classList.add('hidden');startQuiz.disabled=false;
+   const clock=host.querySelector('.quizClock'),tick=()=>{const left=Math.max(0,new Date(attempt.expires_at).getTime()-Date.now()),mins=Math.floor(left/60000),secs=Math.floor((left%60000)/1000);clock.textContent=mins+':'+String(secs).padStart(2,'0');if(left<=0){clearInterval(quizTimer);clock.textContent='Time expired';const form=host.querySelector('.quizAttemptForm');if(form)form.requestSubmit();}};
+   tick();quizTimer=setInterval(tick,1000);
+  }catch(err){host.textContent=err.message||'Unable to start examination.';startQuiz.disabled=false;}
+ }
+ const certificate=ev.target.closest('[data-certificate]');
+ if(certificate){certificate.disabled=true;const result=certificate.parentElement.querySelector('.certificateResult');try{const {data,error}=await db.rpc('academy_issue_certificate',{p_enrollment_id:certificate.dataset.certificate});if(error)throw error;result.innerHTML='<p class="message">Certificate issued: '+esc(data.certificate_number)+'</p><a class="btn primary" href="./academy-certificate.html?code='+encodeURIComponent(data.certificate_number)+'" target="_blank" rel="noopener">Open / print certificate</a>';}catch(err){result.innerHTML='<p class="message error">'+esc(err.message||'Certificate requirements are not yet complete.')+'</p>';}finally{certificate.disabled=false;}}
  const enrol=ev.target.closest('[data-enrol]');if(enrol){await applyCourse(enrol.getAttribute('data-enrol'));return;}
  const complete=ev.target.closest('[data-complete]');if(complete){
-  if(!session)return;
-  complete.disabled=true;const id=complete.getAttribute('data-complete');
+  if(!session)return;complete.disabled=true;const id=complete.getAttribute('data-complete');
   const {error}=await db.from('academy_lesson_progress').insert({business_id:BUSINESS_ID,lesson_id:id,student_user_id:session.user.id});
   if(error&&error.code!=='23505'){window.alert(error.message);complete.disabled=false;return;}
   await loadMyLearning();return;
  }
 });
+
 document.addEventListener('submit',async ev=>{
+ if(ev.target.matches('.quizAttemptForm')){
+  ev.preventDefault();const form=ev.target,fd=new FormData(form),answers=[];
+  for(const q of form.querySelectorAll('[data-qid]')){const selected=fd.get('q_'+q.dataset.qid);if(selected===null){window.alert('Answer every question before submitting.');return;}answers.push({question_id:q.dataset.qid,selected_option:Number(selected)});}
+  const button=form.querySelector('button[type="submit"]');button.disabled=true;
+  try{const {data,error}=await db.rpc('academy_submit_quiz',{p_attempt_id:form.dataset.attempt,p_answers:answers});if(error)throw error;clearInterval(quizTimer);const review=(data.results||[]).map((r,i)=>'<p class="muted">Question '+(i+1)+': '+(r.correct?'Correct':'Incorrect')+(r.explanation?' · '+esc(r.explanation):'')+'</p>').join('');form.outerHTML='<div class="message '+(data.passed?'':'error')+'">'+(data.expired?'Time expired. The attempt was recorded with no score.':'Result: '+esc(data.score)+' / '+esc(data.total_questions)+' ('+esc(data.score_percentage)+'%). '+(data.passed?'Passed.':'Not passed; review the feedback and remaining attempts.')+'</div>'+review;}catch(err){window.alert(err.message||'Could not submit examination.');button.disabled=false;}
+ }
  if(ev.target.matches('.paymentForm')){
   ev.preventDefault();const f=ev.target,fd=new FormData(f);
   const {error}=await db.rpc('academy_submit_payment_reference',{p_enrollment_id:f.dataset.enrolment,p_payment_method:fd.get('method'),p_payment_reference:fd.get('reference')||'',p_payment_note:fd.get('note')||null});
@@ -118,6 +144,7 @@ document.addEventListener('submit',async ev=>{
   if(error){window.alert(error.message);return;}window.alert('Assignment submitted. Your instructor will review it.');f.reset();
  }
 });
+
 $('searchCourses').addEventListener('input',renderCourses);$('levelFilter').addEventListener('change',renderCourses);
 $('accountButton').onclick=()=>showAuth(true,false);$('heroAccountButton').onclick=()=>showAuth(true,false);$('closeLogin').onclick=()=>showAuth(false);
 $('toggleRegister').onclick=()=>{registerMode=!registerMode;renderAuthMode();};
