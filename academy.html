@@ -39,6 +39,14 @@ a{color:inherit}.wrap{width:min(1180px,calc(100% - 32px));margin:auto}
 .stat{background:#f7faf7;border:1px solid #e8f0e9;border-radius:13px;padding:13px}.stat small{display:block;color:var(--muted);font-size:10px}.stat b{display:block;font-size:22px;margin-top:5px}
 .row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 .learning-course{border:1px solid var(--line);border-radius:14px;padding:15px;margin-top:12px}
+.progressbox{padding:12px;border-radius:12px;background:#f5faf6;border:1px solid #e1ece3;margin:8px 0 15px;font-size:11px}
+.progressbar{height:8px;border-radius:99px;background:#e0e9e2;overflow:hidden;margin:9px 0}.progressbar span{display:block;height:100%;background:var(--green2);border-radius:99px}
+.quizPanel{background:#f7faf7;border:1px solid var(--line);border-radius:13px;padding:12px;margin-top:10px}
+.quizQuestion{border:1px solid var(--line);background:#fff;border-radius:11px;padding:12px;margin:12px 0}
+.quizQuestion legend{font-size:12px;font-weight:800;padding:0 4px}
+.quizOption{display:flex;gap:9px;align-items:flex-start;padding:9px 7px;border-top:1px solid #eef2ee;font-size:12px;line-height:1.5}
+.quizOption input{margin-top:3px}
+.quizClock{font:900 16px ui-monospace,monospace;color:#9a4e1d}
 .learning-course h3{font-size:15px;margin:0 0 7px}
 .lesson,.session,.assignment{padding:12px 0;border-top:1px solid #edf1ed}
 .lesson:first-child,.session:first-child,.assignment:first-child{border-top:0}
@@ -56,7 +64,7 @@ a{color:inherit}.wrap{width:min(1180px,calc(100% - 32px));margin:auto}
 <div class="wrap">
 <header class="top">
 <a class="brand" href="./academy.html"><img src="./icons/koroma-leone-tech-crest.svg" alt=""><span><strong>KOROMA LEONE TECH</strong><small>Digital Academy</small></span></a>
-<div class="actions"><a class="btn" href="./academy-admin.html">Academy administration</a><button class="btn primary" id="accountButton">Student sign in</button></div>
+<div class="actions"><a class="btn" href="./academy-admin.html">Academy administration</a><a class="btn" href="./academy-instructor.html">Instructor workspace</a><button class="btn primary" id="accountButton">Student sign in</button></div>
 </header>
 <section class="hero">
 <div class="kicker">Learning without borders · Sierra Leone</div>
@@ -86,5 +94,5 @@ a{color:inherit}.wrap{width:min(1180px,calc(100% - 32px));margin:auto}
 <div class="footer">© <span id="year"></span> Koroma Leone Tech · Digital Academy<br>Learning support, professional development and transparent course administration.</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="./academy.js?v=2"></script>
+<script src="./academy.js?v=3"></script>
 </body></html>
