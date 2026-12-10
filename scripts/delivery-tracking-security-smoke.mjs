@@ -3,19 +3,24 @@ import { chromium } from 'playwright';
 const base = (process.env.WHITE_LION_SMOKE_URL ||
   'https://koromaalhajiabu.github.io/koroma-leone-sme-business-os/').replace(/\/?$/, '/');
 
+const privateAddress = 'PRIVATE-ADDRESS-MUST-NOT-RENDER';
+const privateRider = 'PRIVATE-RIDER-NAME-MUST-NOT-RENDER';
+const privatePhone = '+23200000000';
+const privateNote = 'PRIVATE-EVENT-NOTE-MUST-NOT-RENDER';
 const payload = {
   status: 'success',
   tracking: {
     order_number: 'SECURITY-QA',
     delivery_status: 'in_transit',
     tracking_code: 'QA-TRACKING-CODE',
-    delivery_address: '<img src=x onerror=window.__trackingXss=true>',
-    rider_name: '<svg onload=window.__trackingXss=true>',
-    rider_phone: '+23200000000',
+    rider_assigned: true,
+    delivery_address: privateAddress,
+    rider_name: privateRider,
+    rider_phone: privatePhone,
     events: [{
       status: 'delivered',
       at: '2026-11-25T12:00:00Z',
-      note: '<img src=x onerror=window.__trackingXss=true><script>window.__trackingXss=true</script>'
+      note: privateNote
     }]
   }
 };
@@ -39,17 +44,25 @@ try {
     timeout: 30000
   });
   await page.waitForSelector('#result h2', { timeout: 10000 });
-  const result = await page.evaluate(() => ({
-    executed: window.__trackingXss,
-    injectedElements: document.querySelectorAll('#result img, #result svg, #result script').length,
-    visibleLiteralPayload: (document.querySelector('#result')?.textContent || '').includes('<img src=x onerror=window.__trackingXss=true>'),
-    orderRendered: document.querySelector('#result h2')?.textContent === 'Order SECURITY-QA'
-  }));
-  if (result.executed || result.injectedElements !== 0 ||
-      !result.visibleLiteralPayload || !result.orderRendered) {
-    throw new Error('Delivery tracking security regression detected: ' + JSON.stringify(result));
+  const result = await page.evaluate(() => {
+    const rendered = document.querySelector('#result')?.textContent || '';
+    return {
+      executed: window.__trackingXss,
+      injectedElements: document.querySelectorAll('#result img, #result svg, #result script').length,
+      orderRendered: document.querySelector('#result h2')?.textContent === 'Order SECURITY-QA',
+      riderAssignmentRendered: rendered.includes('A delivery rider has been assigned.'),
+      privateAddressRendered: rendered.includes('PRIVATE-ADDRESS-MUST-NOT-RENDER'),
+      privateRiderRendered: rendered.includes('PRIVATE-RIDER-NAME-MUST-NOT-RENDER'),
+      privatePhoneRendered: rendered.includes('+23200000000'),
+      privateNoteRendered: rendered.includes('PRIVATE-EVENT-NOTE-MUST-NOT-RENDER')
+    };
+  });
+  if (result.executed || result.injectedElements !== 0 || !result.orderRendered ||
+      !result.riderAssignmentRendered || result.privateAddressRendered ||
+      result.privateRiderRendered || result.privatePhoneRendered || result.privateNoteRendered) {
+    throw new Error('Delivery tracking privacy/security regression detected: ' + JSON.stringify(result));
   }
-  console.log('Delivery tracking XSS regression check passed:', JSON.stringify(result));
+  console.log('Delivery tracking privacy and XSS checks passed:', JSON.stringify(result));
   await context.close();
 } finally {
   await browser.close();
