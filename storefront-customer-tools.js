@@ -139,7 +139,10 @@
     if(target.dataset.wishlist){
       const id=String(target.dataset.wishlist);
       favourites=favourites.includes(id)?favourites.filter(x=>x!==id):[...favourites,id];
-      saveFavourites();addCustomerCardTools();
+      saveFavourites();
+      target.textContent=favourites.includes(id)?'♥ Saved':'♡ Save';
+      if(wishlistMode)api.setProductFilter(p=>favourites.includes(String(p.product_id)));
+      addCustomerCardTools();
     }else if(target.dataset.shareProduct){shareProduct(target.dataset.shareProduct)}
     else if(target.dataset.reviewProduct){openReviews(target.dataset.reviewProduct)}
     else if(target.dataset.recAdd){api?.addToCart?.(target.dataset.recAdd)}
