@@ -6,7 +6,7 @@ const SUPABASE_KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const BUSINESS_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id),esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let session=null,registerMode=false,courses=[],myEnrollments=[],quizTimer=null;
+let session=null,registerMode=false,courses=[],myEnrollments=[],quizTimers=new Map();
 const levelLabel=v=>({diploma_support:'Diploma support',bachelors_support:"Bachelor's support",masters_support:"Master's support",professional:'Professional skills'})[v]||v;
 const fmt=n=>{try{return new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(n||0))}catch(_){return 'Le '+Number(n||0).toFixed(2)}};
 function notice(id,text,error){const el=$(id);el.textContent=text;el.classList.remove('hidden','error');if(error)el.classList.add('error')}
@@ -111,8 +111,8 @@ document.addEventListener('click',async ev=>{
    const fields=questions.map((q,index)=>'<fieldset class="quizQuestion" data-qid="'+esc(q.id)+'"><legend>'+(index+1)+'. '+esc(q.question_text)+'</legend>'+(q.options||[]).map((option,i)=>'<label class="quizOption"><input type="radio" name="q_'+esc(q.id)+'" value="'+i+'" required><span>'+esc(option)+'</span></label>').join('')+'</fieldset>').join('');
    host.innerHTML='<div class="quizPanel"><div class="row"><b>'+esc(attempt.title)+'</b><strong class="quizClock" data-expires="'+esc(attempt.expires_at)+'"></strong></div><p class="muted">This attempt is timed. Submit before the countdown expires. Starting an examination uses one attempt.</p><form class="quizAttemptForm" data-attempt="'+esc(attempt.attempt_id)+'">'+fields+'<button class="btn primary" type="submit">Submit examination</button></form></div>';
    startQuiz.classList.add('hidden');startQuiz.disabled=false;
-   const clock=host.querySelector('.quizClock'),tick=()=>{const left=Math.max(0,new Date(attempt.expires_at).getTime()-Date.now()),mins=Math.floor(left/60000),secs=Math.floor((left%60000)/1000);clock.textContent=mins+':'+String(secs).padStart(2,'0');if(left<=0){clearInterval(quizTimer);clock.textContent='Time expired';const form=host.querySelector('.quizAttemptForm');if(form)form.requestSubmit();}};
-   tick();quizTimer=setInterval(tick,1000);
+   const clock=host.querySelector('.quizClock'),tick=()=>{const left=Math.max(0,new Date(attempt.expires_at).getTime()-Date.now()),mins=Math.floor(left/60000),secs=Math.floor((left%60000)/1000);clock.textContent=mins+':'+String(secs).padStart(2,'0');if(left<=0){clearInterval(quizTimers.get(attempt.attempt_id));clock.textContent='Time expired';const form=host.querySelector('.quizAttemptForm');if(form){form.dataset.expired='true';form.querySelectorAll('input[type=radio]').forEach(input=>input.required=false);form.requestSubmit();}}};
+   tick();quizTimers.set(attempt.attempt_id,setInterval(tick,1000));
   }catch(err){host.textContent=err.message||'Unable to start examination.';startQuiz.disabled=false;}
  }
  const certificate=ev.target.closest('[data-certificate]');
@@ -129,9 +129,10 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('submit',async ev=>{
  if(ev.target.matches('.quizAttemptForm')){
   ev.preventDefault();const form=ev.target,fd=new FormData(form),answers=[];
-  for(const q of form.querySelectorAll('[data-qid]')){const selected=fd.get('q_'+q.dataset.qid);if(selected===null){window.alert('Answer every question before submitting.');return;}answers.push({question_id:q.dataset.qid,selected_option:Number(selected)});}
+  const expired=form.dataset.expired==='true';
+  for(const q of form.querySelectorAll('[data-qid]')){const selected=fd.get('q_'+q.dataset.qid);if(selected===null){if(expired)continue;window.alert('Answer every question before submitting.');return;}answers.push({question_id:q.dataset.qid,selected_option:Number(selected)});}
   const button=form.querySelector('button[type="submit"]');button.disabled=true;
-  try{const {data,error}=await db.rpc('academy_submit_quiz',{p_attempt_id:form.dataset.attempt,p_answers:answers});if(error)throw error;clearInterval(quizTimer);const review=(data.results||[]).map((r,i)=>'<p class="muted">Question '+(i+1)+': '+(r.correct?'Correct':'Incorrect')+(r.explanation?' · '+esc(r.explanation):'')+'</p>').join('');form.outerHTML='<div class="message '+(data.passed?'':'error')+'">'+(data.expired?'Time expired. The attempt was recorded with no score.':'Result: '+esc(data.score)+' / '+esc(data.total_questions)+' ('+esc(data.score_percentage)+'%). '+(data.passed?'Passed.':'Not passed; review the feedback and remaining attempts.'))+'</div>'+review;}catch(err){window.alert(err.message||'Could not submit examination.');button.disabled=false;}
+  try{const {data,error}=await db.rpc('academy_submit_quiz',{p_attempt_id:form.dataset.attempt,p_answers:answers});if(error)throw error;clearInterval(quizTimers.get(form.dataset.attempt));quizTimers.delete(form.dataset.attempt);const review=(data.results||[]).map((r,i)=>'<p class="muted">Question '+(i+1)+': '+(r.correct?'Correct':'Incorrect')+(r.explanation?' · '+esc(r.explanation):'')+'</p>').join('');form.outerHTML='<div class="message '+(data.passed?'':'error')+'">'+(data.expired?'Time expired. The attempt was recorded with no score.':'Result: '+esc(data.score)+' / '+esc(data.total_questions)+' ('+esc(data.score_percentage)+'%). '+(data.passed?'Passed.':'Not passed; review the feedback and remaining attempts.'))+'</div>'+review;}catch(err){window.alert(err.message||'Could not submit examination.');button.disabled=false;}
  }
  if(ev.target.matches('.paymentForm')){
   ev.preventDefault();const f=ev.target,fd=new FormData(f);
