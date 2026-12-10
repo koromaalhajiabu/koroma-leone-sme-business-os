@@ -52,7 +52,7 @@
   const seen=new Set(),out=[];
   document.querySelectorAll('#nav [data-page],#sidebar [data-page]').forEach(b=>{
    const page=b.dataset.page,label=(b.innerText||b.textContent||'').replace(/\s+/g,' ').trim();
-   if(!page||!label||seen.has(page))return;
+   if(!page||!label||seen.has(page)||!b.getClientRects().length||getComputedStyle(b).visibility==='hidden')return;
    seen.add(page);out.push({page,label,glyph:glyphs[page]||'↗',kind:'Workspace'});
   });
   return out;
