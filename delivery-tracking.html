@@ -23,16 +23,8 @@
     out.appendChild(make('div',cleanStatus(t.delivery_status),'status'));
     const reference=make('p','Tracking reference: '+(t.tracking_code||'—'),'muted');
     out.appendChild(reference);
-    const address= document.createElement('p');
-    address.appendChild(make('b','Delivery address'));
-    address.appendChild(document.createElement('br'));
-    address.appendChild(document.createTextNode(String(t.delivery_address||'Not provided')));
-    out.appendChild(address);
-    const rider=document.createElement('p');
-    rider.appendChild(make('b','Rider'));
-    rider.appendChild(document.createElement('br'));
-    rider.appendChild(document.createTextNode(String(t.rider_name||'Not yet assigned')+(t.rider_phone?' · '+t.rider_phone:'')));
-    out.appendChild(rider);
+    out.appendChild(make('p','Your delivery address and rider contact details are kept private on this public tracking page.'));
+    out.appendChild(make('p',t.rider_assigned?'A delivery rider has been assigned.':'A delivery rider has not yet been assigned.','muted'));
     out.appendChild(make('h3','Delivery updates'));
     const events=Array.isArray(t.events)?t.events:[];
     if(!events.length){
@@ -42,7 +34,7 @@
         const item=make('div','','event');
         item.appendChild(make('b',cleanStatus(e&&e.status)));
         item.appendChild(make('div',e&&e.at?new Date(e.at).toLocaleString():'','muted'));
-        if(e&&e.note)item.appendChild(make('div',e.note));
+        
         out.appendChild(item);
       });
     }
