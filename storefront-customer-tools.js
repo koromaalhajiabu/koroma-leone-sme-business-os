@@ -177,7 +177,30 @@
       const host=$('orderTrackerResult');host.hidden=false;
       if(data?.status!=='success'){host.textContent=data?.message||'Order not found.';return}
       const o=data.order;
-      host.innerHTML='<h4>Order '+esc(o.order_number)+'</h4><p><b>Order status:</b> '+esc(String(o.order_status).replaceAll('_',' '))+'</p><p><b>Payment:</b> '+esc(String(o.payment_status).replaceAll('_',' '))+'</p><p><b>Fulfilment:</b> '+esc(String(o.fulfilment_method).replaceAll('_',' '))+'</p><ul>'+(data.items||[]).map(i=>'<li>'+esc(i.product_name)+' × '+esc(i.quantity)+' — '+currency(i.line_total)+'</li>').join('')+'</ul><p><b>Total:</b> '+currency(o.total_amount)+' · Updated '+new Date(o.updated_at).toLocaleString()+'</p>';
+      const deliveryBlock=data.delivery?.tracking_code
+        ? '<p><b>Delivery:</b> '+esc(String(data.delivery.delivery_status||'not yet dispatched').replaceAll('_',' '))+' · <a href="delivery-tracking.html?code='+encodeURIComponent(data.delivery.tracking_code)+'" target="_blank" rel="noopener">Open live tracking</a></p>'
+        : (o.fulfilment_method==='delivery' ? '<p>Delivery tracking will appear here after your order is dispatched.</p>' : '');
+      const returnBlock=o.return_eligible
+        ? '<form id="publicReturnRequestForm" class="tracker-fields" style="margin-top:12px"><label style="grid-column:1/-1">Request a return <select id="publicReturnReason" required><option value="damaged">Item arrived damaged</option><option value="wrong_item">Wrong item received</option><option value="not_as_described">Item not as described</option><option value="missing_item">Missing item</option><option value="quality_issue">Quality issue</option><option value="other">Other reason</option></select></label><label style="grid-column:1/-1">Describe the issue <textarea id="publicReturnDescription" required minlength="5" maxlength="1500" rows="3" placeholder="Explain which item is affected and what happened"></textarea></label><button type="submit" id="publicReturnSubmit">Submit return request</button><p id="publicReturnMessage" role="status" aria-live="polite" style="grid-column:1/-1"></p></form>'
+        : '<p><small>Return requests are available after delivery or collection, within the 14-day return window.</small></p>';
+      host.innerHTML='<h4>Order '+esc(o.order_number)+'</h4><p><b>Order status:</b> '+esc(String(o.order_status).replaceAll('_',' '))+'</p><p><b>Payment:</b> '+esc(String(o.payment_status).replaceAll('_',' '))+'</p><p><b>Fulfilment:</b> '+esc(String(o.fulfilment_method).replaceAll('_',' '))+'</p>'+deliveryBlock+'<ul>'+(data.items||[]).map(i=>'<li>'+esc(i.product_name)+' × '+esc(i.quantity)+' — '+currency(i.line_total)+'</li>').join('')+'</ul><p><b>Total:</b> '+currency(o.total_amount)+' · Updated '+new Date(o.updated_at).toLocaleString()+'</p><div class="notice" style="margin-top:10px"><b>Returns and after-sales support</b>'+returnBlock+'</div>';
+      host.querySelector('#publicReturnRequestForm')?.addEventListener('submit',async formEvent=>{
+        formEvent.preventDefault();
+        const submit=host.querySelector('#publicReturnSubmit'),messageNode=host.querySelector('#publicReturnMessage');
+        submit.disabled=true;submit.textContent='Submitting request…';messageNode.textContent='';
+        try{
+          const {data:result,error:returnError}=await api.getClient().rpc('request_public_store_return',{
+            p_slug:store.slug,p_order_number:orderNumber,p_customer_phone:phone,
+            p_reason:host.querySelector('#publicReturnReason').value,
+            p_description:host.querySelector('#publicReturnDescription').value.trim()
+          });
+          if(returnError)throw returnError;
+          messageNode.textContent=result?.message||(result?.status==='already_open'?'A return request is already open: '+result.case_number:'Return request submitted.');
+          if(result?.case_number)messageNode.textContent+=' Reference: '+result.case_number+'.';
+          if(result?.status==='success'||result?.status==='already_open')host.querySelector('#publicReturnRequestForm').remove();
+        }catch(returnError){messageNode.textContent=returnError.message||'Your return request could not be submitted.'}
+        finally{if(host.querySelector('#publicReturnSubmit')){submit.disabled=false;submit.textContent='Submit return request'}}
+      });
       saveRecentOrder({order_number:o.order_number,total_amount:o.total_amount,currency_code:o.currency_code});
     }catch(error){const host=$('orderTrackerResult');host.hidden=false;host.textContent=error.message||'Could not check this order.'}
     finally{button.disabled=false;button.textContent='Track order'}
