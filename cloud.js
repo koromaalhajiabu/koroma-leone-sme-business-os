@@ -137,7 +137,7 @@
     #wlSyncCentre .wl-sync-empty{margin:8px 0 0;color:#718078;font-size:9px;line-height:1.6}
     @media(max-width:520px){#wlSyncCentre{padding:11px}#wlSyncCentre .wl-sync-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#wlSyncCentre .wl-sync-conflict{display:block}#wlSyncCentre .wl-sync-conflict-actions{margin-top:7px}#wlSyncCentre .wl-sync-conflict button{margin-top:0}}
   `;
-  document.head.appendChild(style);
+  style.textContent += `\n    @media(max-width:520px){#wlDevEnquiries .wl-enquiry-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}#wlDevEnquiries .wl-enquiry-search{grid-template-columns:1fr!important}}\n  `;\n  document.head.appendChild(style);
 
   function say(message) {
     const el = $('wlCloudStatus');
@@ -282,14 +282,14 @@
           <div><strong style="color:#f0d28b;font-size:13px">PUBLIC WEBSITE ENQUIRIES</strong><div class="dev-meta">Private customer enquiry management · Developer account only</div></div>
           <button id="wlDevEnquiriesRefresh" type="button">Refresh enquiries</button>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0">
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0" class="wl-enquiry-metrics">
           <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Total</small><strong id="wlDevEnquiryTotal" style="display:block;font-size:19px">—</strong></div>
           <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">New</small><strong id="wlDevEnquiryNew" style="display:block;font-size:19px">—</strong></div>
           <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Pending</small><strong id="wlDevEnquiryPending" style="display:block;font-size:19px">—</strong></div>
           <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Follow-ups due</small><strong id="wlDevEnquiryDue" style="display:block;font-size:19px">—</strong></div>
         </div>
         <div id="wlDevEnquiryReminder" role="status" aria-live="polite" class="dev-meta" style="margin:7px 0 10px">Follow-up reminders will appear here.</div>
-        <div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(130px,.7fr);gap:8px">
+        <div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(130px,.7fr);gap:8px" class="wl-enquiry-search">
           <input id="wlDevEnquiriesSearch" type="search" placeholder="Search name, organisation, email or message" aria-label="Search enquiries" style="min-width:0;padding:10px;border:1px solid #64748b;border-radius:8px">
           <select id="wlDevEnquiriesFilter" aria-label="Filter enquiries by status" style="min-width:0;padding:10px;border:1px solid #64748b;border-radius:8px">
             <option>All</option><option>New</option><option>In Progress</option><option>Replied</option><option>Closed</option>
@@ -1403,8 +1403,10 @@
       developerEnquiryRows[index]={...enquiry,...updated};
       renderDeveloperEnquiries();
     };
-    $('wlDevEnquiriesSearch')?.addEventListener('input',renderDeveloperEnquiries);
-    $('wlDevEnquiriesFilter')?.addEventListener('change',renderDeveloperEnquiries);
+    const enquirySearch=$('wlDevEnquiriesSearch');
+    const enquiryFilter=$('wlDevEnquiriesFilter');
+    if(enquirySearch)enquirySearch.oninput=renderDeveloperEnquiries;
+    if(enquiryFilter)enquiryFilter.onchange=renderDeveloperEnquiries;
     if(button)button.disabled=false;
   }
   async function loadDeveloperDashboard() {
