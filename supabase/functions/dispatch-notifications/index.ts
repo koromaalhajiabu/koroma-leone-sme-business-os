@@ -16,7 +16,8 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   if (!supabaseUrl || !serviceKey) return json({ error: "Server configuration incomplete" }, 503);
-  if (req.headers.get("authorization") !== `Bearer ${serviceKey}`) return json({ error: "Unauthorized" }, 401);
+  const dispatchKey = Deno.env.get("NOTIFICATION_DISPATCH_KEY") || serviceKey;
+  if (req.headers.get("authorization") !== `Bearer ${dispatchKey}`) return json({ error: "Unauthorized" }, 401);
 
   const restHeaders = { apikey: serviceKey, authorization: `Bearer ${serviceKey}`, "content-type": "application/json" };
   const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/claim_notification_delivery_batch`, {
