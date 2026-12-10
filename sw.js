@@ -143,15 +143,6 @@ self.addEventListener('fetch', event => {
         }
         if (fresh) return fresh;
       } catch (_) {}
-      // Preserve the standalone Digital Academy entry points when offline.
-      if (request.mode === 'navigate' && /\\/academy\\.html$/i.test(url.pathname)) {
-        const academyPage = await cache.match('./academy.html', {ignoreSearch:true});
-        return academyPage || Response.error();
-      }
-      if (request.mode === 'navigate' && /\\/academy-admin\\.html$/i.test(url.pathname)) {
-        const academyAdminPage = await cache.match('./academy-admin.html', {ignoreSearch:true});
-        return academyAdminPage || Response.error();
-      }
       // Preserve standalone Digital Academy entry points when offline.
       if (request.mode === 'navigate' && /\/academy\.html$/i.test(url.pathname)) {
         const academyPage = await cache.match('./academy.html', {ignoreSearch:true});
