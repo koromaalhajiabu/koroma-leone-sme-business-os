@@ -4,7 +4,7 @@ const SUPABASE_URL='https://nclncqlgnxnijlumznnt.supabase.co';
 const SUPABASE_KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const safeImage=value=>{try{const u=new URL(String(value||''),location.href);return ['https:','http:'].includes(u.protocol)?u.href:''}catch(_){return ''}};
+const safeImage=value=>{try{const u=new URL(String(value||''),location.href);return u.protocol==='https:'?u.href:''}catch(_){return ''}};
 let sb,store,items=[],cart=new Map(),category='All',search='',sort='featured';
 const methodLabels={cash_on_delivery:'Cash on delivery',cash_on_pickup:'Cash on pickup',bank_transfer:'Bank transfer',mobile_money:'Mobile Money'};
 const money=value=>{
@@ -131,7 +131,7 @@ async function start(){
   const {data,error}=await sb.rpc('get_public_storefront',{p_slug:slug});
   if(error)throw error;
   if(!data||data.status!=='success')throw new Error(data?.message||'This storefront is unavailable.');
-  store=data.storefront;items=data.products||[];
+  store=data.storefront;items=data.products||[];$('storeBrand').textContent=store.display_name||'ONLINE STORE';
   const color=/^#[0-9a-f]{6}$/i.test(store.accent_color||'')?store.accent_color:'#087a43';
   document.documentElement.style.setProperty('--brand',color);
   document.title=(store.display_name||'Online Store')+' | Shop online';
