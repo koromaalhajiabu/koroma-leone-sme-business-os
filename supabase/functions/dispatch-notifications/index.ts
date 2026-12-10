@@ -117,5 +117,55 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  return json({ processed: rows.length, sent, retried, blocked, failed });
+  // Guest checkout customers have no authenticated account; send transactional email separately.
+  let customerProcessed = 0, customerSent = 0, customerRetried = 0, customerBlocked = 0, customerFailed = 0;
+  const customerRpc = await fetch(`${supabaseUrl}/rest/v1/rpc/claim_online_store_customer_email_batch`, {
+    method: "POST", headers: restHeaders, body: JSON.stringify({ p_limit: 20 }),
+  });
+  if (customerRpc.ok) {
+    const customerRows = await customerRpc.json();
+    for (const item of customerRows as Array<{id:string;destination_email:string;message_title:string;message_body:string;attempt_count:number}>) {
+      customerProcessed++;
+      try {
+        const apiKey = Deno.env.get("RESEND_API_KEY");
+        const from = Deno.env.get("RESEND_FROM_EMAIL");
+        if (!apiKey || !from) throw new Error("Missing RESEND_API_KEY or RESEND_FROM_EMAIL");
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+          body: JSON.stringify({
+            from, to: [item.destination_email], subject: item.message_title, text: item.message_body,
+            html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#17243a"><h2>${esc(item.message_title)}</h2><p>${esc(item.message_body)}</p><p style="color:#758197;font-size:12px">Koroma Leone Tech SME Business OS</p></div>`,
+          }),
+        });
+        const responseText = await response.text();
+        let parsed: Record<string, unknown> = {};
+        try { parsed = JSON.parse(responseText); } catch { /* provider may return plain text */ }
+        const providerId = typeof parsed.id === "string" ? parsed.id : null;
+        if (!response.ok) throw Object.assign(new Error(`Email provider rejected request (${response.status})`), { status: response.status });
+        await fetch(`${supabaseUrl}/rest/v1/online_store_customer_notification_queue?id=eq.${item.id}`, {
+          method: "PATCH", headers: { ...restHeaders, prefer: "return=minimal" },
+          body: JSON.stringify({ status: "sent", provider_message_id: providerId, sent_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() }),
+        });
+        customerSent++;
+      } catch (error) {
+        const status = Number((error as {status?:number}).status || 0);
+        const message = error instanceof Error ? error.message : "Customer email delivery failed";
+        const missingConfig = message.startsWith("Missing ");
+        const permanent = missingConfig || (status >= 400 && status < 500 && status !== 429);
+        const maxed = item.attempt_count >= 5;
+        const nextStatus = missingConfig ? "blocked" : permanent || maxed ? "failed" : "queued";
+        const delayMinutes = [5, 15, 60, 360, 720][Math.min(Math.max(item.attempt_count - 1, 0), 4)];
+        await fetch(`${supabaseUrl}/rest/v1/online_store_customer_notification_queue?id=eq.${item.id}`, {
+          method: "PATCH", headers: { ...restHeaders, prefer: "return=minimal" },
+          body: JSON.stringify({ status: nextStatus, last_error: message.slice(0, 500), next_attempt_at: new Date(Date.now() + delayMinutes * 60000).toISOString(), updated_at: new Date().toISOString() }),
+        });
+        if (missingConfig) customerBlocked++; else if (nextStatus === "queued") customerRetried++; else customerFailed++;
+      }
+    }
+  } else {
+    customerFailed++;
+  }
+  return json({ processed: rows.length, sent, retried, blocked, failed,
+    customer_email: { processed: customerProcessed, sent: customerSent, retried: customerRetried, blocked: customerBlocked, failed: customerFailed } });
 });
