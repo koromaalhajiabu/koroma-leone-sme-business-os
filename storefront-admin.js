@@ -23,6 +23,8 @@
   let reviews = [];
   let orderEvents = [];
   let refundRecords = [];
+  let returnCases = [];
+  let returnCaseEvents = [];
   let canManageStoreExtras = true;
 
   function notify(message) {
@@ -49,7 +51,7 @@
     const roleResult=await sb.rpc('has_business_role',{p_business_id:biz.id,p_roles:['owner','admin','manager']});
     if(roleResult.error)throw roleResult.error;
     canManageStoreExtras=roleResult.data===true;
-    const [storeResult, productResult, listingResult, orderResult, couponResult, reviewResult, eventResult, refundResult] = await Promise.all([
+    const [storeResult, productResult, listingResult, orderResult, couponResult, reviewResult, eventResult, refundResult, returnCaseResult, returnEventResult] = await Promise.all([
       sb.from('online_storefronts').select('*').eq('business_id', biz.id).maybeSingle(),
       sb.from('products').select('id,name,sku,selling_price,is_active').eq('business_id', biz.id).eq('is_active', true).order('name'),
       sb.from('online_store_products').select('product_id,is_published,online_price,description').eq('business_id', biz.id),
@@ -57,7 +59,9 @@
       canManageStoreExtras ? sb.from('online_store_coupons').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}) : Promise.resolve({data:[],error:null}),
       canManageStoreExtras ? sb.from('online_store_reviews').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100) : Promise.resolve({data:[],error:null}),
       sb.from('online_store_order_events').select('id,order_id,event_type,previous_value,new_value,created_at').eq('business_id',biz.id).order('created_at',{ascending:false}).limit(100),
-      canManageStoreExtras ? sb.from('online_store_refunds').select('id,order_id,amount,currency_code,reason,refund_reference,created_at').eq('business_id',biz.id).order('created_at',{ascending:false}).limit(100) : Promise.resolve({data:[],error:null})
+      canManageStoreExtras ? sb.from('online_store_refunds').select('id,order_id,amount,currency_code,reason,refund_reference,created_at').eq('business_id',biz.id).order('created_at',{ascending:false}).limit(100) : Promise.resolve({data:[],error:null}),
+      canManageStoreExtras ? sb.from('online_store_return_cases').select('*').eq('business_id',biz.id).order('created_at',{ascending:false}).limit(100) : Promise.resolve({data:[],error:null}),
+      canManageStoreExtras ? sb.from('online_store_return_case_events').select('*').eq('business_id',biz.id).order('created_at',{ascending:false}).limit(200) : Promise.resolve({data:[],error:null})
     ]);
     if (storeResult.error) throw storeResult.error;
     if (productResult.error) throw productResult.error;
@@ -65,6 +69,8 @@
     if (orderResult.error) throw orderResult.error;
     if (eventResult.error) throw eventResult.error;
     if (canManageStoreExtras && refundResult.error) throw refundResult.error;
+    if (canManageStoreExtras && returnCaseResult.error) throw returnCaseResult.error;
+    if (canManageStoreExtras && returnEventResult.error) throw returnEventResult.error;
     canManageStoreExtras = canManageStoreExtras && !couponResult.error && !reviewResult.error;
     currentStore = storeResult.data || null;
     products = productResult.data || [];
@@ -74,6 +80,8 @@
     reviews = reviewResult.data || [];
     orderEvents = eventResult.data || [];
     refundRecords = refundResult.data || [];
+    returnCases = returnCaseResult.data || [];
+    returnCaseEvents = returnEventResult.data || [];
   }
   function tabButton(key,label) {
     return '<button class="btn '+(currentTab===key?'primary':'')+'" type="button" data-store-tab="'+key+'">'+label+'</button>';
@@ -82,7 +90,7 @@
     const biz = business();
     return '<div class="welcome"><div><div class="eyebrow">Commerce channel</div><h1>Online Store</h1><p>Publish products, receive customer orders and manage fulfilment from this business workspace.</p></div><button class="btn" id="storeRefresh" type="button">↻ Refresh</button></div>'+
       '<div class="notice">Customer orders are created through the secure Supabase order functions. Stock is checked and deducted only when staff fulfil an order from a selected branch.</div>'+
-      '<div class="toolbar" style="margin-bottom:16px">'+tabButton('orders','Customer orders')+tabButton('catalogue','Store catalogue')+(canManageStoreExtras?tabButton('coupons','Coupons')+tabButton('reviews','Customer reviews'):'')+tabButton('settings','Store settings')+'</div>'+
+      '<div class="toolbar" style="margin-bottom:16px">'+tabButton('orders','Customer orders')+tabButton('catalogue','Store catalogue')+(canManageStoreExtras?tabButton('coupons','Coupons')+tabButton('reviews','Customer reviews')+tabButton('returns','Returns & disputes'):'')+tabButton('settings','Store settings')+'</div>'+
       '<div id="storeTabContent">'+body+'</div>';
   }
   function renderSettings() {
@@ -167,6 +175,35 @@
       (rows?'<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Product</th><th>Rating</th><th>Review</th><th>Status</th><th>Moderation</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No customer reviews have been received.</div>')+'</div>';
   }
 
+  function renderReturnCases() {
+    const orderFor = id => orders.find(o => String(o.id) === String(id));
+    const transitions = {
+      submitted:[['reviewing','Start review'],['approved','Approve'],['rejected','Reject']],
+      reviewing:[['approved','Approve'],['rejected','Reject']],
+      approved:[['received','Confirm item received']],
+      received:[['resolved','Resolve case']],
+      rejected:[['closed','Close case']],
+      resolved:[['closed','Close case']]
+    };
+    const rows = returnCases.map(c => {
+      const order = orderFor(c.order_id);
+      const actions = (transitions[c.status] || []).map(([status,label]) =>
+        '<button class="btn small '+(['approved','resolved'].includes(status)?'primary':'')+'" type="button" data-return-case="'+esc(c.id)+'" data-next-status="'+status+'">'+label+'</button>'
+      ).join(' ');
+      const history = returnCaseEvents.filter(e => String(e.case_id)===String(c.id));
+      return '<tr><td><b>'+esc(c.case_number)+'</b><br><small>'+new Date(c.created_at).toLocaleString()+'</small></td>'+
+        '<td><b>'+esc(order?.order_number||'Order')+'</b><br><small>'+esc(order?.customer_name||'Customer')+' · '+esc(order?.customer_phone||'')+'</small></td>'+
+        '<td>'+esc(String(c.reason||'').replaceAll('_',' '))+'<br><small>'+esc(c.customer_description)+'</small></td>'+
+        '<td>'+statusPill(c.status)+(c.resolution_note?'<br><small>'+esc(c.resolution_note)+'</small>':'')+'</td>'+
+        '<td>'+actions+(history.length?'<br><small>'+history.length+' recorded events</small>':'')+'</td></tr>';
+    }).join('');
+    return '<div class="panel"><div class="panel-head"><div><h3>Returns and customer disputes</h3><div class="panel-sub">Review requests linked to verified customer orders. Approving a return does not automatically issue a refund; record any actual refund separately after the money is returned.</div></div><span class="pill">'+returnCases.filter(c=>['submitted','reviewing','approved','received'].includes(c.status)).length+' open</span></div>'+
+      (rows?'<div class="table-wrap"><table><thead><tr><th>Case</th><th>Order / customer</th><th>Reason / description</th><th>Status / decision</th><th>Review actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No customer return requests have been submitted.</div>')+
+      '</div>'+
+      '<div class="panel"><div class="panel-head"><div><h3>Return case activity</h3><div class="panel-sub">Auditable record of submitted requests and staff decisions.</div></div><span class="pill">'+returnCaseEvents.length+' events</span></div>'+
+      (returnCaseEvents.length?'<div class="store-order-timeline">'+returnCaseEvents.map(e=>{const c=returnCases.find(x=>String(x.id)===String(e.case_id));return '<div class="store-order-event"><div><b>'+esc(c?.case_number||'Return case')+'</b> · '+esc(String(e.event_type||'case update').replaceAll('_',' '))+'</div><div>'+esc(String(e.previous_status?e.previous_status+' → ':'')+e.new_status).replaceAll('_',' ')+'</div><small>'+new Date(e.created_at).toLocaleString()+(e.event_note?' · '+esc(e.event_note):'')+'</small></div>'}).join('')+'</div>':'<div class="empty">Return case activity will appear here.</div>')+'</div>';
+  }
+
   function statusPill(status) {
     const warning = ['pending','cancelled','failed'].includes(String(status));
     return '<span class="pill '+(warning?'warn':'')+'">'+esc(String(status||'').replaceAll('_',' '))+'</span>';
@@ -206,7 +243,7 @@
     view.innerHTML = '<div class="panel"><h3>Loading Online Store…</h3><p class="panel-sub">Connecting to your active business workspace.</p></div>';
     try {
       await loadData();
-      const body = currentTab==='settings' ? renderSettings() : currentTab==='catalogue' ? renderCatalogue() : currentTab==='coupons' && canManageStoreExtras ? renderCoupons() : currentTab==='reviews' && canManageStoreExtras ? renderReviews() : renderOrders();
+      const body = currentTab==='settings' ? renderSettings() : currentTab==='catalogue' ? renderCatalogue() : currentTab==='coupons' && canManageStoreExtras ? renderCoupons() : currentTab==='reviews' && canManageStoreExtras ? renderReviews() : currentTab==='returns' && canManageStoreExtras ? renderReturnCases() : renderOrders();
       view.innerHTML = shell(body);
       bind();
     } catch (e) {
@@ -218,6 +255,17 @@
     document.querySelectorAll('[data-store-tab]').forEach(b=>b.addEventListener('click',()=>{currentTab=b.dataset.storeTab;render()}));
     document.getElementById('storeRefresh')?.addEventListener('click',render);
     document.getElementById('refreshOrders')?.addEventListener('click',render);
+    document.querySelectorAll('[data-return-case]').forEach(b=>b.addEventListener('click',async()=>{
+      const next=b.dataset.nextStatus;
+      const needsNote=['rejected','resolved','closed'].includes(next);
+      const noteText=prompt(needsNote?'Enter the reason or resolution note (required):':'Optional staff note for this decision:','');
+      if(noteText===null)return;
+      if(needsNote&&noteText.trim().length<5){notify('Enter at least five characters explaining this decision.');return}
+      b.disabled=true;
+      const {data,error}=await client().rpc('manage_online_store_return_case',{p_case_id:b.dataset.returnCase,p_new_status:next,p_resolution_note:noteText.trim()||null});
+      if(error){notify(error.message);b.disabled=false;return}
+      notify('Return case updated: '+next.replaceAll('_',' ')+'.');await render();
+    }));
     document.getElementById('storeCouponForm')?.addEventListener('submit',async e=>{
       e.preventDefault();
       const fd=new FormData(e.currentTarget),code=String(fd.get('code')||'').trim().toUpperCase(),type=String(fd.get('discount_type')||'percentage'),value=Number(fd.get('discount_value')),minimum=Number(fd.get('minimum_order_amount')||0),limitText=String(fd.get('usage_limit')||'').trim();
