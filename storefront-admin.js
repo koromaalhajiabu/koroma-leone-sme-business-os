@@ -14,6 +14,7 @@
   let orders = [];
   let coupons = [];
   let reviews = [];
+  let orderEvents = [];
   let canManageStoreExtras = true;
 
   function notify(message) {
@@ -40,18 +41,20 @@
     const roleResult=await sb.rpc('has_business_role',{p_business_id:biz.id,p_roles:['owner','admin','manager']});
     if(roleResult.error)throw roleResult.error;
     canManageStoreExtras=roleResult.data===true;
-    const [storeResult, productResult, listingResult, orderResult, couponResult, reviewResult] = await Promise.all([
+    const [storeResult, productResult, listingResult, orderResult, couponResult, reviewResult, eventResult] = await Promise.all([
       sb.from('online_storefronts').select('*').eq('business_id', biz.id).maybeSingle(),
       sb.from('products').select('id,name,sku,selling_price,is_active').eq('business_id', biz.id).eq('is_active', true).order('name'),
       sb.from('online_store_products').select('product_id,is_published,online_price,description').eq('business_id', biz.id),
       sb.from('online_store_orders').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100),
       canManageStoreExtras ? sb.from('online_store_coupons').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}) : Promise.resolve({data:[],error:null}),
-      canManageStoreExtras ? sb.from('online_store_reviews').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100) : Promise.resolve({data:[],error:null})
+      canManageStoreExtras ? sb.from('online_store_reviews').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100) : Promise.resolve({data:[],error:null}),
+      sb.from('online_store_order_events').select('id,order_id,event_type,previous_value,new_value,created_at').eq('business_id',biz.id).order('created_at',{ascending:false}).limit(100)
     ]);
     if (storeResult.error) throw storeResult.error;
     if (productResult.error) throw productResult.error;
     if (listingResult.error) throw listingResult.error;
     if (orderResult.error) throw orderResult.error;
+    if (eventResult.error) throw eventResult.error;
     canManageStoreExtras = canManageStoreExtras && !couponResult.error && !reviewResult.error;
     currentStore = storeResult.data || null;
     products = productResult.data || [];
@@ -59,6 +62,7 @@
     orders = orderResult.data || [];
     coupons = couponResult.data || [];
     reviews = reviewResult.data || [];
+    orderEvents = eventResult.data || [];
   }
   function tabButton(key,label) {
     return '<button class="btn '+(currentTab===key?'primary':'')+'" type="button" data-store-tab="'+key+'">'+label+'</button>';
@@ -179,7 +183,9 @@
     return '<div class="stats"><div class="stat"><div class="stat-head">All orders</div><strong>'+orders.length+'</strong></div><div class="stat"><div class="stat-head">Awaiting confirmation</div><strong>'+orders.filter(o=>o.order_status==='pending').length+'</strong></div><div class="stat"><div class="stat-head">Awaiting payment</div><strong>'+orders.filter(o=>!['paid','refunded','partially_refunded'].includes(o.payment_status)).length+'</strong></div><div class="stat"><div class="stat-head">Fulfilled</div><strong>'+orders.filter(o=>!!o.fulfilled_sale_id).length+'</strong></div></div>'+
       '<div class="panel"><div class="panel-head"><div><h3>Customer orders</h3><div class="panel-sub">Review incoming orders, confirm payment, update progress and fulfil against a branch.</div></div><button class="btn small" type="button" id="refreshOrders">Refresh orders</button></div>'+
       (orders.length?'<div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Order / payment status</th><th>Fulfilment / payment method</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No online orders have arrived yet. Publish your store and share its link with customers.</div>')+
-      '</div>';
+      '</div>'+
+      '<div class="panel"><div class="panel-head"><div><h3>Order activity timeline</h3><div class="panel-sub">A record of order creation and order/payment status changes for this business workspace.</div></div><span class="pill">'+orderEvents.length+' events</span></div>'+
+      (orderEvents.length?'<div class="store-order-timeline">'+orderEvents.map(ev=>{const order=orders.find(o=>String(o.id)===String(ev.order_id));const label=ev.event_type==='order_created'?'Order received':ev.event_type==='payment_status_changed'?'Payment status changed':'Order status changed';const change=(ev.previous_value?String(ev.previous_value).replaceAll('_',' ')+' → ':'')+String(ev.new_value||'').replaceAll('_',' ');return '<div class="store-order-event"><div><b>'+esc(order?.order_number||'Online order')+'</b> · '+esc(label)+'</div><div>'+esc(change)+'</div><small>'+new Date(ev.created_at).toLocaleString()+(order?.customer_name?' · '+esc(order.customer_name):'')+'</small></div>'}).join('')+'</div>':'<div class="empty">New order activity will appear here automatically.</div>')+'</div>';
   }
   async function render() {
     const view = document.getElementById('view');
