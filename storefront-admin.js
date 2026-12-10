@@ -14,6 +14,7 @@
   let orders = [];
   let coupons = [];
   let reviews = [];
+  let canManageStoreExtras = true;
 
   function notify(message) {
     const toast = document.getElementById('toast');
@@ -48,8 +49,7 @@
     if (productResult.error) throw productResult.error;
     if (listingResult.error) throw listingResult.error;
     if (orderResult.error) throw orderResult.error;
-    if (couponResult.error) throw couponResult.error;
-    if (reviewResult.error) throw reviewResult.error;
+    canManageStoreExtras = !couponResult.error && !reviewResult.error;
     currentStore = storeResult.data || null;
     products = productResult.data || [];
     storeProducts = listingResult.data || [];
@@ -64,7 +64,7 @@
     const biz = business();
     return '<div class="welcome"><div><div class="eyebrow">Commerce channel</div><h1>Online Store</h1><p>Publish products, receive customer orders and manage fulfilment from this business workspace.</p></div><button class="btn" id="storeRefresh" type="button">↻ Refresh</button></div>'+
       '<div class="notice">Customer orders are created through the secure Supabase order functions. Stock is checked and deducted only when staff fulfil an order from a selected branch.</div>'+
-      '<div class="toolbar" style="margin-bottom:16px">'+tabButton('orders','Customer orders')+tabButton('catalogue','Store catalogue')+tabButton('coupons','Coupons')+tabButton('reviews','Customer reviews')+tabButton('settings','Store settings')+'</div>'+
+      '<div class="toolbar" style="margin-bottom:16px">'+tabButton('orders','Customer orders')+tabButton('catalogue','Store catalogue')+(canManageStoreExtras?tabButton('coupons','Coupons')+tabButton('reviews','Customer reviews'):'')+tabButton('settings','Store settings')+'</div>'+
       '<div id="storeTabContent">'+body+'</div>';
   }
   function renderSettings() {
@@ -184,7 +184,7 @@
     view.innerHTML = '<div class="panel"><h3>Loading Online Store…</h3><p class="panel-sub">Connecting to your active business workspace.</p></div>';
     try {
       await loadData();
-      const body = currentTab==='settings' ? renderSettings() : currentTab==='catalogue' ? renderCatalogue() : currentTab==='coupons' ? renderCoupons() : currentTab==='reviews' ? renderReviews() : renderOrders();
+      const body = currentTab==='settings' ? renderSettings() : currentTab==='catalogue' ? renderCatalogue() : currentTab==='coupons' && canManageStoreExtras ? renderCoupons() : currentTab==='reviews' && canManageStoreExtras ? renderReviews() : renderOrders();
       view.innerHTML = shell(body);
       bind();
     } catch (e) {
