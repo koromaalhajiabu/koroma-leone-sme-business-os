@@ -1,0 +1,15 @@
+{
+  "id": "./academy.html?app=koroma-leone-tech-digital-academy-v1",
+  "name": "Koroma Leone Tech Digital Academy",
+  "short_name": "KLT Academy",
+  "start_url": "./academy.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f8f5",
+  "theme_color": "#103d2d",
+  "description": "Online learning, academic support and professional skills by Koroma Leone Tech.",
+  "icons": [
+    {"src": "./icons/koroma-leone-tech-crest.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}
