@@ -1,10 +1,10 @@
 /* Standalone Koroma Leone Tech Digital Academy — owner-only administration */
 (function(){
 'use strict';
-const URL='https://nclncqlgnxnijlumznnt.supabase.co';
+const SUPABASE_URL='https://nclncqlgnxnijlumznnt.supabase.co';
 const KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const BUSINESS_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
-const db=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const db=window.supabase.createClient(SUPABASE_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id),esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user=null,tab='overview',courses=[],lessons=[],sessions=[],assignments=[],enrolments=[],submissions=[];
 const tabs=[['overview','Overview'],['courses','Courses & fees'],['lessons','Lessons'],['sessions','Live classes'],['assignments','Assignments'],['enrolments','Student enrolments'],['submissions','Assignment review']];
