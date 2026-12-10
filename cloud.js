@@ -281,19 +281,23 @@
       <section id="wlDevEnquiries" style="margin:14px 0;padding:15px;border:1px solid #52647c;border-radius:14px;background:#192e47;color:#fff">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div><strong style="color:#f0d28b;font-size:13px">PUBLIC WEBSITE ENQUIRIES</strong><div class="dev-meta">Private customer enquiry management · Developer account only</div></div>
-          <button id="wlDevEnquiriesRefresh" type="button">Refresh enquiries</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="wlDevEnquiriesExport" type="button">Export CSV</button><button id="wlDevEnquiriesRefresh" type="button">Refresh enquiries</button></div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0" class="wl-enquiry-metrics">
           <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Total</small><strong id="wlDevEnquiryTotal" style="display:block;font-size:19px">—</strong></div>
           <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">New</small><strong id="wlDevEnquiryNew" style="display:block;font-size:19px">—</strong></div>
           <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Pending</small><strong id="wlDevEnquiryPending" style="display:block;font-size:19px">—</strong></div>
-          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Follow-ups due</small><strong id="wlDevEnquiryDue" style="display:block;font-size:19px">—</strong></div>
+          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Replied</small><strong id="wlDevEnquiryReplied" style="display:block;font-size:19px">—</strong></div>
+          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Qualified</small><strong id="wlDevEnquiryQualified" style="display:block;font-size:19px">—</strong></div>
+          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Converted</small><strong id="wlDevEnquiryConverted" style="display:block;font-size:19px">—</strong></div>
+          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Closed</small><strong id="wlDevEnquiryClosed" style="display:block;font-size:19px">—</strong></div>
+          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Overdue follow-ups</small><strong id="wlDevEnquiryDue" style="display:block;font-size:19px">—</strong></div>
         </div>
         <div id="wlDevEnquiryReminder" role="status" aria-live="polite" class="dev-meta" style="margin:7px 0 10px">Follow-up reminders will appear here.</div>
         <div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(130px,.7fr);gap:8px" class="wl-enquiry-search">
           <input id="wlDevEnquiriesSearch" type="search" placeholder="Search name, organisation, email or message" aria-label="Search enquiries" style="min-width:0;padding:10px;border:1px solid #64748b;border-radius:8px">
           <select id="wlDevEnquiriesFilter" aria-label="Filter enquiries by status" style="min-width:0;padding:10px;border:1px solid #64748b;border-radius:8px">
-            <option>All</option><option>New</option><option>In Progress</option><option>Replied</option><option>Closed</option>
+            <option>All</option><option>New</option><option>In Progress</option><option>Replied</option><option>Qualified</option><option>Converted</option><option>Closed</option>
           </select>
         </div>
         <div id="wlDevEnquiriesResults" aria-live="polite" style="margin-top:10px">Enquiry inbox will load after developer verification.</div>
@@ -1310,7 +1314,7 @@
     const search=String($('wlDevEnquiriesSearch')?.value||'').trim().toLowerCase();
     const filter=String($('wlDevEnquiriesFilter')?.value||'All');
     const rows=developerEnquiryRows.filter(item=>{
-      const haystack=[item.full_name,item.organisation,item.email,item.phone,item.interest,item.message,item.internal_notes].filter(Boolean).join(' ').toLowerCase();
+      const haystack=[item.full_name,item.organisation,item.email,item.phone,item.interest,item.message,item.internal_notes,item.priority,item.status].filter(Boolean).join(' ').toLowerCase();
       return (!search||haystack.includes(search))&&(filter==='All'||String(item.status||'New')===filter);
     });
     const now=Date.now();
@@ -1319,6 +1323,10 @@
     metric('wlDevEnquiryTotal',developerEnquiryRows.length);
     metric('wlDevEnquiryNew',developerEnquiryRows.filter(x=>(x.status||'New')==='New').length);
     metric('wlDevEnquiryPending',developerEnquiryRows.filter(x=>['New','In Progress'].includes(x.status||'New')).length);
+    metric('wlDevEnquiryReplied',developerEnquiryRows.filter(x=>x.status==='Replied').length);
+    metric('wlDevEnquiryQualified',developerEnquiryRows.filter(x=>x.status==='Qualified').length);
+    metric('wlDevEnquiryConverted',developerEnquiryRows.filter(x=>x.status==='Converted').length);
+    metric('wlDevEnquiryClosed',developerEnquiryRows.filter(x=>x.status==='Closed').length);
     metric('wlDevEnquiryDue',due);
     const localDate=value=>{
       if(!value)return '';
@@ -1331,7 +1339,9 @@
       const contact=[item.email,item.phone].filter(Boolean).join(' · ');
       const detail=[item.organisation,item.interest].filter(Boolean).join(' · ');
       const isDue=item.follow_up_at&&new Date(item.follow_up_at).getTime()<=now&&!['Closed','Replied'].includes(String(item.status||'New'));
-      const options=['New','In Progress','Replied','Closed'].map(status=>'<option value="'+status+'" '+((item.status||'New')===status?'selected':'')+'>'+status+'</option>').join('');
+      const options=['New','In Progress','Replied','Qualified','Converted','Closed'].map(status=>'<option value="'+status+'" '+((item.status||'New')===status?'selected':'')+'>'+status+'</option>').join('');
+      const priorityOptions=['Low','Medium','High'].map(priority=>'<option value="'+priority+'" '+((item.priority||'Medium')===priority?'selected':'')+'>'+priority+'</option>').join('');
+      const history=Array.isArray(item.activity_log)?item.activity_log:[];
       return '<article data-enquiry-card="'+index+'" style="padding:13px 0;border-top:1px solid #40536a;display:grid;gap:7px">'
         +'<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>'+esc(item.full_name||'Unnamed enquiry')+'</strong><span style="color:'+(isDue?'#ffb4a9':'#f0d28b')+';font-size:10px;font-weight:800">'+(isDue?'FOLLOW-UP DUE · ':'')+esc(item.status||'New')+'</span></div>'
         +'<small style="color:#c3cfdd">'+esc(contact||'No contact details')+'</small>'
@@ -1339,10 +1349,12 @@
         +(item.message?'<p style="margin:3px 0;color:#edf2f8;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(item.message)+'</p>':'')
         +'<small style="color:#aebdd0">Received: '+esc(item.created_at?new Date(item.created_at).toLocaleString():'Date unavailable')+'</small>'
         +'<label style="display:grid;gap:4px;color:#dce6f2;font-size:10px">Enquiry status<select data-enquiry-status="'+index+'" style="padding:9px;border-radius:8px;border:1px solid #64748b;background:#fff;color:#17243a">'+options+'</select></label>'
+        +'<label style="display:grid;gap:4px;color:#dce6f2;font-size:10px">Lead priority<select data-enquiry-priority="'+index+'" style="padding:9px;border-radius:8px;border:1px solid #64748b;background:#fff;color:#17243a">'+priorityOptions+'</select></label>'
         +'<label style="display:grid;gap:4px;color:#dce6f2;font-size:10px">Private follow-up notes<textarea data-enquiry-notes="'+index+'" rows="3" maxlength="5000" placeholder="Record calls, decisions and next actions…" style="box-sizing:border-box;width:100%;padding:9px;border-radius:8px;border:1px solid #64748b;background:#fff;color:#17243a">'+esc(item.internal_notes||'')+'</textarea></label>'
         +'<label style="display:grid;gap:4px;color:#dce6f2;font-size:10px">Follow-up reminder<input type="datetime-local" data-enquiry-followup="'+index+'" value="'+esc(localDate(item.follow_up_at))+'" style="box-sizing:border-box;width:100%;padding:9px;border-radius:8px;border:1px solid #64748b;background:#fff;color:#17243a"></label>'
         +(item.follow_up_at?'<small style="color:'+(isDue?'#ffb4a9':'#c3cfdd')+'">Reminder: '+esc(new Date(item.follow_up_at).toLocaleString())+'</small>':'')
-        +'<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:3px"><button type="button" data-enquiry-save="'+index+'">Save updates</button><button type="button" data-enquiry-replied="'+index+'">Mark as Replied</button><button type="button" data-enquiry-reply="'+index+'" '+(item.email?'':'disabled title="No customer email address was provided"')+'>Reply by email ↗</button></div>'
+        +'<details style="border:1px solid #52647c;border-radius:8px;padding:8px"><summary style="cursor:pointer;color:#f0d28b">Activity history ('+history.length+')</summary>'+(history.length?history.slice().reverse().map(entry=>'<div style="padding:6px 0;border-top:1px solid #40536a"><small style="color:#c3cfdd">'+esc(entry.at?new Date(entry.at).toLocaleString():'Time unavailable')+' · '+esc(entry.action||'Updated')+'</small><div style="color:#fff">'+esc(entry.detail||'')+'</div></div>').join(''):'<small class="dev-meta">No activity recorded yet.</small>')+'</details>'
+        +'<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:3px"><button type="button" data-enquiry-save="'+index+'">Save updates</button><button type="button" data-enquiry-replied="'+index+'">Mark as Replied</button><button type="button" data-enquiry-convert="'+index+'" '+(item.status==='Converted'?'disabled title="Already converted"':'')+'>Convert to Customer</button><button type="button" data-enquiry-reply="'+index+'" '+(item.email?'':'disabled title="No customer email address was provided"')+'>Reply by email ↗</button></div>'
         +'</article>';
     }).join(''):'<div class="dev-meta" style="padding:12px 0">'+(developerEnquiryRows.length?'No enquiries match this search or status filter.':'No public website enquiries have been received yet.')+'</div>';
     const reminder=$('wlDevEnquiryReminder');
@@ -1355,7 +1367,7 @@
     if(button)button.disabled=true;
     host.textContent='Loading website enquiries…';
     const {data,error}=await client.from('website_enquiries')
-      .select('id,full_name,organisation,email,phone,interest,message,status,internal_notes,follow_up_at,created_at,updated_at')
+      .select('id,full_name,organisation,email,phone,interest,message,status,priority,internal_notes,activity_log,follow_up_at,created_at,updated_at')
       .eq('source','koroma_leone_tech_public_website')
       .order('created_at',{ascending:false})
       .limit(100);
@@ -1370,6 +1382,7 @@
       const replyButton=event.target?.closest?.('[data-enquiry-reply]');
       const saveButton=event.target?.closest?.('[data-enquiry-save]');
       const repliedButton=event.target?.closest?.('[data-enquiry-replied]');
+      const convertButton=event.target?.closest?.('[data-enquiry-convert]');
       if(replyButton&&host.contains(replyButton)){
         const enquiry=developerEnquiryRows[Number(replyButton.dataset.enquiryReply)];
         if(!enquiry||!enquiry.email)return;
@@ -1380,21 +1393,49 @@
         window.location.href='mailto:'+encodeURIComponent(String(enquiry.email).trim())+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
         return;
       }
+      if(convertButton&&host.contains(convertButton)){
+        const index=Number(convertButton.dataset.enquiryConvert);
+        const enquiry=developerEnquiryRows[index];
+        if(!enquiry)return;
+        if(!window.confirm('Convert '+(enquiry.full_name||'this enquiry')+' into a private CRM customer record?'))return;
+        convertButton.disabled=true;
+        const contact={source_enquiry_id:enquiry.id,full_name:enquiry.full_name,organisation:enquiry.organisation,email:enquiry.email,phone:enquiry.phone,interest:enquiry.interest};
+        const {error:contactError}=await client.from('website_crm_contacts').upsert(contact,{onConflict:'source_enquiry_id'});
+        if(contactError){window.alert('Customer conversion failed: '+contactError.message);convertButton.disabled=false;return;}
+        const stamp=new Date().toISOString();
+        const activity=[...(Array.isArray(enquiry.activity_log)?enquiry.activity_log:[]),{at:stamp,action:'Converted to customer',detail:'Created private CRM customer record.'}];
+        const {data:updated,error:updateError}=await client.from('website_enquiries').update({status:'Converted',activity_log:activity,updated_at:stamp}).eq('id',enquiry.id).select('id,status,activity_log,updated_at').maybeSingle();
+        if(updateError||!updated){window.alert('Customer record was created, but the enquiry status could not be updated: '+(updateError?.message||'No row updated.'));convertButton.disabled=false;return;}
+        developerEnquiryRows[index]={...enquiry,...updated};
+        renderDeveloperEnquiries();
+        window.alert('Enquiry converted. The customer record is now stored in the private CRM.');
+        return;
+      }
       if(!saveButton&&!repliedButton)return;
       const index=Number((saveButton||repliedButton).dataset.enquirySave??(saveButton||repliedButton).dataset.enquiryReplied);
       const enquiry=developerEnquiryRows[index];
       if(!enquiry)return;
       const card=host.querySelector('[data-enquiry-card="'+index+'"]');
       const status=repliedButton?'Replied':String(card?.querySelector('[data-enquiry-status]')?.value||enquiry.status||'New');
+      const priority=String(card?.querySelector('[data-enquiry-priority]')?.value||enquiry.priority||'Medium');
       const notes=String(card?.querySelector('[data-enquiry-notes]')?.value||'').trim();
       const followValue=String(card?.querySelector('[data-enquiry-followup]')?.value||'');
       const followUpAt=followValue?new Date(followValue).toISOString():null;
       const action=saveButton||repliedButton;
       action.disabled=true;
+      const stamp=new Date().toISOString();
+      const activity=[...(Array.isArray(enquiry.activity_log)?enquiry.activity_log:[])];
+      const changes=[];
+      if(status!==(enquiry.status||'New'))changes.push('Status: '+(enquiry.status||'New')+' → '+status);
+      if(priority!==(enquiry.priority||'Medium'))changes.push('Priority: '+(enquiry.priority||'Medium')+' → '+priority);
+      if(notes!==(enquiry.internal_notes||''))changes.push('Private notes updated');
+      if((followValue||'')!==(enquiry.follow_up_at?(()=>{const d=new Date(enquiry.follow_up_at);const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())})():''))changes.push(followUpAt?'Follow-up reminder changed':'Follow-up reminder cleared');
+      if(repliedButton)changes.push('Marked as Replied');
+      if(changes.length)activity.push({at:stamp,action:repliedButton?'Reply status updated':'Enquiry updated',detail:changes.join(' · ')});
       const {data:updated,error:updateError}=await client.from('website_enquiries')
-        .update({status,internal_notes:notes,follow_up_at:followUpAt,updated_at:new Date().toISOString()})
+        .update({status,priority,internal_notes:notes,follow_up_at:followUpAt,activity_log:activity,updated_at:stamp})
         .eq('id',enquiry.id)
-        .select('id,status,internal_notes,follow_up_at,updated_at')
+        .select('id,status,priority,internal_notes,activity_log,follow_up_at,updated_at')
         .maybeSingle();
       if(updateError||!updated){
         window.alert('Could not save this enquiry: '+(updateError?.message||'No row was updated. Check developer access and try again.'));
@@ -1408,6 +1449,14 @@
     const enquiryFilter=$('wlDevEnquiriesFilter');
     if(enquirySearch)enquirySearch.oninput=renderDeveloperEnquiries;
     if(enquiryFilter)enquiryFilter.onchange=renderDeveloperEnquiries;
+    const exportButton=$('wlDevEnquiriesExport');
+    if(exportButton)exportButton.onclick=()=>{
+      const headers=['Name','Organisation','Email','Phone','Interest','Status','Priority','Message','Private Notes','Follow-up','Received'];
+      const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
+      const csv=[headers,...developerEnquiryRows.map(x=>[x.full_name,x.organisation,x.email,x.phone,x.interest,x.status,x.priority,x.message,x.internal_notes,x.follow_up_at,x.created_at])].map(row=>row.map(quote).join(',')).join('\\r\\n');
+      const url=URL.createObjectURL(new Blob(['\\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
+      const link=document.createElement('a');link.href=url;link.download='koroma-leone-tech-enquiries-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+    };
     if(button)button.disabled=false;
   }
   async function loadDeveloperDashboard() {
