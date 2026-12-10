@@ -12,8 +12,10 @@ alter table public.online_storefronts
   add column if not exists pickup_enabled boolean not null default true,
   add column if not exists delivery_fee numeric(14,2) not null default 0,
   add column if not exists minimum_order_amount numeric(14,2) not null default 0,
-  add column if not exists payment_methods text[] not null default array['cash_on_delivery']::text[],
+  add column if not exists payment_methods text[] not null default array['cash_on_delivery','cash_on_pickup']::text[];
   add column if not exists payment_instructions text;
+
+alter table public.online_storefronts alter column payment_methods set default array['cash_on_delivery','cash_on_pickup']::text[];
 
 alter table public.online_store_products
   add column if not exists image_url text,
