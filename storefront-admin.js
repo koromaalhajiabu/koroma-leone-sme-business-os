@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const money = (v) => new Intl.NumberFormat('en-US',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(v||0));
+  const money = (v) => { const code=business()?.currency_code || 'SLE'; try{return new Intl.NumberFormat('en-US',{style:'currency',currency:code,maximumFractionDigits:code==='SLE'?0:2}).format(Number(v||0));}catch(_){return code+' '+Number(v||0).toFixed(2);} };
   const cloud = () => window.whiteLionCloud || {};
   const client = () => cloud().getClient && cloud().getClient();
   const business = () => cloud().getActiveBusiness && cloud().getActiveBusiness();
@@ -62,18 +62,34 @@
   function renderSettings() {
     const s = currentStore || {};
     const publicUrl = s.slug ? new URL('storefront.html?store='+encodeURIComponent(s.slug), location.href).href : '';
-    return '<div class="panel"><div class="panel-head"><div><h3>Store identity and publishing</h3><div class="panel-sub">Set the public address customers will use to browse and place orders.</div></div><span class="pill '+(s.is_published?'':'warn')+'">'+(s.is_published?'Published':'Not published')+'</span></div>'+
+    const methods = Array.isArray(s.payment_methods) ? s.payment_methods : ['cash_on_delivery'];
+    const methodOption = (value,label) => '<label class="store-payment-option"><input type="checkbox" name="payment_methods" value="'+value+'" '+(methods.includes(value)?'checked':'')+'> '+label+'</label>';
+    return '<div class="panel"><div class="panel-head"><div><h3>Store identity and publishing</h3><div class="panel-sub">Control the public shopping experience for this business.</div></div><span class="pill '+(s.is_published?'':'warn')+'">'+(s.is_published?'Published':'Not published')+'</span></div>'+
       '<form id="storeSettingsForm"><div class="form-grid">'+
       '<div class="field"><label>Store display name</label><input name="display_name" required maxlength="100" value="'+esc(s.display_name || bizName())+'"></div>'+
-      '<div class="field"><label>Store web address (slug)</label><input name="slug" required pattern="[a-z0-9][a-z0-9-]{2,59}" maxlength="60" placeholder="e.g. my-business" value="'+esc(s.slug||'')+'"><small>Use lowercase letters, numbers and hyphens. At least 3 characters.</small></div>'+
-      '<div class="field full"><label>Store description</label><textarea name="description" rows="3">'+esc(s.description||'')+'</textarea></div>'+
-      '<div class="field"><label>Customer contact phone</label><input name="contact_phone" value="'+esc(s.contact_phone||'')+'"></div>'+
-      '<div class="field"><label>Customer contact email</label><input name="contact_email" type="email" value="'+esc(s.contact_email||'')+'"></div>'+
-      '<div class="field"><label><input style="width:auto;min-height:0" type="checkbox" name="is_published" '+(s.is_published?'checked':'')+'> Publish storefront</label></div>'+
-      '<div class="field"><label><input style="width:auto;min-height:0" type="checkbox" name="accepts_orders" '+(s.accepts_orders?'checked':'')+'> Accept customer orders</label></div>'+
+      '<div class="field"><label>Store web address (slug)</label><input name="slug" required pattern="[a-z0-9][a-z0-9-]{2,59}" maxlength="60" placeholder="e.g. my-business" value="'+esc(s.slug||'')+'"><small>Use lowercase letters, numbers and hyphens.</small></div>'+
+      '<div class="field full"><label>Tagline</label><input name="tagline" maxlength="140" placeholder="A short line that describes your store" value="'+esc(s.tagline||'')+'"></div>'+
+      '<div class="field full"><label>Store description</label><textarea name="description" rows="3" maxlength="1000">'+esc(s.description||'')+'</textarea></div>'+
+      '<div class="field full"><label>Announcement banner</label><input name="announcement" maxlength="240" placeholder="Optional announcement, promotion or opening information" value="'+esc(s.announcement||'')+'"></div>'+
+      '<div class="field"><label>Logo image URL (HTTPS)</label><input name="logo_url" type="url" placeholder="https://…" value="'+esc(s.logo_url||'')+'"></div>'+
+      '<div class="field"><label>Cover image URL (HTTPS)</label><input name="cover_image_url" type="url" placeholder="https://…" value="'+esc(s.cover_image_url||'')+'"></div>'+
+      '<div class="field"><label>Brand accent colour</label><input name="accent_color" type="color" value="'+esc(/^#[0-9a-f]{6}$/i.test(s.accent_color||'')?s.accent_color:'#087a43')+'"></div>'+
+      '<div class="field"><label>Customer contact phone</label><input name="contact_phone" maxlength="40" value="'+esc(s.contact_phone||'')+'"></div>'+
+      '<div class="field"><label>Customer contact email</label><input name="contact_email" type="email" maxlength="160" value="'+esc(s.contact_email||'')+'"></div>'+
+      '<div class="field"><label>Delivery fee ('+esc(business()?.currency_code||'SLE')+')</label><input name="delivery_fee" type="number" min="0" step="0.01" value="'+esc(s.delivery_fee??0)+'"></div>'+
+      '<div class="field"><label>Minimum order ('+esc(business()?.currency_code||'SLE')+')</label><input name="minimum_order_amount" type="number" min="0" step="0.01" value="'+esc(s.minimum_order_amount??0)+'"></div>'+
+      '<div class="field full"><label>Fulfilment options</label><div class="store-toggle-grid"><label><input type="checkbox" name="delivery_enabled" '+(s.delivery_enabled!==false?'checked':'')+'> Offer delivery</label><label><input type="checkbox" name="pickup_enabled" '+(s.pickup_enabled!==false?'checked':'')+'> Offer store pickup</label></div></div>'+
+      '<div class="field full"><label>Payment methods customers can choose</label><div class="store-payment-grid">'+
+        methodOption('cash_on_delivery','Cash on delivery')+
+        methodOption('cash_on_pickup','Cash on pickup')+
+        methodOption('bank_transfer','Bank transfer')+
+        methodOption('mobile_money','Mobile Money')+
+      '</div><small>These are manual payment instructions. No online card or automatic payment gateway is connected.</small></div>'+
+      '<div class="field full"><label>Payment instructions shown at checkout</label><textarea name="payment_instructions" rows="3" maxlength="1200" placeholder="Enter the business bank/mobile money details and how customers should confirm payment.">'+esc(s.payment_instructions||'')+'</textarea></div>'+
+      '<div class="field full"><div class="store-toggle-grid"><label><input type="checkbox" name="is_published" '+(s.is_published?'checked':'')+'> Publish storefront</label><label><input type="checkbox" name="accepts_orders" '+(s.accepts_orders?'checked':'')+'> Accept customer orders</label></div></div>'+
       '</div><div class="modal-actions"><button class="btn primary" type="submit">Save store settings</button></div></form>'+
-      (publicUrl?'<div class="notice" style="margin-top:15px"><b>Public storefront link</b><br><a href="'+esc(publicUrl)+'" target="_blank" rel="noopener">'+esc(publicUrl)+'</a><br><div class="toolbar" style="margin-top:9px"><button class="btn small" type="button" id="copyStoreLink">Copy link</button><button class="btn small" type="button" id="shareStoreWhatsApp">WhatsApp</button><button class="btn small" type="button" id="shareStoreFacebook">Facebook</button><button class="btn small" type="button" id="shareStoreSMS">SMS</button><button class="btn small" type="button" id="shareStoreEmail">Email</button><button class="btn small" type="button" id="shareStoreNative">More sharing options</button></div><small>Share this address with customers through WhatsApp, Facebook, SMS, email or your phone sharing menu.</small></div>':'')+
-      '</div>';
+      (publicUrl?'<div class="notice" style="margin-top:15px"><b>Public storefront link</b><br><a href="'+esc(publicUrl)+'" target="_blank" rel="noopener">'+esc(publicUrl)+'</a><br><div class="toolbar" style="margin-top:9px"><button class="btn small" type="button" id="copyStoreLink">Copy link</button><button class="btn small" type="button" id="shareStoreWhatsApp">WhatsApp</button><button class="btn small" type="button" id="shareStoreFacebook">Facebook</button><button class="btn small" type="button" id="shareStoreSMS">SMS</button><button class="btn small" type="button" id="shareStoreEmail">Email</button><button class="btn small" type="button" id="shareStoreNative">More sharing options</button></div><small>Share your public shop with customers using WhatsApp, Facebook, SMS, email or your phone sharing menu.</small></div>':'')+
+      '<div class="notice" style="margin-top:12px">Orders submitted by customers appear in the order desk. Staff verify manual transfers and mobile-money payments before marking an order as paid.</div></div>';
   }
   function bizName() { return business()?.name || 'My Business'; }
   function renderCatalogue() {
@@ -81,11 +97,17 @@
     const rows = products.map(p=>{
       const entry = mapped.get(String(p.id)) || {};
       const onlinePrice = entry.online_price == null ? p.selling_price : entry.online_price;
-      return '<tr><td><b>'+esc(p.name)+'</b><br><small>'+esc(p.sku||'')+'</small></td><td>'+money(p.selling_price)+'</td><td><input aria-label="Online price for '+esc(p.name)+'" type="number" min="0" step="0.01" style="width:115px" data-online-price="'+esc(p.id)+'" value="'+esc(onlinePrice==null?'':onlinePrice)+'"></td><td><label><input type="checkbox" data-publish-product="'+esc(p.id)+'" '+(entry.is_published?'checked':'')+'> Show online</label></td><td><button class="btn small" type="button" data-save-product="'+esc(p.id)+'">Save</button></td></tr>';
+      return '<tr><td><b>'+esc(p.name)+'</b><br><small>'+esc(p.category||'Uncategorised')+' · '+esc(p.sku||'')+'</small></td>'+
+        '<td>'+money(p.selling_price)+'</td>'+
+        '<td><input aria-label="Online price for '+esc(p.name)+'" type="number" min="0" step="0.01" style="width:115px" data-online-price="'+esc(p.id)+'" value="'+esc(onlinePrice==null?'':onlinePrice)+'"></td>'+
+        '<td><input aria-label="Product image URL for '+esc(p.name)+'" type="url" placeholder="https://…" style="min-width:190px" data-product-image="'+esc(p.id)+'" value="'+esc(entry.image_url||'')+'"></td>'+
+        '<td><input aria-label="Store description for '+esc(p.name)+'" type="text" maxlength="500" style="min-width:180px" data-product-description="'+esc(p.id)+'" value="'+esc(entry.description||'')+'"></td>'+
+        '<td><label><input type="checkbox" data-feature-product="'+esc(p.id)+'" '+(entry.is_featured?'checked':'')+'> Featured</label><br><label><input type="checkbox" data-publish-product="'+esc(p.id)+'" '+(entry.is_published?'checked':'')+'> Publish</label></td>'+
+        '<td><button class="btn small" type="button" data-save-product="'+esc(p.id)+'">Save</button></td></tr>';
     }).join('');
-    return '<div class="panel"><div class="panel-head"><div><h3>Products available to customers</h3><div class="panel-sub">Choose which active business products appear in your public store and set their online prices.</div></div><span class="pill">'+products.length+' products</span></div>'+
-      (products.length?'<div class="table-wrap"><table><thead><tr><th>Product</th><th>Business price</th><th>Online price</th><th>Published</th><th>Action</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No active products found. Add products to your business catalogue first.</div>')+
-      '</div>';
+    return '<div class="panel"><div class="panel-head"><div><h3>Online product catalogue</h3><div class="panel-sub">Set the online price, product photograph URL, customer-facing description and featured status for each business product.</div></div><span class="pill">'+products.length+' products</span></div>'+
+      (products.length?'<div class="table-wrap"><table><thead><tr><th>Product</th><th>Business price</th><th>Online price</th><th>Image URL</th><th>Shop description</th><th>Visibility</th><th>Action</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No active products found. Add products to your business catalogue first.</div>')+
+      '<div class="notice">For image URLs, use an HTTPS address to an image you own or are licensed to use. Product prices are recalculated by the server when a customer checks out.</div></div>';
   }
   function statusPill(status) {
     const warning = ['pending','cancelled','failed'].includes(String(status));
@@ -99,11 +121,21 @@
         o.order_status==='processing' ? '<button class="btn small" data-order-status="'+esc(o.id)+'" data-next="ready">Ready</button>' : '';
       const fulfil = ['confirmed','processing','ready'].includes(o.order_status) && !o.fulfilled_sale_id ?
         '<div class="field" style="min-width:155px"><select data-branch-for="'+esc(o.id)+'"><option value="">Choose branch…</option>'+branchList.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+'</option>').join('')+'</select><button class="btn small primary" type="button" data-fulfil-order="'+esc(o.id)+'">Fulfil order</button></div>' : '';
-      return '<tr><td><b>'+esc(o.order_number)+'</b><br><small>'+new Date(o.created_at).toLocaleString()+'</small></td><td>'+esc(o.customer_name)+'<br><small>'+esc(o.customer_phone||'')+'</small></td><td>'+money(o.total_amount)+'</td><td>'+statusPill(o.order_status)+'<br>'+statusPill(o.payment_status)+'</td><td>'+next+' '+fulfil+(o.fulfilled_sale_id?'<small>Sale recorded: '+esc(o.fulfilled_sale_id)+'</small>':'')+'</td></tr>';
+      const payment = o.payment_status==='paid' || ['refunded','partially_refunded'].includes(o.payment_status) ? '' :
+        '<button class="btn small" type="button" data-payment-order="'+esc(o.id)+'">Mark payment received</button>';
+      const reference = o.customer_payment_reference ? '<small>Reference: '+esc(o.customer_payment_reference)+'</small>' : '';
+      const method = String(o.payment_method||'not selected').replaceAll('_',' ');
+      const fulfilment = String(o.fulfilment_method||'delivery').replaceAll('_',' ');
+      return '<tr><td><b>'+esc(o.order_number)+'</b><br><small>'+new Date(o.created_at).toLocaleString()+'</small></td>'+
+        '<td><b>'+esc(o.customer_name)+'</b><br><small>'+esc(o.customer_phone||'')+'</small><br><small>'+esc(o.customer_email||'')+'</small></td>'+
+        '<td>'+money(o.total_amount)+'<br><small>'+esc(o.currency_code||business()?.currency_code||'SLE')+'</small></td>'+
+        '<td>'+statusPill(o.order_status)+'<br>'+statusPill(o.payment_status)+'</td>'+
+        '<td><small>'+esc(fulfilment)+' · '+esc(method)+'</small><br>'+reference+'</td>'+
+        '<td>'+next+' '+payment+' '+fulfil+(o.fulfilled_sale_id?'<small>Sale recorded: '+esc(o.fulfilled_sale_id)+'</small>':'')+'</td></tr>';
     }).join('');
-    return '<div class="stats"><div class="stat"><div class="stat-head">All orders</div><strong>'+orders.length+'</strong></div><div class="stat"><div class="stat-head">Awaiting confirmation</div><strong>'+orders.filter(o=>o.order_status==='pending').length+'</strong></div><div class="stat"><div class="stat-head">Ready to fulfil</div><strong>'+orders.filter(o=>['confirmed','processing','ready'].includes(o.order_status)&&!o.fulfilled_sale_id).length+'</strong></div><div class="stat"><div class="stat-head">Fulfilled</div><strong>'+orders.filter(o=>!!o.fulfilled_sale_id).length+'</strong></div></div>'+
-      '<div class="panel"><div class="panel-head"><div><h3>Customer orders</h3><div class="panel-sub">Review incoming orders, update progress and fulfil against a branch.</div></div><button class="btn small" type="button" id="refreshOrders">Refresh orders</button></div>'+
-      (orders.length?'<div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Status / payment</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No online orders have arrived yet. Publish your store and share its link with customers.</div>')+
+    return '<div class="stats"><div class="stat"><div class="stat-head">All orders</div><strong>'+orders.length+'</strong></div><div class="stat"><div class="stat-head">Awaiting confirmation</div><strong>'+orders.filter(o=>o.order_status==='pending').length+'</strong></div><div class="stat"><div class="stat-head">Awaiting payment</div><strong>'+orders.filter(o=>!['paid','refunded','partially_refunded'].includes(o.payment_status)).length+'</strong></div><div class="stat"><div class="stat-head">Fulfilled</div><strong>'+orders.filter(o=>!!o.fulfilled_sale_id).length+'</strong></div></div>'+
+      '<div class="panel"><div class="panel-head"><div><h3>Customer orders</h3><div class="panel-sub">Review incoming orders, confirm payment, update progress and fulfil against a branch.</div></div><button class="btn small" type="button" id="refreshOrders">Refresh orders</button></div>'+
+      (orders.length?'<div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Order / payment status</th><th>Fulfilment / payment method</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No online orders have arrived yet. Publish your store and share its link with customers.</div>')+
       '</div>';
   }
   async function render() {
@@ -129,7 +161,14 @@
       const form=e.currentTarget, fd=new FormData(form), biz=business();
       const slug=String(fd.get('slug')||'').trim().toLowerCase();
       if(!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug)){notify('Use a valid store slug: 3–60 lowercase letters, numbers or hyphens.');return}
-      const payload={business_id:biz.id,slug,display_name:String(fd.get('display_name')||'').trim(),description:String(fd.get('description')||'').trim()||null,contact_phone:String(fd.get('contact_phone')||'').trim()||null,contact_email:String(fd.get('contact_email')||'').trim()||null,is_published:fd.get('is_published')==='on',accepts_orders:fd.get('accepts_orders')==='on',updated_at:new Date().toISOString()};
+      const methods=fd.getAll('payment_methods').map(x=>String(x));
+      if(!methods.length){notify('Enable at least one customer payment method.');return}
+      const imageUrl=(value,label)=>{const raw=String(value||'').trim();if(!raw)return null;try{const u=new URL(raw);if(!['https:','http:'].includes(u.protocol))throw new Error();return u.href}catch(_){throw new Error('Enter a valid HTTP or HTTPS '+label+' URL.')}};
+      let logoUrl,coverUrl;try{logoUrl=imageUrl(fd.get('logo_url'),'logo image');coverUrl=imageUrl(fd.get('cover_image_url'),'cover image')}catch(err){notify(err.message);return}
+      const fee=Number(fd.get('delivery_fee')||0),minimum=Number(fd.get('minimum_order_amount')||0);
+      if(!Number.isFinite(fee)||fee<0||!Number.isFinite(minimum)||minimum<0){notify('Delivery fee and minimum order must be zero or greater.');return}
+      const payload={business_id:biz.id,slug,display_name:String(fd.get('display_name')||'').trim(),tagline:String(fd.get('tagline')||'').trim()||null,description:String(fd.get('description')||'').trim()||null,announcement:String(fd.get('announcement')||'').trim()||null,logo_url:logoUrl,cover_image_url:coverUrl,accent_color:String(fd.get('accent_color')||'#087a43'),contact_phone:String(fd.get('contact_phone')||'').trim()||null,contact_email:String(fd.get('contact_email')||'').trim()||null,delivery_enabled:fd.get('delivery_enabled')==='on',pickup_enabled:fd.get('pickup_enabled')==='on',delivery_fee:fee,minimum_order_amount:minimum,payment_methods:methods,payment_instructions:String(fd.get('payment_instructions')||'').trim()||null,is_published:fd.get('is_published')==='on',accepts_orders:fd.get('accepts_orders')==='on',updated_at:new Date().toISOString()};
+      if(!payload.delivery_enabled&&!payload.pickup_enabled&&payload.accepts_orders){notify('Enable delivery or pickup before accepting orders.');return}
       const {error}=await client().from('online_storefronts').upsert(payload,{onConflict:'business_id'});
       if(error){notify(error.message);return}
       notify('Store settings saved.');
@@ -147,11 +186,21 @@
       try{await navigator.clipboard.writeText(url);notify('Storefront link copied.')}catch(e){notify(url)}
     });
     document.querySelectorAll('[data-save-product]').forEach(b=>b.addEventListener('click',async()=>{
-      const id=b.dataset.saveProduct, price=document.querySelector('[data-online-price="'+id+'"]')?.value, published=document.querySelector('[data-publish-product="'+id+'"]')?.checked;
+      const id=b.dataset.saveProduct, price=document.querySelector('[data-online-price="'+id+'"]')?.value, published=document.querySelector('[data-publish-product="'+id+'"]')?.checked, featured=document.querySelector('[data-feature-product="'+id+'"]')?.checked, image=document.querySelector('[data-product-image="'+id+'"]')?.value||'', description=document.querySelector('[data-product-description="'+id+'"]')?.value||'';
       if(price!==''&&(!Number.isFinite(Number(price))||Number(price)<0)){notify('Enter a valid online price.');return}
-      const {error}=await client().from('online_store_products').upsert({business_id:business().id,product_id:id,is_published:!!published,online_price:price===''?null:Number(price)},{onConflict:'business_id,product_id'});
+      let imageUrl=null;if(image.trim()){try{const u=new URL(image.trim());if(!['https:','http:'].includes(u.protocol))throw new Error();imageUrl=u.href}catch(_){notify('Use a valid HTTP or HTTPS product image URL.');return}}
+      const {error}=await client().from('online_store_products').upsert({business_id:business().id,product_id:id,is_published:!!published,online_price:price===''?null:Number(price),image_url:imageUrl,image_alt:products.find(p=>String(p.id)===String(id))?.name||'',description:description.trim()||null,is_featured:!!featured},{onConflict:'business_id,product_id'});
       if(error){notify(error.message);return}
       notify('Product online settings saved.');
+      await render();
+    }));
+    document.querySelectorAll('[data-payment-order]').forEach(b=>b.addEventListener('click',async()=>{
+      const id=b.dataset.paymentOrder;
+      if(!confirm('Confirm that the customer payment has been received and verified?'))return;
+      b.disabled=true;
+      const {error}=await client().rpc('update_online_store_order_payment',{p_order_id:id,p_new_status:'paid',p_payment_reference:null});
+      if(error){notify(error.message);b.disabled=false;return}
+      notify('Payment marked as received.');
       await render();
     }));
     document.querySelectorAll('[data-order-status]').forEach(b=>b.addEventListener('click',async()=>{
