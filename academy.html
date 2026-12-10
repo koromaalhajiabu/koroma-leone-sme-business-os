@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#103d2d">
+<meta name="description" content="Koroma Leone Tech Digital Academy — online academic support, live learning and professional skills courses.">
+<title>Koroma Leone Tech Digital Academy</title>
+<link rel="icon" href="./icons/koroma-leone-tech-crest.svg">
+<style>
+:root{--green:#103d2d;--green2:#176347;--gold:#d7b66c;--ink:#1e3028;--muted:#718078;--line:#e3ebe5;--paper:#f4f8f5;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+a{color:inherit}.wrap{width:min(1180px,calc(100% - 32px));margin:auto}
+.top{height:74px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none}.brand img{width:42px;height:42px;object-fit:contain}.brand strong{display:block;letter-spacing:.8px;font-size:12px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:1.5px;text-transform:uppercase}
+.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--line);border-radius:10px;background:#fff;padding:10px 14px;font-size:12px;font-weight:800;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btn.primary{background:var(--green);color:#fff;border-color:var(--green)}.btn.gold{background:var(--gold);border-color:var(--gold);color:#203329}.btn:disabled{opacity:.55;cursor:not-allowed}
+.hero{position:relative;overflow:hidden;border-radius:25px;padding:clamp(24px,5vw,58px);background:linear-gradient(115deg,#102f27,#15563c 57%,#1d4969);color:#fff;margin:14px 0 24px}
+.hero:after{content:"";position:absolute;width:360px;height:360px;border-radius:50%;border:1px solid #ffffff24;right:-115px;top:-180px;box-shadow:0 0 0 30px #ffffff08,0 0 0 70px #ffffff06}
+.kicker{font-size:10px;font-weight:900;letter-spacing:2px;color:#e5ce95;text-transform:uppercase}
+.hero h1{font-size:clamp(30px,5vw,52px);line-height:1.06;letter-spacing:-1.6px;max-width:700px;margin:12px 0}
+.hero p{color:#e1eee7;max-width:670px;line-height:1.75;font-size:14px;margin:0 0 22px}
+.hero-note{font-size:10px;color:#c6dbd0;margin-top:18px;max-width:740px;line-height:1.6}
+.section-head{display:flex;align-items:end;justify-content:space-between;gap:14px;margin:24px 0 15px}
+.section-head h2{font-size:23px;letter-spacing:-.6px;margin:0}.section-head p{font-size:12px;color:var(--muted);margin:5px 0 0}
+.filters{display:flex;gap:8px;flex-wrap:wrap}.filters input,.filters select,.field input,.field select,.field textarea{border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;color:var(--ink);font:inherit;font-size:12px;min-width:0}
+.filters input{min-width:210px}.filters select{max-width:210px}
+.catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.course{background:#fff;border:1px solid var(--line);border-radius:17px;padding:18px;box-shadow:0 8px 25px #163b2208;display:flex;flex-direction:column;min-height:255px}
+.course-top{display:flex;justify-content:space-between;gap:8px;align-items:center}.tag{background:#eef5ef;color:#23583d;border-radius:99px;padding:5px 8px;font-size:9px;font-weight:900}.price{font-size:15px;font-weight:900;color:#1b573b}
+.course h3{font-size:17px;line-height:1.25;margin:16px 0 8px}.course p{font-size:12px;color:var(--muted);line-height:1.65;margin:0 0 13px}
+.meta{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:10px;margin-top:auto;padding:9px 0 12px;border-top:1px solid #edf1ed}
+.course .btn{width:100%}
+.panel{background:#fff;border:1px solid var(--line);border-radius:17px;padding:19px;margin:18px 0;box-shadow:0 8px 25px #163b2208}
+.panel h2{margin:0 0 6px;font-size:18px}.muted{color:var(--muted);font-size:11px;line-height:1.6}
+.hidden{display:none!important}
+.message{padding:11px 13px;border-radius:10px;background:#edf5ee;color:#235b3e;font-size:12px;margin:12px 0}.message.error{background:#fff0ef;color:#a1322a}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stat{background:#f7faf7;border:1px solid #e8f0e9;border-radius:13px;padding:13px}.stat small{display:block;color:var(--muted);font-size:10px}.stat b{display:block;font-size:22px;margin-top:5px}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.learning-course{border:1px solid var(--line);border-radius:14px;padding:15px;margin-top:12px}
+.learning-course h3{font-size:15px;margin:0 0 7px}
+.lesson,.session,.assignment{padding:12px 0;border-top:1px solid #edf1ed}
+.lesson:first-child,.session:first-child,.assignment:first-child{border-top:0}
+.lesson h4,.session h4,.assignment h4{margin:0 0 5px;font-size:12px}
+.lesson p,.assignment p{font-size:11px;color:var(--muted);line-height:1.65;white-space:pre-wrap}
+.field{display:grid;gap:5px;margin:8px 0}.field label{font-weight:800;font-size:10px;color:var(--muted)}
+.field textarea{min-height:80px;resize:vertical;width:100%}
+.loginbox{max-width:520px;margin:22px auto}
+.footer{padding:28px 0 38px;color:var(--muted);font-size:10px;text-align:center;line-height:1.7}
+@media(max-width:850px){.catalog{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.wrap{width:min(100% - 22px,1180px)}.top{height:auto;min-height:68px}.brand img{width:35px;height:35px}.brand strong{font-size:10px}.hero{border-radius:19px;padding:25px 20px}.hero h1{font-size:34px}.section-head{display:block}.filters{margin-top:13px}.filters input,.filters select{flex:1;min-width:0;max-width:none}.catalog{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.actions .btn{padding:9px 11px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+<a class="brand" href="./academy.html"><img src="./icons/koroma-leone-tech-crest.svg" alt=""><span><strong>KOROMA LEONE TECH</strong><small>Digital Academy</small></span></a>
+<div class="actions"><a class="btn" href="./academy-admin.html">Academy administration</a><button class="btn primary" id="accountButton">Student sign in</button></div>
+</header>
+<section class="hero">
+<div class="kicker">Learning without borders · Sierra Leone</div>
+<h1>Build knowledge.<br>Advance your future.</h1>
+<p>Structured online classes, academic support, postgraduate research skills and practical professional training — taught by instructors and delivered through your own student learning space.</p>
+<div class="actions"><a class="btn gold" href="#courses">Explore courses</a><button class="btn" id="heroAccountButton">Student portal</button></div>
+<div class="hero-note">Independent learning and academic-support platform. Courses are supplementary learning services, not accredited university degrees or diplomas. Formal qualifications will only be offered through appropriately approved institutional partnerships.</div>
+</section>
+<section id="catalogue">
+<div class="section-head"><div><h2 id="courses">Explore the course catalogue</h2><p>Choose the course and learning level that match your goals.</p></div>
+<div class="filters"><input id="searchCourses" placeholder="Search courses"><select id="levelFilter"><option value="">All levels</option><option value="diploma_support">Diploma support</option><option value="bachelors_support">Bachelor's support</option><option value="masters_support">Master's support</option><option value="professional">Professional skills</option></select></div></div>
+<div id="courseCatalogue" class="catalog"><div class="panel">Loading published courses…</div></div>
+</section>
+<section id="loginPanel" class="panel loginbox hidden">
+<div class="row"><div><h2 id="authTitle">Student sign in</h2><p class="muted">Access your enrolments, lessons, live classes and assignment feedback.</p></div><button class="btn" id="closeLogin">Close</button></div>
+<form id="authForm">
+<div class="field hidden" id="nameField"><label>Full name</label><input name="full_name" autocomplete="name"></div>
+<div class="field"><label>Email address</label><input name="email" type="email" required autocomplete="email"></div>
+<div class="field"><label>Password</label><input name="password" type="password" minlength="8" required autocomplete="current-password"></div>
+<div class="actions"><button class="btn primary" type="submit" id="authSubmit">Sign in</button><button class="btn" type="button" id="toggleRegister">Create student account</button></div>
+</form><div id="authMessage" class="message hidden"></div>
+</section>
+<section id="studentPanel" class="panel hidden">
+<div class="row"><div><h2 id="studentHeading">My learning space</h2><p class="muted" id="studentEmail"></p></div><div class="actions"><button class="btn" id="refreshStudent">Refresh</button><button class="btn" id="signOut">Sign out</button></div></div>
+<div class="grid" id="studentStats"></div><div id="myCourses"></div><div id="studentMessage" class="message hidden"></div>
+</section>
+<div class="footer">© <span id="year"></span> Koroma Leone Tech · Digital Academy<br>Learning support, professional development and transparent course administration.</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./academy.js?v=1"></script>
+</body></html>
