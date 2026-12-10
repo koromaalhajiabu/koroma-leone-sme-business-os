@@ -106,7 +106,7 @@
       note('barcodeStatus','This browser does not provide camera barcode detection. Enter the barcode or SKU manually above.');return;
     }
     try{
-      const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code']});
+      let detector;try{const supported=await BarcodeDetector.getSupportedFormats?.();const wanted=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'].filter(x=>!supported||supported.includes(x));detector=wanted.length?new BarcodeDetector({formats:wanted}):new BarcodeDetector()}catch(_){detector=new BarcodeDetector()}
       mediaStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
       video.srcObject=mediaStream;video.hidden=false;await video.play();
       scanActive=true;$('barcodeStopButton').hidden=false;$('barcodeScanButton').hidden=true;
