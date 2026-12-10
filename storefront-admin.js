@@ -62,7 +62,7 @@
   function renderSettings() {
     const s = currentStore || {};
     const publicUrl = s.slug ? new URL('storefront.html?store='+encodeURIComponent(s.slug), location.href).href : '';
-    const methods = Array.isArray(s.payment_methods) ? s.payment_methods : ['cash_on_delivery'];
+    const methods = Array.isArray(s.payment_methods) ? s.payment_methods : ['cash_on_delivery','cash_on_pickup'];
     const methodOption = (value,label) => '<label class="store-payment-option"><input type="checkbox" name="payment_methods" value="'+value+'" '+(methods.includes(value)?'checked':'')+'> '+label+'</label>';
     return '<div class="panel"><div class="panel-head"><div><h3>Store identity and publishing</h3><div class="panel-sub">Control the public shopping experience for this business.</div></div><span class="pill '+(s.is_published?'':'warn')+'">'+(s.is_published?'Published':'Not published')+'</span></div>'+
       '<form id="storeSettingsForm"><div class="form-grid">'+
@@ -163,7 +163,7 @@
       if(!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug)){notify('Use a valid store slug: 3–60 lowercase letters, numbers or hyphens.');return}
       const methods=fd.getAll('payment_methods').map(x=>String(x));
       if(!methods.length){notify('Enable at least one customer payment method.');return}
-      const imageUrl=(value,label)=>{const raw=String(value||'').trim();if(!raw)return null;try{const u=new URL(raw);if(!['https:','http:'].includes(u.protocol))throw new Error();return u.href}catch(_){throw new Error('Enter a valid HTTP or HTTPS '+label+' URL.')}};
+      const imageUrl=(value,label)=>{const raw=String(value||'').trim();if(!raw)return null;try{const u=new URL(raw);if(u.protocol!=='https:')throw new Error();return u.href}catch(_){throw new Error('Enter a valid HTTPS '+label+' URL.')}};
       let logoUrl,coverUrl;try{logoUrl=imageUrl(fd.get('logo_url'),'logo image');coverUrl=imageUrl(fd.get('cover_image_url'),'cover image')}catch(err){notify(err.message);return}
       const fee=Number(fd.get('delivery_fee')||0),minimum=Number(fd.get('minimum_order_amount')||0);
       if(!Number.isFinite(fee)||fee<0||!Number.isFinite(minimum)||minimum<0){notify('Delivery fee and minimum order must be zero or greater.');return}
@@ -188,7 +188,7 @@
     document.querySelectorAll('[data-save-product]').forEach(b=>b.addEventListener('click',async()=>{
       const id=b.dataset.saveProduct, price=document.querySelector('[data-online-price="'+id+'"]')?.value, published=document.querySelector('[data-publish-product="'+id+'"]')?.checked, featured=document.querySelector('[data-feature-product="'+id+'"]')?.checked, image=document.querySelector('[data-product-image="'+id+'"]')?.value||'', description=document.querySelector('[data-product-description="'+id+'"]')?.value||'';
       if(price!==''&&(!Number.isFinite(Number(price))||Number(price)<0)){notify('Enter a valid online price.');return}
-      let imageUrl=null;if(image.trim()){try{const u=new URL(image.trim());if(!['https:','http:'].includes(u.protocol))throw new Error();imageUrl=u.href}catch(_){notify('Use a valid HTTP or HTTPS product image URL.');return}}
+      let imageUrl=null;if(image.trim()){try{const u=new URL(image.trim());if(u.protocol!=='https:')throw new Error();imageUrl=u.href}catch(_){notify('Use a valid HTTPS product image URL.');return}}
       const {error}=await client().from('online_store_products').upsert({business_id:business().id,product_id:id,is_published:!!published,online_price:price===''?null:Number(price),image_url:imageUrl,image_alt:products.find(p=>String(p.id)===String(id))?.name||'',description:description.trim()||null,is_featured:!!featured},{onConflict:'business_id,product_id'});
       if(error){notify(error.message);return}
       notify('Product online settings saved.');
