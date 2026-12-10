@@ -283,12 +283,14 @@
       await render();
     }));
     document.querySelectorAll('[data-payment-order]').forEach(b=>b.addEventListener('click',async()=>{
-      const id=b.dataset.paymentOrder;
-      if(!confirm('Confirm that the customer payment has been received and verified?'))return;
+      const order=orders.find(o=>String(o.id)===String(b.dataset.paymentOrder));
+      const reference=prompt('Payment reference or receipt number (optional; leave blank for cash on delivery/pickup):',order?.customer_payment_reference||'');
+      if(reference===null)return;
+      if(!confirm('Confirm that the full payment for '+(order?.order_number||'this order')+' has actually been received and independently verified?'))return;
       b.disabled=true;
-      const {error}=await client().rpc('update_online_store_order_payment',{p_order_id:id,p_new_status:'paid',p_payment_reference:null});
+      const {error}=await client().rpc('update_online_store_order_payment',{p_order_id:b.dataset.paymentOrder,p_new_status:'paid',p_payment_reference:reference.trim()||null});
       if(error){notify(error.message);b.disabled=false;return}
-      notify('Payment marked as received.');
+      notify('Payment verification recorded.');
       await render();
     }));
     document.querySelectorAll('[data-refund-order]').forEach(b=>b.addEventListener('click',async()=>{
