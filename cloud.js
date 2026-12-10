@@ -279,8 +279,21 @@
       <div id="wlDevStats" class="dev-meta"></div>
       <section id="wlDevEnquiries" style="margin:14px 0;padding:15px;border:1px solid #52647c;border-radius:14px;background:#192e47;color:#fff">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-          <div><strong style="color:#f0d28b;font-size:13px">PUBLIC WEBSITE ENQUIRIES</strong><div class="dev-meta">Messages submitted through koromaleonetech.github.io</div></div>
+          <div><strong style="color:#f0d28b;font-size:13px">PUBLIC WEBSITE ENQUIRIES</strong><div class="dev-meta">Private customer enquiry management · Developer account only</div></div>
           <button id="wlDevEnquiriesRefresh" type="button">Refresh enquiries</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0">
+          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Total</small><strong id="wlDevEnquiryTotal" style="display:block;font-size:19px">—</strong></div>
+          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">New</small><strong id="wlDevEnquiryNew" style="display:block;font-size:19px">—</strong></div>
+          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Pending</small><strong id="wlDevEnquiryPending" style="display:block;font-size:19px">—</strong></div>
+          <div style="padding:9px;border:1px solid #52647c;border-radius:9px"><small class="dev-meta">Follow-ups due</small><strong id="wlDevEnquiryDue" style="display:block;font-size:19px">—</strong></div>
+        </div>
+        <div id="wlDevEnquiryReminder" role="status" aria-live="polite" class="dev-meta" style="margin:7px 0 10px">Follow-up reminders will appear here.</div>
+        <div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(130px,.7fr);gap:8px">
+          <input id="wlDevEnquiriesSearch" type="search" placeholder="Search name, organisation, email or message" aria-label="Search enquiries" style="min-width:0;padding:10px;border:1px solid #64748b;border-radius:8px">
+          <select id="wlDevEnquiriesFilter" aria-label="Filter enquiries by status" style="min-width:0;padding:10px;border:1px solid #64748b;border-radius:8px">
+            <option>All</option><option>New</option><option>In Progress</option><option>Replied</option><option>Closed</option>
+          </select>
         </div>
         <div id="wlDevEnquiriesResults" aria-live="polite" style="margin-top:10px">Enquiry inbox will load after developer verification.</div>
       </section>
@@ -1290,49 +1303,109 @@
     }).join(''):'<div class="dev-meta">No platform audit events have been recorded yet.</div>';
     if(button) button.disabled=false;
   }
-  async function loadDeveloperEnquiries() {
+  function renderDeveloperEnquiries() {
     const host=$('wlDevEnquiriesResults');
-    const button=$('wlDevEnquiriesRefresh');
-    if(!host || !session || session.user.email?.toLowerCase()!=='koromaalhajiabu0@gmail.com') return;
-    if(button) button.disabled=true;
-    host.textContent='Loading website enquiries…';
-    const {data,error}=await client.from('website_enquiries')
-      .select('id,full_name,organisation,email,phone,interest,message,status,created_at')
-      .eq('source','koroma_leone_tech_public_website')
-      .order('created_at',{ascending:false})
-      .limit(50);
-    if(error){
-      host.textContent='Enquiry inbox could not be loaded: '+error.message;
-      if(button) button.disabled=false;
-      return;
-    }
-    const rows=Array.isArray(data)?data:[];
-    developerEnquiryRows = rows;
-    host.innerHTML=rows.length?rows.map((item,index)=>{
+    if(!host) return;
+    const search=String($('wlDevEnquiriesSearch')?.value||'').trim().toLowerCase();
+    const filter=String($('wlDevEnquiriesFilter')?.value||'All');
+    const rows=developerEnquiryRows.filter(item=>{
+      const haystack=[item.full_name,item.organisation,item.email,item.phone,item.interest,item.message,item.internal_notes].filter(Boolean).join(' ').toLowerCase();
+      return (!search||haystack.includes(search))&&(filter==='All'||String(item.status||'New')===filter);
+    });
+    const now=Date.now();
+    const due=developerEnquiryRows.filter(item=>item.follow_up_at&&new Date(item.follow_up_at).getTime()<=now&&!['Closed','Replied'].includes(String(item.status||'New'))).length;
+    const metric=(id,value)=>{const el=$(id);if(el)el.textContent=String(value)};
+    metric('wlDevEnquiryTotal',developerEnquiryRows.length);
+    metric('wlDevEnquiryNew',developerEnquiryRows.filter(x=>(x.status||'New')==='New').length);
+    metric('wlDevEnquiryPending',developerEnquiryRows.filter(x=>['New','In Progress'].includes(x.status||'New')).length);
+    metric('wlDevEnquiryDue',due);
+    const localDate=value=>{
+      if(!value)return '';
+      const d=new Date(value);if(Number.isNaN(d.getTime()))return '';
+      const pad=n=>String(n).padStart(2,'0');
+      return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
+    };
+    host.innerHTML=rows.length?rows.map(item=>{
+      const index=developerEnquiryRows.findIndex(x=>x.id===item.id);
       const contact=[item.email,item.phone].filter(Boolean).join(' · ');
       const detail=[item.organisation,item.interest].filter(Boolean).join(' · ');
-      return '<article style="padding:11px 0;border-top:1px solid #40536a;display:grid;gap:4px">'
-        +'<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>'+esc(item.full_name||'Unnamed enquiry')+'</strong><span style="color:#f0d28b;font-size:10px">'+esc(item.status||'New')+'</span></div>'
+      const isDue=item.follow_up_at&&new Date(item.follow_up_at).getTime()<=now&&!['Closed','Replied'].includes(String(item.status||'New'));
+      const options=['New','In Progress','Replied','Closed'].map(status=>'<option value="'+status+'" '+((item.status||'New')===status?'selected':'')+'>'+status+'</option>').join('');
+      return '<article data-enquiry-card="'+index+'" style="padding:13px 0;border-top:1px solid #40536a;display:grid;gap:7px">'
+        +'<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>'+esc(item.full_name||'Unnamed enquiry')+'</strong><span style="color:'+(isDue?'#ffb4a9':'#f0d28b')+';font-size:10px;font-weight:800">'+(isDue?'FOLLOW-UP DUE · ':'')+esc(item.status||'New')+'</span></div>'
         +'<small style="color:#c3cfdd">'+esc(contact||'No contact details')+'</small>'
         +(detail?'<small style="color:#c3cfdd">'+esc(detail)+'</small>':'')
         +(item.message?'<p style="margin:3px 0;color:#edf2f8;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(item.message)+'</p>':'')
-        +'<small style="color:#aebdd0">'+esc(item.created_at?new Date(item.created_at).toLocaleString():'Date unavailable')+'</small>'
-        +'<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:5px"><button type="button" data-enquiry-reply="'+index+'" '+(item.email?'':'disabled title="No customer email address was provided"')+'>Reply to Enquiry ↗</button></div>'
+        +'<small style="color:#aebdd0">Received: '+esc(item.created_at?new Date(item.created_at).toLocaleString():'Date unavailable')+'</small>'
+        +'<label style="display:grid;gap:4px;color:#dce6f2;font-size:10px">Enquiry status<select data-enquiry-status="'+index+'" style="padding:9px;border-radius:8px;border:1px solid #64748b;background:#fff;color:#17243a">'+options+'</select></label>'
+        +'<label style="display:grid;gap:4px;color:#dce6f2;font-size:10px">Private follow-up notes<textarea data-enquiry-notes="'+index+'" rows="3" maxlength="5000" placeholder="Record calls, decisions and next actions…" style="box-sizing:border-box;width:100%;padding:9px;border-radius:8px;border:1px solid #64748b;background:#fff;color:#17243a">'+esc(item.internal_notes||'')+'</textarea></label>'
+        +'<label style="display:grid;gap:4px;color:#dce6f2;font-size:10px">Follow-up reminder<input type="datetime-local" data-enquiry-followup="'+index+'" value="'+esc(localDate(item.follow_up_at))+'" style="box-sizing:border-box;width:100%;padding:9px;border-radius:8px;border:1px solid #64748b;background:#fff;color:#17243a"></label>'
+        +(item.follow_up_at?'<small style="color:'+(isDue?'#ffb4a9':'#c3cfdd')+'">Reminder: '+esc(new Date(item.follow_up_at).toLocaleString())+'</small>':'')
+        +'<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:3px"><button type="button" data-enquiry-save="'+index+'">Save updates</button><button type="button" data-enquiry-replied="'+index+'">Mark as Replied</button><button type="button" data-enquiry-reply="'+index+'" '+(item.email?'':'disabled title="No customer email address was provided"')+'>Reply by email ↗</button></div>'
         +'</article>';
-    }).join(''):'<div class="dev-meta">No public website enquiries have been received yet.</div>';
-    host.onclick = (event) => {
-      const replyButton = event.target && event.target.closest ? event.target.closest('[data-enquiry-reply]') : null;
-      if (!replyButton || !host.contains(replyButton)) return;
-      const enquiry = developerEnquiryRows[Number(replyButton.dataset.enquiryReply)];
-      if (!enquiry || !enquiry.email) return;
-      const customerName = String(enquiry.full_name || 'there').trim();
-      const interest = String(enquiry.interest || 'your enquiry').trim();
-      const subject = 'Re: Your enquiry to Koroma Leone Tech';
-      const body = 'Dear ' + customerName + ',\n\nThank you for contacting Koroma Leone Tech and for your interest in ' + interest + '. We have reviewed your enquiry and would be pleased to discuss the next steps with you.\n\nPlease let us know a convenient time to continue the discussion, or reply with any additional details you would like us to consider.\n\nKind regards,\nKoroma Leone Tech\nkoromaalhajiabu0@gmail.com\nhttps://koromaalhajiabu.github.io/';
-      const mailto = 'mailto:' + encodeURIComponent(String(enquiry.email).trim()) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-      window.location.href = mailto;
+    }).join(''):'<div class="dev-meta" style="padding:12px 0">'+(developerEnquiryRows.length?'No enquiries match this search or status filter.':'No public website enquiries have been received yet.')+'</div>';
+    const reminder=$('wlDevEnquiryReminder');
+    if(reminder)reminder.textContent=due?due+' follow-up reminder(s) are due. Review the flagged enquiries below.':'No follow-up reminders are currently overdue.';
+  }
+  async function loadDeveloperEnquiries() {
+    const host=$('wlDevEnquiriesResults');
+    const button=$('wlDevEnquiriesRefresh');
+    if(!host||!session||session.user.email?.toLowerCase()!=='koromaalhajiabu0@gmail.com')return;
+    if(button)button.disabled=true;
+    host.textContent='Loading website enquiries…';
+    const {data,error}=await client.from('website_enquiries')
+      .select('id,full_name,organisation,email,phone,interest,message,status,internal_notes,follow_up_at,created_at,updated_at')
+      .eq('source','koroma_leone_tech_public_website')
+      .order('created_at',{ascending:false})
+      .limit(100);
+    if(error){
+      host.textContent='Enquiry inbox could not be loaded: '+error.message;
+      if(button)button.disabled=false;
+      return;
+    }
+    developerEnquiryRows=Array.isArray(data)?data:[];
+    renderDeveloperEnquiries();
+    host.onclick=async event=>{
+      const replyButton=event.target?.closest?.('[data-enquiry-reply]');
+      const saveButton=event.target?.closest?.('[data-enquiry-save]');
+      const repliedButton=event.target?.closest?.('[data-enquiry-replied]');
+      if(replyButton&&host.contains(replyButton)){
+        const enquiry=developerEnquiryRows[Number(replyButton.dataset.enquiryReply)];
+        if(!enquiry||!enquiry.email)return;
+        const customerName=String(enquiry.full_name||'there').trim();
+        const interest=String(enquiry.interest||'your enquiry').trim();
+        const subject='Re: Your enquiry to Koroma Leone Tech';
+        const body='Dear '+customerName+',\n\nThank you for contacting Koroma Leone Tech and for your interest in '+interest+'. We have reviewed your enquiry and would be pleased to discuss the next steps with you.\n\nPlease let us know a convenient time to continue the discussion, or reply with any additional details you would like us to consider.\n\nKind regards,\nKoroma Leone Tech\nkoromaalhajiabu0@gmail.com\nhttps://koromaalhajiabu.github.io/';
+        window.location.href='mailto:'+encodeURIComponent(String(enquiry.email).trim())+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+        return;
+      }
+      if(!saveButton&&!repliedButton)return;
+      const index=Number((saveButton||repliedButton).dataset.enquirySave??(saveButton||repliedButton).dataset.enquiryReplied);
+      const enquiry=developerEnquiryRows[index];
+      if(!enquiry)return;
+      const card=host.querySelector('[data-enquiry-card="'+index+'"]');
+      const status=repliedButton?'Replied':String(card?.querySelector('[data-enquiry-status]')?.value||enquiry.status||'New');
+      const notes=String(card?.querySelector('[data-enquiry-notes]')?.value||'').trim();
+      const followValue=String(card?.querySelector('[data-enquiry-followup]')?.value||'');
+      const followUpAt=followValue?new Date(followValue).toISOString():null;
+      const action=saveButton||repliedButton;
+      action.disabled=true;
+      const {data:updated,error:updateError}=await client.from('website_enquiries')
+        .update({status,internal_notes:notes,follow_up_at:followUpAt,updated_at:new Date().toISOString()})
+        .eq('id',enquiry.id)
+        .select('id,status,internal_notes,follow_up_at,updated_at')
+        .maybeSingle();
+      if(updateError||!updated){
+        window.alert('Could not save this enquiry: '+(updateError?.message||'No row was updated. Check developer access and try again.'));
+        action.disabled=false;
+        return;
+      }
+      developerEnquiryRows[index]={...enquiry,...updated};
+      renderDeveloperEnquiries();
     };
-    if(button) button.disabled=false;
+    $('wlDevEnquiriesSearch')?.addEventListener('input',renderDeveloperEnquiries);
+    $('wlDevEnquiriesFilter')?.addEventListener('change',renderDeveloperEnquiries);
+    if(button)button.disabled=false;
   }
   async function loadDeveloperDashboard() {
     const status = $('wlDevStatus');
