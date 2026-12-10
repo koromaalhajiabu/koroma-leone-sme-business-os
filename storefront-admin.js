@@ -37,19 +37,22 @@
   async function loadData() {
     const sb = client(), biz = business();
     if (!sb || !biz?.id) throw new Error('Sign in and select an active business workspace first.');
+    const roleResult=await sb.rpc('has_business_role',{p_business_id:biz.id,p_roles:['owner','admin','manager']});
+    if(roleResult.error)throw roleResult.error;
+    canManageStoreExtras=roleResult.data===true;
     const [storeResult, productResult, listingResult, orderResult, couponResult, reviewResult] = await Promise.all([
       sb.from('online_storefronts').select('*').eq('business_id', biz.id).maybeSingle(),
       sb.from('products').select('id,name,sku,selling_price,is_active').eq('business_id', biz.id).eq('is_active', true).order('name'),
       sb.from('online_store_products').select('product_id,is_published,online_price,description').eq('business_id', biz.id),
       sb.from('online_store_orders').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100),
-      sb.from('online_store_coupons').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}),
-      sb.from('online_store_reviews').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100)
+      canManageStoreExtras ? sb.from('online_store_coupons').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}) : Promise.resolve({data:[],error:null}),
+      canManageStoreExtras ? sb.from('online_store_reviews').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100) : Promise.resolve({data:[],error:null})
     ]);
     if (storeResult.error) throw storeResult.error;
     if (productResult.error) throw productResult.error;
     if (listingResult.error) throw listingResult.error;
     if (orderResult.error) throw orderResult.error;
-    canManageStoreExtras = !couponResult.error && !reviewResult.error;
+    canManageStoreExtras = canManageStoreExtras && !couponResult.error && !reviewResult.error;
     currentStore = storeResult.data || null;
     products = productResult.data || [];
     storeProducts = listingResult.data || [];
