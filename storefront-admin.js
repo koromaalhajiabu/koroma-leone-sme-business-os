@@ -162,7 +162,13 @@
       const slug=String(fd.get('slug')||'').trim().toLowerCase();
       if(!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug)){notify('Use a valid store slug: 3–60 lowercase letters, numbers or hyphens.');return}
       const methods=fd.getAll('payment_methods').map(x=>String(x));
+      const deliveryEnabled=fd.get('delivery_enabled')==='on';
+      const pickupEnabled=fd.get('pickup_enabled')==='on';
+      const compatibleDelivery=methods.some(x=>['cash_on_delivery','bank_transfer','mobile_money'].includes(x));
+      const compatiblePickup=methods.some(x=>['cash_on_pickup','bank_transfer','mobile_money'].includes(x));
       if(!methods.length){notify('Enable at least one customer payment method.');return}
+      if(deliveryEnabled&&!compatibleDelivery){notify('Enable cash on delivery, bank transfer or Mobile Money for delivery orders.');return}
+      if(pickupEnabled&&!compatiblePickup){notify('Enable cash on pickup, bank transfer or Mobile Money for pickup orders.');return}
       const imageUrl=(value,label)=>{const raw=String(value||'').trim();if(!raw)return null;try{const u=new URL(raw);if(u.protocol!=='https:')throw new Error();return u.href}catch(_){throw new Error('Enter a valid HTTPS '+label+' URL.')}};
       let logoUrl,coverUrl;try{logoUrl=imageUrl(fd.get('logo_url'),'logo image');coverUrl=imageUrl(fd.get('cover_image_url'),'cover image')}catch(err){notify(err.message);return}
       const fee=Number(fd.get('delivery_fee')||0),minimum=Number(fd.get('minimum_order_amount')||0);
