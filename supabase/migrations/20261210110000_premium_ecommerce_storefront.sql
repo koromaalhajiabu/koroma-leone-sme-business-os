@@ -157,10 +157,10 @@ begin
   if coalesce(length(trim(p_customer_phone)),0)<5 then
     raise exception 'Please provide a valid contact number.';
   end if;
-  if p_fulfilment_method not in ('delivery','pickup') then
+  if coalesce(p_fulfilment_method,'') not in ('delivery','pickup') then
     raise exception 'Choose delivery or store pickup.';
   end if;
-  if p_payment_method not in ('cash_on_delivery','cash_on_pickup','bank_transfer','mobile_money') then
+  if coalesce(p_payment_method,'') not in ('cash_on_delivery','cash_on_pickup','bank_transfer','mobile_money') then
     raise exception 'Choose an available payment method.';
   end if;
   if p_fulfilment_method='delivery' and coalesce(length(trim(p_delivery_address)),0)<5 then
