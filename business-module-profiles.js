@@ -3,21 +3,21 @@
   'use strict';
 
   const GROUP_DEFAULTS = {
-    'retail and trading': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','accounting'],
-    'food, hospitality and entertainment': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','accounting','restaurant','appointments'],
+    'retail and trading': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','accounting','online_store'],
+    'food, hospitality and entertainment': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','accounting','restaurant','appointments','online_store'],
     'hospitals and healthcare facilities': ['hospital','healthcare','pharmacy','appointments','employees','accounting','compliance'],
     'healthcare and pharmaceutical': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','accounting','pharmacy','healthcare','compliance'],
     'automotive and transport': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','accounting','transport','fleet','services'],
     'construction and industrial': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','accounting','manufacturing','projects'],
     'professional and personal services': ['sales_pos','customers','suppliers','expenses','employees','accounting','services','appointments','projects'],
     'education and training': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','employees','accounting','school'],
-    'agriculture and fisheries': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','accounting','manufacturing'],
+    'agriculture and fisheries': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','accounting','manufacturing','online_store'],
     'property and rental': ['customers','suppliers','expenses','accounting','property','projects','services'],
     'financial and administrative services': ['customers','expenses','employees','accounting','compliance','services'],
     'sports and local league management': ['sports_league','expenses','employees','accounting','customers','suppliers'],
     'travel, visa and overseas employment services': ['travel_agency','customers','expenses','employees','accounting','compliance'],
     'municipal government and local council': ['municipal_revenue','accounting','employees','compliance','customers'],
-    'general and multi-industry': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','employees','accounting','services','projects']
+    'general and multi-industry': ['sales_pos','inventory','purchasing','customers','suppliers','expenses','employees','accounting','services','projects','online_store']
   };
 
   function modulesFor(industryGroup, businessType) {
@@ -74,6 +74,8 @@
     }
 
     if (!modules) modules = GROUP_DEFAULTS[group] || GROUP_DEFAULTS['general and multi-industry'];
+    if (/(educational supply shop|bookshop and learning-material distributor)/.test(type) && !modules.includes('online_store')) modules = [...modules, 'online_store'];
+    if (['retail and trading','food, hospitality and entertainment','agriculture and fisheries','general and multi-industry'].includes(group) && !modules.includes('online_store')) modules = [...modules, 'online_store'];
     return Array.from(new Set(['core', ...modules])).sort();
   }
 
