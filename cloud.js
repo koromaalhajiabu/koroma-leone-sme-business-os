@@ -1453,8 +1453,8 @@
     if(exportButton)exportButton.onclick=()=>{
       const headers=['Name','Organisation','Email','Phone','Interest','Status','Priority','Message','Private Notes','Follow-up','Received'];
       const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
-      const csv=[headers,...developerEnquiryRows.map(x=>[x.full_name,x.organisation,x.email,x.phone,x.interest,x.status,x.priority,x.message,x.internal_notes,x.follow_up_at,x.created_at])].map(row=>row.map(quote).join(',')).join('\\r\\n');
-      const url=URL.createObjectURL(new Blob(['\\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
+      const csv=[headers,...developerEnquiryRows.map(x=>[x.full_name,x.organisation,x.email,x.phone,x.interest,x.status,x.priority,x.message,x.internal_notes,x.follow_up_at,x.created_at])].map(row=>row.map(quote).join(',')).join('\r\n');
+      const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
       const link=document.createElement('a');link.href=url;link.download='koroma-leone-tech-enquiries-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
     };
     if(button)button.disabled=false;
