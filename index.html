@@ -921,6 +921,14 @@ html.club-manager-mode #businessToolsNav button[data-page="football-platform-hub
 #platformControlCentreNav[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="./overview-refresh.css?v=2">
+<style id="klt-ecommerce-admin-polish">
+.store-payment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.store-payment-option,.store-toggle-grid label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);font-size:12px;font-weight:700}
+.store-payment-option input,.store-toggle-grid input{width:auto;min-height:0;margin:0;accent-color:var(--green)}
+.store-toggle-grid{display:flex;flex-wrap:wrap;gap:10px}
+.store-payment-option:has(input:checked),.store-toggle-grid label:has(input:checked){border-color:rgba(22,132,71,.35);background:#f1f8f3}
+@media(max-width:640px){.store-payment-grid{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 <div class="app">
