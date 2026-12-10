@@ -6,7 +6,7 @@ const KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const BUSINESS_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
 const db=window.supabase.createClient(SUPABASE_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id),esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let user=null,tab='overview',courses=[],lessons=[],sessions=[],assignments=[],enrolments=[],submissions=[];
+let session=null,user=null,tab='overview',courses=[],lessons=[],sessions=[],assignments=[],enrolments=[],submissions=[];
 const tabs=[['overview','Overview'],['courses','Courses & fees'],['lessons','Lessons'],['sessions','Live classes'],['assignments','Assignments'],['enrolments','Student enrolments'],['submissions','Assignment review']];
 const fmt=n=>{try{return new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(n||0))}catch(_){return 'Le '+Number(n||0).toFixed(2)}};
 const slug=s=>String(s||'course').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,65)||'course';
