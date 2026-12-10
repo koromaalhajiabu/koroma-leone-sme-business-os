@@ -14,6 +14,7 @@
     authenticate(button.id === 'wlSignUp');
   }, true);
   let client = null, session = null, activeBusiness = null, selectedBranch = null, authInProgress = false, cloudInitError = '';
+  let developerEnquiryRows = [];
   let resolveClientReady;
   const clientReadyPromise = new Promise(resolve => { resolveClientReady = resolve; });
   let autoSyncEnabled = false, syncInProgress = false, autoRetryTimer = null, autoRetryAttempt = 0;
@@ -1306,7 +1307,8 @@
       return;
     }
     const rows=Array.isArray(data)?data:[];
-    host.innerHTML=rows.length?rows.map(item=>{
+    developerEnquiryRows = rows;
+    host.innerHTML=rows.length?rows.map((item,index)=>{
       const contact=[item.email,item.phone].filter(Boolean).join(' · ');
       const detail=[item.organisation,item.interest].filter(Boolean).join(' · ');
       return '<article style="padding:11px 0;border-top:1px solid #40536a;display:grid;gap:4px">'
@@ -1315,8 +1317,21 @@
         +(detail?'<small style="color:#c3cfdd">'+esc(detail)+'</small>':'')
         +(item.message?'<p style="margin:3px 0;color:#edf2f8;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(item.message)+'</p>':'')
         +'<small style="color:#aebdd0">'+esc(item.created_at?new Date(item.created_at).toLocaleString():'Date unavailable')+'</small>'
+        +'<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:5px"><button type="button" data-enquiry-reply="'+index+'" '+(item.email?'':'disabled title="No customer email address was provided"')+'>Reply to Enquiry ↗</button></div>'
         +'</article>';
     }).join(''):'<div class="dev-meta">No public website enquiries have been received yet.</div>';
+    host.onclick = (event) => {
+      const replyButton = event.target && event.target.closest ? event.target.closest('[data-enquiry-reply]') : null;
+      if (!replyButton || !host.contains(replyButton)) return;
+      const enquiry = developerEnquiryRows[Number(replyButton.dataset.enquiryReply)];
+      if (!enquiry || !enquiry.email) return;
+      const customerName = String(enquiry.full_name || 'there').trim();
+      const interest = String(enquiry.interest || 'your enquiry').trim();
+      const subject = 'Re: Your enquiry to Koroma Leone Tech';
+      const body = 'Dear ' + customerName + ',\n\nThank you for contacting Koroma Leone Tech and for your interest in ' + interest + '. We have reviewed your enquiry and would be pleased to discuss the next steps with you.\n\nPlease let us know a convenient time to continue the discussion, or reply with any additional details you would like us to consider.\n\nKind regards,\nKoroma Leone Tech\nkoromaalhajiabu0@gmail.com\nhttps://koromaalhajiabu.github.io/';
+      const mailto = 'mailto:' + encodeURIComponent(String(enquiry.email).trim()) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+      window.location.href = mailto;
+    };
     if(button) button.disabled=false;
   }
   async function loadDeveloperDashboard() {
