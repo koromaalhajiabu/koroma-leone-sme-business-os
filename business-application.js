@@ -320,6 +320,9 @@ async function showSession(){
  const {data:{session:s}}=await client.auth.getSession();session=s;
  if(!session){$('authCard').classList.remove('hidden');$('applicationCard').classList.add('hidden');return}
  const {data:userData,error}=await client.auth.getUser();if(error)throw error;
+  const accountName=String(userData.user?.user_metadata?.full_name||'').trim();
+  if(accountName&&!$('full_name').value)$('full_name').value=accountName;
+  if(accountName&&$('application_kind').value==='football_club'&&!$('manager_full_name').value)$('manager_full_name').value=accountName;
  if(!userData.user?.email_confirmed_at){$('authCard').classList.remove('hidden');$('applicationCard').classList.add('hidden');message($('authStatus'),'Confirm your email address before submitting an application.',true);return}
  $('authCard').classList.add('hidden');$('applicationCard').classList.remove('hidden');
  message($('applicationStatus'),(words[$('language').value]||words.en).signedIn);
