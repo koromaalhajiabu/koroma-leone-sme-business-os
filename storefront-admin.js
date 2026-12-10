@@ -1,6 +1,13 @@
 /* Koroma Leone SME — Online Storefront and Order Desk */
 (() => {
   'use strict';
+
+  if (!document.getElementById('klStoreOrderTimelineStyles')) {
+    const style = document.createElement('style');
+    style.id = 'klStoreOrderTimelineStyles';
+    style.textContent = '.store-order-timeline{display:grid;gap:0}.store-order-event{position:relative;padding:12px 14px 12px 22px;border-left:2px solid #d7e9df;border-bottom:1px solid #edf2ee}.store-order-event:before{content:"";position:absolute;left:-6px;top:17px;width:10px;height:10px;border-radius:50%;background:#087a43;box-shadow:0 0 0 3px #e8f5ed}.store-order-event div+div{margin-top:3px;color:#435b4d}.store-order-event small{display:block;margin-top:4px;color:#718078;font-size:11px}';
+    document.head.appendChild(style);
+  }
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = (v) => { const code=business()?.currency_code || 'SLE'; try{return new Intl.NumberFormat('en-US',{style:'currency',currency:code,maximumFractionDigits:code==='SLE'?0:2}).format(Number(v||0));}catch(_){return code+' '+Number(v||0).toFixed(2);} };
   const cloud = () => window.whiteLionCloud || {};
