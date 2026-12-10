@@ -22,6 +22,7 @@
   let coupons = [];
   let reviews = [];
   let orderEvents = [];
+  let refundRecords = [];
   let canManageStoreExtras = true;
 
   function notify(message) {
@@ -48,20 +49,22 @@
     const roleResult=await sb.rpc('has_business_role',{p_business_id:biz.id,p_roles:['owner','admin','manager']});
     if(roleResult.error)throw roleResult.error;
     canManageStoreExtras=roleResult.data===true;
-    const [storeResult, productResult, listingResult, orderResult, couponResult, reviewResult, eventResult] = await Promise.all([
+    const [storeResult, productResult, listingResult, orderResult, couponResult, reviewResult, eventResult, refundResult] = await Promise.all([
       sb.from('online_storefronts').select('*').eq('business_id', biz.id).maybeSingle(),
       sb.from('products').select('id,name,sku,selling_price,is_active').eq('business_id', biz.id).eq('is_active', true).order('name'),
       sb.from('online_store_products').select('product_id,is_published,online_price,description').eq('business_id', biz.id),
       sb.from('online_store_orders').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100),
       canManageStoreExtras ? sb.from('online_store_coupons').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}) : Promise.resolve({data:[],error:null}),
       canManageStoreExtras ? sb.from('online_store_reviews').select('*').eq('business_id', biz.id).order('created_at',{ascending:false}).limit(100) : Promise.resolve({data:[],error:null}),
-      sb.from('online_store_order_events').select('id,order_id,event_type,previous_value,new_value,created_at').eq('business_id',biz.id).order('created_at',{ascending:false}).limit(100)
+      sb.from('online_store_order_events').select('id,order_id,event_type,previous_value,new_value,created_at').eq('business_id',biz.id).order('created_at',{ascending:false}).limit(100),
+      canManageStoreExtras ? sb.from('online_store_refunds').select('id,order_id,amount,currency_code,reason,refund_reference,created_at').eq('business_id',biz.id).order('created_at',{ascending:false}).limit(100) : Promise.resolve({data:[],error:null})
     ]);
     if (storeResult.error) throw storeResult.error;
     if (productResult.error) throw productResult.error;
     if (listingResult.error) throw listingResult.error;
     if (orderResult.error) throw orderResult.error;
     if (eventResult.error) throw eventResult.error;
+    if (canManageStoreExtras && refundResult.error) throw refundResult.error;
     canManageStoreExtras = canManageStoreExtras && !couponResult.error && !reviewResult.error;
     currentStore = storeResult.data || null;
     products = productResult.data || [];
@@ -70,6 +73,7 @@
     coupons = couponResult.data || [];
     reviews = reviewResult.data || [];
     orderEvents = eventResult.data || [];
+    refundRecords = refundResult.data || [];
   }
   function tabButton(key,label) {
     return '<button class="btn '+(currentTab===key?'primary':'')+'" type="button" data-store-tab="'+key+'">'+label+'</button>';
@@ -177,6 +181,7 @@
         '<div class="field" style="min-width:155px"><select data-branch-for="'+esc(o.id)+'"><option value="">Choose branch…</option>'+branchList.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+'</option>').join('')+'</select><button class="btn small primary" type="button" data-fulfil-order="'+esc(o.id)+'">Fulfil order</button></div>' : '';
       const payment = o.payment_status==='paid' || ['refunded','partially_refunded'].includes(o.payment_status) ? '' :
         '<button class="btn small" type="button" data-payment-order="'+esc(o.id)+'">Mark payment received</button>';
+      const refund = canManageStoreExtras && ['paid','partially_refunded'].includes(o.payment_status) ? '<button class="btn small" type="button" data-refund-order="'+esc(o.id)+'">Record refund</button>' : '';
       const reference = o.customer_payment_reference ? '<small>Reference: '+esc(o.customer_payment_reference)+'</small>' : '';
       const method = String(o.payment_method||'not selected').replaceAll('_',' ');
       const fulfilment = String(o.fulfilment_method||'delivery').replaceAll('_',' ');
@@ -185,14 +190,15 @@
         '<td>'+money(o.total_amount)+'<br><small>'+esc(o.currency_code||business()?.currency_code||'SLE')+'</small></td>'+
         '<td>'+statusPill(o.order_status)+'<br>'+statusPill(o.payment_status)+'</td>'+
         '<td><small>'+esc(fulfilment)+' · '+esc(method)+'</small><br>'+reference+'</td>'+
-        '<td>'+next+' '+payment+' '+fulfil+(o.fulfilled_sale_id?'<small>Sale recorded: '+esc(o.fulfilled_sale_id)+'</small>':'')+'</td></tr>';
+        '<td>'+next+' '+payment+' '+refund+' '+fulfil+(o.fulfilled_sale_id?'<small>Sale recorded: '+esc(o.fulfilled_sale_id)+'</small>':'')+'</td></tr>';
     }).join('');
     return '<div class="stats"><div class="stat"><div class="stat-head">All orders</div><strong>'+orders.length+'</strong></div><div class="stat"><div class="stat-head">Awaiting confirmation</div><strong>'+orders.filter(o=>o.order_status==='pending').length+'</strong></div><div class="stat"><div class="stat-head">Awaiting payment</div><strong>'+orders.filter(o=>!['paid','refunded','partially_refunded'].includes(o.payment_status)).length+'</strong></div><div class="stat"><div class="stat-head">Fulfilled</div><strong>'+orders.filter(o=>!!o.fulfilled_sale_id).length+'</strong></div></div>'+
       '<div class="panel"><div class="panel-head"><div><h3>Customer orders</h3><div class="panel-sub">Review incoming orders, confirm payment, update progress and fulfil against a branch.</div></div><button class="btn small" type="button" id="refreshOrders">Refresh orders</button></div>'+
       (orders.length?'<div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Order / payment status</th><th>Fulfilment / payment method</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No online orders have arrived yet. Publish your store and share its link with customers.</div>')+
       '</div>'+
       '<div class="panel"><div class="panel-head"><div><h3>Order activity timeline</h3><div class="panel-sub">A record of order creation and order/payment status changes for this business workspace.</div></div><span class="pill">'+orderEvents.length+' events</span></div>'+
-      (orderEvents.length?'<div class="store-order-timeline">'+orderEvents.map(ev=>{const order=orders.find(o=>String(o.id)===String(ev.order_id));const label=ev.event_type==='order_created'?'Order received':ev.event_type==='payment_status_changed'?'Payment status changed':'Order status changed';const change=(ev.previous_value?String(ev.previous_value).replaceAll('_',' ')+' → ':'')+String(ev.new_value||'').replaceAll('_',' ');return '<div class="store-order-event"><div><b>'+esc(order?.order_number||'Online order')+'</b> · '+esc(label)+'</div><div>'+esc(change)+'</div><small>'+new Date(ev.created_at).toLocaleString()+(order?.customer_name?' · '+esc(order.customer_name):'')+'</small></div>'}).join('')+'</div>':'<div class="empty">New order activity will appear here automatically.</div>')+'</div>';
+      (orderEvents.length?'<div class="store-order-timeline">'+orderEvents.map(ev=>{const order=orders.find(o=>String(o.id)===String(ev.order_id));const label=ev.event_type==='order_created'?'Order received':ev.event_type==='payment_status_changed'?'Payment status changed':'Order status changed';const change=(ev.previous_value?String(ev.previous_value).replaceAll('_',' ')+' → ':'')+String(ev.new_value||'').replaceAll('_',' ');return '<div class="store-order-event"><div><b>'+esc(order?.order_number||'Online order')+'</b> · '+esc(label)+'</div><div>'+esc(change)+'</div><small>'+new Date(ev.created_at).toLocaleString()+(order?.customer_name?' · '+esc(order.customer_name):'')+'</small></div>'}).join('')+'</div>':'<div class="empty">New order activity will appear here automatically.</div>')+'</div>'+
+      (canManageStoreExtras?'<div class="panel"><div class="panel-head"><div><h3>Refund register</h3><div class="panel-sub">Refunds recorded by an owner or administrator. Actual money transfers must be completed through your payment provider or bank.</div></div><span class="pill">'+refundRecords.length+' records</span></div>'+(refundRecords.length?'<div class="table-wrap"><table><thead><tr><th>Order</th><th>Refund amount</th><th>Reason</th><th>Reference</th><th>Date</th></tr></thead><tbody>'+refundRecords.map(x=>'<tr><td>'+esc(orders.find(o=>o.id===x.order_id)?.order_number||'Order')+'</td><td>'+money(x.amount)+'</td><td>'+esc(x.reason)+'</td><td>'+esc(x.refund_reference||'—')+'</td><td>'+new Date(x.created_at).toLocaleString()+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">No refunds have been recorded.</div>')+'</div>':'');
   }
   async function render() {
     const view = document.getElementById('view');
@@ -284,6 +290,16 @@
       if(error){notify(error.message);b.disabled=false;return}
       notify('Payment marked as received.');
       await render();
+    }));
+    document.querySelectorAll('[data-refund-order]').forEach(b=>b.addEventListener('click',async()=>{
+      const order=orders.find(o=>String(o.id)===String(b.dataset.refundOrder));if(!order)return;
+      const amountText=prompt('Refund amount (maximum '+money(order.total_amount)+')');if(amountText===null)return;
+      const amount=Number(amountText);if(!Number.isFinite(amount)||amount<=0){notify('Enter a valid refund amount.');return}
+      const reason=prompt('Reason for refund:');if(reason===null||reason.trim().length<3){notify('A refund reason is required.');return}
+      const reference=prompt('Refund transaction reference (optional):');if(reference===null)return;
+      if(!confirm('Record '+money(amount)+' as refunded for '+order.order_number+'? Confirm only after the money has actually been returned to the customer.'))return;
+      b.disabled=true;const {data,error}=await client().rpc('record_online_store_refund',{p_order_id:order.id,p_amount:amount,p_reason:reason.trim(),p_refund_reference:reference.trim()||null});
+      if(error){notify(error.message);b.disabled=false;return}notify('Refund recorded. Payment status: '+data.payment_status.replaceAll('_',' '));await render();
     }));
     document.querySelectorAll('[data-order-status]').forEach(b=>b.addEventListener('click',async()=>{
       b.disabled=true;
