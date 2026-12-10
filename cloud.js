@@ -351,7 +351,7 @@
       </section>
       <div id="wlDevAlertSettingsPanel" style="display:block;visibility:visible;margin:14px 0;padding:14px;border:2px solid #4f8a5b;border-radius:12px;background:#152a1e;color:#fff;position:relative;z-index:2">
         <h3 style="margin:0 0 8px;color:#9fe3ae;font-size:16px">EMAIL ALERTS</h3>
-        <div style="color:#bac6d8;font-size:11px;margin-bottom:8px">Get an email when someone creates a platform account or submits a payment. Notifications use the existing Koroma Leone Tech Gmail SMTP connection.</div>
+        <div style="color:#bac6d8;font-size:11px;margin-bottom:8px">Email alerts are configured for new customer registrations and payment submissions.</div>
         <div class="dev-role-grid">
           <div><label for="wlDevAlertEmail">Alert email address</label><input id="wlDevAlertEmail" type="email" placeholder="you@example.com" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #64748b;border-radius:8px;background:#fff;color:#17243a"></div>
           <div><label for="wlDevAlertEnabled">Alerts</label><select id="wlDevAlertEnabled"><option value="true" selected>Enabled</option><option value="false">Paused</option></select></div>
@@ -1561,7 +1561,7 @@
       $('wlDevAlertEmail').value = row.alert_email || '';
       $('wlDevAlertEnabled').value = row.alerts_enabled === false ? 'false' : 'true';
     }
-    host.textContent = 'New-account and payment alerts are delivered to the configured address through the existing Gmail SMTP connection.';
+    host.textContent = 'Alert delivery depends on the configured notification provider. Check the notification status if an alert does not arrive.';
   }
 
   async function saveDeveloperAlertSettings() {
