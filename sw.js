@@ -1,8 +1,8 @@
 /* Koroma Leone SME OS — network-first application updates with offline fallback. */
-const CACHE_NAME='koroma-leone-sme-v527';
+const CACHE_NAME='koroma-leone-sme-v528';
 const APP_SHELL=[
   './',
-  './index.html','./admission-letter.html','./verify-admission-letter.html','./travel-applicant-portal.html',
+  './index.html','./academy.html','./academy.js?v=1','./academy-admin.html','./academy-admin.js?v=1','./academy.webmanifest?v=1','./admission-letter.html','./verify-admission-letter.html','./travel-applicant-portal.html',
   './travel-assistance.html',
   './business-application.html',
   './business-industry-catalog.js?v=4',
@@ -143,6 +143,15 @@ self.addEventListener('fetch', event => {
         }
         if (fresh) return fresh;
       } catch (_) {}
+      // Preserve the standalone Digital Academy entry points when offline.
+      if (request.mode === 'navigate' && /\\/academy\\.html$/i.test(url.pathname)) {
+        const academyPage = await cache.match('./academy.html', {ignoreSearch:true});
+        return academyPage || Response.error();
+      }
+      if (request.mode === 'navigate' && /\\/academy-admin\\.html$/i.test(url.pathname)) {
+        const academyAdminPage = await cache.match('./academy-admin.html', {ignoreSearch:true});
+        return academyAdminPage || Response.error();
+      }
       // Keep the parent portal on its own entry page, including offline app launches.
       if (request.mode === 'navigate' && /\/parent-portal\.html$/i.test(url.pathname)) {
         const parentPage = await cache.match('./parent-portal.html', {ignoreSearch:true});
