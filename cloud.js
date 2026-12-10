@@ -351,7 +351,7 @@
       </section>
       <div id="wlDevAlertSettingsPanel" style="display:block;visibility:visible;margin:14px 0;padding:14px;border:2px solid #4f8a5b;border-radius:12px;background:#152a1e;color:#fff;position:relative;z-index:2">
         <h3 style="margin:0 0 8px;color:#9fe3ae;font-size:16px">EMAIL ALERTS</h3>
-        <div style="color:#bac6d8;font-size:11px;margin-bottom:8px">Get an email the moment someone registers a new account or submits a payment. Requires a one-time Resend API key setup (see below).</div>
+        <div style="color:#bac6d8;font-size:11px;margin-bottom:8px">Get an email when someone creates a platform account or submits a payment. Notifications use the existing Koroma Leone Tech Gmail SMTP connection.</div>
         <div class="dev-role-grid">
           <div><label for="wlDevAlertEmail">Alert email address</label><input id="wlDevAlertEmail" type="email" placeholder="you@example.com" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #64748b;border-radius:8px;background:#fff;color:#17243a"></div>
           <div><label for="wlDevAlertEnabled">Alerts</label><select id="wlDevAlertEnabled"><option value="true" selected>Enabled</option><option value="false">Paused</option></select></div>
@@ -631,9 +631,22 @@
   }
   async function authenticate(signUp) {
     if (authInProgress) return;
+    const nameField = $('wlCloudFullNameField');
+    const nameInput = $('wlCloudFullName');
+    const fullName = nameInput?.value.trim() || '';
+    if (signUp) {
+      if (nameField) nameField.hidden = false;
+      if (fullName.length < 2) {
+        say('Enter your full name, email address and a password of at least 8 characters to create your account.');
+        nameInput?.focus();
+        return;
+      }
+    } else if (nameField) {
+      nameField.hidden = true;
+    }
     const identifier = $('wlCloudEmail')?.value.trim() || '';
     const password = $('wlCloudPassword')?.value || '';
-    if (!identifier || password.length < 8) return say('Enter your email or staff username and a password of at least 8 characters.');
+    if (!identifier || password.length < 8) return say('Enter your email address and a password of at least 8 characters.');
     if (!client) {
       say('Establishing a secure connection…');
       try {
@@ -645,21 +658,23 @@
     }
     const emailParts = identifier.split('@');
     const isEmail = emailParts.length === 2 && emailParts[0].length > 0 && emailParts[1].includes('.') && !identifier.includes(' ');
-    if (signUp && !isEmail) return say('New customer registration requires an email address.');
+    if (signUp && !isEmail) return say('New customer registration requires a valid email address.');
     if (!signUp && !isEmail && !/^[a-z0-9][a-z0-9._-]{2,31}$/i.test(identifier)) return say('Enter a valid email address or staff username.');
     const email = isEmail ? identifier.toLowerCase() : identifier.toLowerCase() + '@staff.koromaleonetech.invalid';
     const button = $(signUp ? 'wlSignUp' : 'wlSignIn');
     authInProgress = true;
     if (button) { button.disabled = true; button.setAttribute('aria-busy','true'); }
-    say(signUp ? 'Creating your account…' : 'Signing in securely…');
+    say(signUp ? 'Creating your secure account…' : 'Signing in securely…');
     try {
       const result = await withAuthTimeout(
-        signUp ? client.auth.signUp({ email, password }) : client.auth.signInWithPassword({ email, password }),
+        signUp
+          ? client.auth.signUp({ email, password, options: { data: { full_name: fullName } } })
+          : client.auth.signInWithPassword({ email, password }),
         'Authentication request'
       );
       if (result.error) { say(result.error.message); return; }
       if (signUp && !result.data.session) {
-        say('Account created. Check your email to confirm it, then sign in.');
+        say('Your account has been created. Open the Koroma Leone Tech confirmation email and confirm your address. The confirmation link returns you to the platform, so you do not need to sign in again.');
         return;
       }
       session = result.data.session;
@@ -680,7 +695,6 @@
       }
       if (session) {
         say('Sign-in successful. Loading your authorised workspace…');
-        // Do not block the authentication button on the full workspace/module load.
         loadBusinesses().catch(error => say(error?.message || 'Signed in, but workspace loading failed. Please retry.'));
       } else {
         say('Account created. Check your email for the confirmation link.');
@@ -706,15 +720,51 @@
     panel.hidden = false;
     const verified = !!status?.email_confirmed;
     const workspacePending = !!status?.workspace_pending;
-    const heading = workspacePending ? 'Approved — Awaiting Workspace Assignment' : 'Awaiting Developer Approval';
+    const approvalStatus = status?.approval_status || 'pending';
+    const accountApproved = approvalStatus === 'approved';
     const applicationStatus = status?.application_status || 'not_submitted';
-    const explanation = workspacePending ? 'Your business application is approved. Your workspace assignment is being completed; refresh this page shortly.' : applicationStatus === 'pending' ? 'Your business application has been submitted and is waiting for developer review.' : applicationStatus === 'needs_information' ? 'The developer has requested more information. Open your application to update the details.' : applicationStatus === 'rejected' ? 'Your business application was not approved. Review the developer note and contact support if you need clarification.' : (verified ? 'Your account is verified. Complete the business application so the developer can review your business and create its workspace.' : 'Please confirm your email using the link sent by Supabase. You can sign in again after confirming it.');
-    panel.innerHTML = '<div style="font-size:38px;margin-bottom:10px">⏳</div><div style="font-size:10px;letter-spacing:1.8px;font-weight:850;color:#087a43">KOROMA LEONE CUSTOMER ONBOARDING</div><h1 style="font-size:25px;margin:10px 0;color:#173d29">' + heading + '</h1><p style="font-size:13px;line-height:1.8;color:#66776d">Your account is ' + (verified ? 'email-verified' : 'registered') + '. ' + explanation + '</p><div style="padding:12px;border-radius:11px;background:#f3faf5;color:#356448;font-size:11px">Account: ' + esc(session?.user?.email || '') + '<br>Approval status: ' + esc(status?.approval_status || 'pending') + '</div><p style="font-size:11px;color:#819087;margin:16px 0">You may sign out and return later. Approval does not require you to share your password.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="wlApprovalCheck" style="border:0;border-radius:9px;padding:11px 18px;background:#087a43;color:#fff;font-weight:800">Check approval status</button><button id="wlApprovalSignOut" style="border:1px solid #b9cfc0;border-radius:9px;padding:11px 18px;background:#fff;color:#075b35;font-weight:800">Sign out</button></div>';
-    $('wlApprovalCheck').onclick = async () => { $('wlApprovalCheck').disabled=true; $('wlApprovalCheck').textContent='Checking…'; await loadBusinesses(); if ($('wlApprovalCheck')) { $('wlApprovalCheck').disabled=false; $('wlApprovalCheck').textContent='Check approval status'; } };
+    const heading = workspacePending
+      ? 'Business Approved — Workspace Assignment Pending'
+      : !verified
+        ? 'Confirm Your Email Address'
+        : !accountApproved
+          ? 'Account Awaiting Review'
+          : applicationStatus === 'pending'
+            ? 'Business Application Under Review'
+            : applicationStatus === 'needs_information'
+              ? 'More Information Required'
+              : applicationStatus === 'rejected'
+                ? 'Business Application Needs Revision'
+                : 'Email Confirmed — Complete Your Business Application';
+    const explanation = workspacePending
+      ? 'Your business application is approved. Your workspace assignment is being completed; refresh this page shortly.'
+      : !verified
+        ? 'Open the secure confirmation email and confirm your address. The confirmation link will return you to the platform.'
+        : !accountApproved
+          ? approvalStatus === 'rejected'
+            ? 'This account registration needs review. Contact Koroma Leone Tech support for the next step.'
+            : 'Your email is verified. The account is awaiting manual review before any workspace access is granted.'
+          : applicationStatus === 'pending'
+            ? 'Your business application has been submitted and is waiting for developer review. You do not need a separate account approval.'
+            : applicationStatus === 'needs_information'
+              ? 'The developer has requested more information. Open your application to update the details.'
+              : applicationStatus === 'rejected'
+                ? 'Your business application was not approved. Review the developer note and update the application if appropriate.'
+                : 'Your email is confirmed. Submit one business application so the developer can review the business details and create your workspace. Your account will only see workspaces assigned to it.';
+    panel.innerHTML = '<div style="font-size:38px;margin-bottom:10px">⏳</div><div style="font-size:10px;letter-spacing:1.8px;font-weight:850;color:#087a43">KOROMA LEONE CUSTOMER ONBOARDING</div><h1 style="font-size:25px;margin:10px 0;color:#173d29">' + heading + '</h1><p style="font-size:13px;line-height:1.8;color:#66776d">' + explanation + '</p><div style="padding:12px;border-radius:11px;background:#f3faf5;color:#356448;font-size:11px">Account: ' + esc(session?.user?.email || '') + '<br>Account status: ' + esc(accountApproved ? 'Approved after email verification' : approvalStatus) + '</div><p style="font-size:11px;color:#819087;margin:16px 0">Your business workspace remains locked until the business application is approved. Never share your password or confirmation code.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="wlApprovalCheck" style="border:0;border-radius:9px;padding:11px 18px;background:#087a43;color:#fff;font-weight:800">Check status</button><button id="wlApprovalSignOut" style="border:1px solid #b9cfc0;border-radius:9px;padding:11px 18px;background:#fff;color:#075b35;font-weight:800">Sign out</button></div>';
+    $('wlApprovalCheck').onclick = async () => { $('wlApprovalCheck').disabled=true; $('wlApprovalCheck').textContent='Checking…'; await loadBusinesses(); if ($('wlApprovalCheck')) { $('wlApprovalCheck').disabled=false; $('wlApprovalCheck').textContent='Check status'; } };
     $('wlApprovalSignOut').onclick = async () => { await client.auth.signOut(); session=null; activeBusiness=null; panel.hidden=true; showSignedOut(); };
-    const applyLink = verified && !workspacePending ? '<p style="margin:16px 0"><a href="./business-application.html" style="display:inline-block;padding:12px 18px;border-radius:10px;background:#087a43;color:#fff;text-decoration:none;font-weight:800">' + (applicationStatus === 'pending' ? 'View business application' : 'Complete / update business application') + ' →</a></p>' : '';
+    const applyLink = verified && accountApproved && !workspacePending
+      ? '<p style="margin:16px 0"><a href="./business-application.html" style="display:inline-block;padding:12px 18px;border-radius:10px;background:#087a43;color:#fff;text-decoration:none;font-weight:800">' + (applicationStatus === 'pending' ? 'View business application' : 'Complete / update business application') + ' →</a></p>'
+      : '';
     panel.insertAdjacentHTML('beforeend', applyLink);
-    $('wlCloudStatus').textContent = !verified ? 'Email confirmation required.' : applicationStatus === 'pending' ? 'Business application awaiting review.' : 'Email verified. Business application required.';
+    $('wlCloudStatus').textContent = !verified
+      ? 'Email confirmation required.'
+      : !accountApproved
+        ? 'Account review required.'
+        : applicationStatus === 'pending'
+          ? 'Business application under review.'
+          : 'Email confirmed. Business application required.';
   }
   async function loadBusinesses() {
     // Developer authorization and customer approval are checked by Supabase before
@@ -1511,7 +1561,7 @@
       $('wlDevAlertEmail').value = row.alert_email || '';
       $('wlDevAlertEnabled').value = row.alerts_enabled === false ? 'false' : 'true';
     }
-    host.textContent = 'Alerts are sent by email whenever someone creates a new account or submits a payment. Make sure a Resend API key has been added (ask your assistant for the one-time setup steps if you have not done this yet).';
+    host.textContent = 'New-account and payment alerts are delivered to the configured address through the existing Gmail SMTP connection.';
   }
 
   async function saveDeveloperAlertSettings() {
