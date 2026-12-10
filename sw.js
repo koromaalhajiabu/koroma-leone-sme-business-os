@@ -42,7 +42,7 @@ const APP_SHELL=[
   './parent-portal.webmanifest?v=2',
   './parent-portal.js?v=6',
   './storefront-admin.js?v=3',
-  './delivery-admin.js?v=2',
+  './delivery-admin.js?v=3',
   './delivery-tracking.html',
   './storefront.html',
   './device-services.html',
