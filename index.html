@@ -965,6 +965,7 @@ html.club-manager-mode #businessToolsNav button[data-page="football-platform-hub
     <button id="municipalRevenueNav" data-page="municipal-revenue" hidden><span class="ico">🏛</span>Municipal Revenue Collector</button>
     <button data-page="campus"><span class="ico">🎓</span>Campus Management</button>
     <a href="./academy.html" target="_blank" rel="noopener noreferrer" aria-label="Open separate Digital Academy platform" style="display:flex;align-items:center;gap:11px;color:#c6d0df;text-decoration:none;padding:10px 12px;border-radius:9px;font-size:12px;font-weight:550"><span class="ico" style="width:18px;text-align:center;color:#e2c681">◎</span>Digital Academy ↗</a>
+    <a href="./wassce.html" target="_blank" rel="noopener noreferrer" aria-label="Open separate WASSCE Digital Classroom" style="display:flex;align-items:center;gap:11px;color:#c6d0df;text-decoration:none;padding:10px 12px;border-radius:9px;font-size:12px;font-weight:550"><span class="ico" style="width:18px;text-align:center;color:#e2c681">📘</span>WASSCE Digital Classroom ↗</a>
     <button data-page="hospital" hidden><span class="ico">🏥</span>Hospital Management</button>
     <button id="travelAgencyNav" data-page="travel-agency" hidden><span class="ico">✈</span>Travel &amp; Migration Desk</button>
     <button id="photoStudioNav" data-page="photo-studio" hidden><span class="ico">📸</span>Photo Studio</button>
@@ -1866,7 +1867,7 @@ function csv(rows){const keys=['receipt','date','customer','payment','total'];co
 window.addEventListener('whiteLionBranchChanged',()=>{if(state.page==='sales'||state.page==='purchases'||state.page==='intelligence'||state.page==='stockcontrol')render()});
 (async()=>{const v=document.getElementById('view');try{db=await openDB();state.business=await setting('business')||state.business;await setting('business',state.business);await render();window.__wlStartupComplete=true}catch(e){window.__wlStartupComplete=true;console.error('Koroma Leone startup failed:',e);v.innerHTML='<div class="panel"><h2>Koroma Leone could not finish starting</h2><p class="panel-sub">Your saved local records have not been deleted. The startup error is: '+esc(e&&e.message?e.message:String(e))+'</p><button class="btn primary" id="wlRetryStartup" type="button">Try again</button></div>';const b=document.getElementById('wlRetryStartup');if(b)b.onclick=()=>location.reload()}})();
 
-if('serviceWorker'in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=191',{scope:'./',updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{}))}
+if('serviceWorker'in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=192',{scope:'./',updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{}))}
 </script>
 <script id="wl-simple-pwa-install">
 (function(){
