@@ -3,7 +3,7 @@
 const URL='https://nclncqlgnxnijlumznnt.supabase.co',KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const db=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let user=null,tab='subjects',subjects=[],topics=[],lessons=[],questions=[],writtenQuestions=[],writtenResponses[];
+let user=null,tab='subjects',subjects=[],topics=[],lessons=[],questions=[],writtenQuestions=[],writtenResponses=[];
 const pathways=['Science','Commercial','Arts','Shared','Technical & Applied'];
 function note(id,msg,error=false){const el=$(id);if(!el)return;el.textContent=msg;el.classList.remove('hidden','error');if(error)el.classList.add('error');}
 function options(list,selected){return list.map(x=>{const prefix=x.wassce_subjects?.subject_code||(x.wassce_topics?.wassce_subjects?.subject_code)||'';return '<option value="'+esc(x.id)+'" '+(selected===x.id?'selected':'')+'>'+esc((prefix?prefix+' · ':'')+x.title)+'</option>';}).join('');}
