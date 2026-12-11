@@ -965,7 +965,7 @@ html.club-manager-mode #businessToolsNav button[data-page="football-platform-hub
     <button id="municipalRevenueNav" data-page="municipal-revenue" hidden><span class="ico">🏛</span>Municipal Revenue Collector</button>
     <button data-page="campus"><span class="ico">🎓</span>Campus Management</button>
     <a href="./academy.html" target="_blank" rel="noopener noreferrer" aria-label="Open separate Digital Academy platform" style="display:flex;align-items:center;gap:11px;color:#c6d0df;text-decoration:none;padding:10px 12px;border-radius:9px;font-size:12px;font-weight:550"><span class="ico" style="width:18px;text-align:center;color:#e2c681">◎</span>Digital Academy ↗</a>
-    <a href="./wassce.html" target="_blank" rel="noopener noreferrer" aria-label="Open separate WASSCE Digital Classroom" style="display:flex;align-items:center;gap:11px;color:#c6d0df;text-decoration:none;padding:10px 12px;border-radius:9px;font-size:12px;font-weight:550"><span class="ico" style="width:18px;text-align:center;color:#e2c681">📘</span>WASSCE Digital Classroom ↗</a>
+    <a href="./wassce.html" target="_blank" rel="noopener noreferrer" aria-label="Open WASSCE Digital Classroom and Examination Simulator" title="Open WASSCE learning resources and timed examination simulator" style="display:flex;align-items:center;gap:11px;color:#c6d0df;text-decoration:none;padding:10px 12px;border-radius:9px;font-size:12px;font-weight:550"><span class="ico" style="width:18px;text-align:center;color:#e2c681">📘</span>WASSCE Classroom &amp; Exam Simulator ↗</a>
     <button data-page="hospital" hidden><span class="ico">🏥</span>Hospital Management</button>
     <button id="travelAgencyNav" data-page="travel-agency" hidden><span class="ico">✈</span>Travel &amp; Migration Desk</button>
     <button id="photoStudioNav" data-page="photo-studio" hidden><span class="ico">📸</span>Photo Studio</button>
@@ -1218,6 +1218,15 @@ async function render(){
    <header class="klt-overview-head"><div><div class="klt-overview-kicker">KOROMA LEONE TECH · BUSINESS OVERVIEW</div><h1>${esc(state.business.name||'Your business')}</h1><p>Only the tools enabled for this business type are shown here and in the workspace menu.</p></div><div class="klt-overview-actions"><span class="klt-date-chip">${new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span>${showSales?'<button class="btn primary" id="newSale">＋ Record a sale</button>':''}</div></header>
    <section class="klt-kpis" aria-label="Business performance summary">${metrics.join('')||`<article class="klt-kpi"><span>Enabled modules</span><b>${enabled.size}</b><small>Configured for this workspace</small><i>◈</i></article>`}</section>
    <div class="klt-overview-grid">${activityPanels.join('')}</div>
+   <section class="klt-education-hub" aria-labelledby="kltEducationHubTitle">
+    <div class="klt-education-hub-head"><div><span class="klt-education-kicker">KOROMA LEONE TECH · EDUCATION</span><h2 id="kltEducationHubTitle">WASSCE Learning &amp; Examination Centre</h2><p>One clear entry point for topic-based learning, downloadable study resources and timed examination practice.</p></div><span class="klt-education-mark" aria-hidden="true">📘</span></div>
+    <div class="klt-education-grid">
+     <a class="klt-education-card klt-education-primary" href="./wassce.html" target="_blank" rel="noopener noreferrer"><span class="klt-education-icon">📚</span><span><b>Student Digital Classroom</b><small>Explore subjects, structured lessons, topic study packs, worksheets and revision activities.</small></span><strong>Open classroom ↗</strong></a>
+     <a class="klt-education-card" href="./wassce.html#exam-simulator" target="_blank" rel="noopener noreferrer"><span class="klt-education-icon">⏱️</span><span><b>Timed Examination Simulator</b><small>Attempt published subject papers with a countdown, saved answers, resume support and automatic objective marking.</small></span><strong>View simulator ↗</strong></a>
+     <a class="klt-education-card" href="./wassce-admin.html" target="_blank" rel="noopener noreferrer"><span class="klt-education-icon">⚙️</span><span><b>WASSCE Administration</b><small>Developer-only tools for building papers, selecting questions, publishing assessments and marking written scripts.</small></span><strong>Open admin portal ↗</strong></a>
+    </div>
+    <p class="klt-education-footnote">Independent WASSCE preparation service by Koroma Leone Tech. Practice papers are original learning assessments, not official WAEC past papers. Paper availability depends on administrator publication.</p>
+   </section>
    <section class="panel klt-panel klt-actions-panel"><div class="panel-head"><div><h3>Recommended actions</h3><div class="panel-sub">Your most relevant workspace tools appear here first.</div></div></div><div class="klt-action-grid">${actionCards||'<div class="empty">No recommended actions are available for this workspace yet.</div>'}</div></section>
    <p class="klt-overview-note">*Operating balance is recorded sales less recorded expenses. It is not formal net profit and excludes other accounting adjustments. Only modules enabled for this business type are available in the menu.</p>
   </section>`;
@@ -1421,7 +1430,25 @@ async function render(){
     const rows=(sale.items||[]).map(i=>'<tr><td>'+esc(i.name)+'</td><td>'+Number(i.quantity)+'</td><td>'+money(i.unitPrice)+'</td><td>'+money(Number(i.quantity)*Number(i.unitPrice))+'</td></tr>').join('');
     const w=window.open('','_blank','width=420,height=720');if(!w){toast('Allow pop-ups to print receipts');return}
     w.onload=()=>{try{w.focus();w.print()}catch(e){}};
-    w.document.write(`<!doctype html><html><head><title>${esc(sale.receipt)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:13px Arial;padding:18px;color:#111}h2,p{text-align:center;margin:4px}table{width:100%;border-collapse:collapse;margin:16px 0}td,th{padding:7px 3px;border-bottom:1px solid #ddd;text-align:left;font-size:11px}.right{text-align:right}.total{font-size:17px;font-weight:bold;text-align:right;margin-top:12px}.muted{text-align:center;color:#666;font-size:10px;margin-top:20px}</style><link rel="stylesheet" href="./klt-visual-2027.css?v=2">
+    w.document.write(`<!doctype html><html><head><title>${esc(sale.receipt)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:13px Arial;padding:18px;color:#111}h2,p{text-align:center;margin:4px}table{width:100%;border-collapse:collapse;margin:16px 0}td,th{padding:7px 3px;border-bottom:1px solid #ddd;text-align:left;font-size:11px}.right{text-align:right}.total{font-size:17px;font-weight:bold;text-align:right;margin-top:12px}.muted{text-align:center;color:#666;font-size:10px;margin-top:20px}/* WASSCE education hub — visible entry point from the SME OS overview */
+.klt-education-hub{margin:0 0 18px;padding:clamp(17px,2.2vw,24px);border:1px solid #e4e9f1;border-radius:18px;background:linear-gradient(125deg,#fff 0%,#f7faf8 62%,#fffaf0 100%);box-shadow:0 10px 28px rgba(18,34,57,.055)}
+.klt-education-hub-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:15px}
+.klt-education-kicker{font-size:9px;font-weight:900;letter-spacing:1.7px;color:#9a762c}
+.klt-education-hub h2{margin:6px 0 4px;font-size:clamp(18px,2vw,23px);letter-spacing:-.55px;color:#192b43}
+.klt-education-hub-head p{margin:0;max-width:680px;color:#758397;font-size:11px;line-height:1.65}
+.klt-education-mark{display:grid;place-items:center;flex:0 0 48px;height:48px;border-radius:15px;background:linear-gradient(145deg,#f5e5bc,#e3c575);font-size:22px}
+.klt-education-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.klt-education-card{min-width:0;display:flex;flex-direction:column;gap:11px;padding:14px;border:1px solid #e4e9ef;border-radius:13px;background:rgba(255,255,255,.92);text-decoration:none;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.klt-education-card:hover{transform:translateY(-2px);border-color:#d6bd83;box-shadow:0 10px 22px rgba(18,34,57,.075)}
+.klt-education-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#edf5ef;font-size:17px}
+.klt-education-card b{display:block;font-size:12px;color:#21344b;margin-bottom:4px}
+.klt-education-card small{display:block;font-size:10px;line-height:1.6;color:#78869a}
+.klt-education-card strong{margin-top:auto;font-size:10px;color:#176341}
+.klt-education-primary{border-color:#d8e6dc;background:linear-gradient(145deg,#f7fbf8,#fff)}
+.klt-education-footnote{margin:12px 0 0;color:#8a94a3;font-size:9px;line-height:1.55}
+@media(max-width:850px){.klt-education-grid{grid-template-columns:1fr 1fr}.klt-education-card:last-child{grid-column:1/-1}}
+@media(max-width:560px){.klt-education-grid{grid-template-columns:1fr}.klt-education-card:last-child{grid-column:auto}.klt-education-hub-head{align-items:flex-start}.klt-education-mark{flex-basis:40px;height:40px}}
+</style><link rel="stylesheet" href="./klt-visual-2027.css?v=2">
 </head><body><h2>${esc(state.business.name||'Koroma Leone Tech')}</h2><p>${esc(state.business.phone||'')}</p><p>${esc(state.business.email||'')}</p><p>${esc(state.business.address||'')}</p><p>${esc(state.business.taxId?'Tax / Reg: '+state.business.taxId:'')}</p><p>${esc(state.business.website||'')}</p><p>${esc(tr('SALES RECEIPT'))}</p><hr><p>${esc(tr('Receipt'))}: ${esc(sale.receipt)}</p><p>${esc(tr('Date'))}: ${esc(sale.date)}</p><p>${esc(tr('Customer'))}: ${esc(sale.customer||tr('Walk-in'))}</p><table><thead><tr><th>${esc(tr('Item'))}</th><th>${esc(tr('Qty'))}</th><th>${esc(tr('Price'))}</th><th>${esc(tr('Total'))}</th></tr></thead><tbody>${rows}</tbody></table><p class="right">${esc(tr('Subtotal'))}: ${money(sale.subtotal??sale.total)}</p><p class="right">${esc(tr('Discount'))}: ${money(sale.discount||0)}</p><p class="right">${esc(tr('Tax'))}: ${money(sale.tax||0)}</p><div class="total">${esc(tr('TOTAL'))}: ${money(sale.total)}</div><p>${esc(tr('Payment'))}: ${esc(tr(sale.payment||'Cash'))}</p><div class="muted">${esc(state.business.receiptFooter||tr('Thank you for shopping with us.'))}<br>Designed by Alhaji Abu Koroma</div>
 </body></html>`);
     w.document.close();
