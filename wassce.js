@@ -105,9 +105,9 @@ async function submitActiveExam(automatic){
   for(const el of inputs){
    if(el.dataset.examAnswer==='objective'){
     const panel=el.closest('.exam-question'),checked=panel?.querySelector('input[data-exam-answer="objective"]:checked');
-    await db.rpc('wassce_save_exam_response',{p_attempt_id:activeExam.attempt_id,p_item_id:el.dataset.itemId,p_selected_option:checked?Number(checked.value):null,p_written_response:null});
+    const saved=await db.rpc('wassce_save_exam_response',{p_attempt_id:activeExam.attempt_id,p_item_id:el.dataset.itemId,p_selected_option:checked?Number(checked.value):null,p_written_response:null});if(saved.error)throw saved.error;
    }else{
-    await db.rpc('wassce_save_exam_response',{p_attempt_id:activeExam.attempt_id,p_item_id:el.dataset.itemId,p_selected_option:null,p_written_response:el.value.trim()||null});
+    const saved=await db.rpc('wassce_save_exam_response',{p_attempt_id:activeExam.attempt_id,p_item_id:el.dataset.itemId,p_selected_option:null,p_written_response:el.value.trim()||null});if(saved.error)throw saved.error;
    }
   }
   const {data,error}=await db.rpc('wassce_submit_exam',{p_attempt_id:activeExam.attempt_id});if(error)throw error;
