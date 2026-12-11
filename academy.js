@@ -58,19 +58,22 @@ async function loadMyLearning(){
 }
 async function loadCourseLearning(enrolment){
  const host=document.querySelector('.courseLearning[data-course="'+enrolment.course_id+'"]');if(!host)return;
- const [lessons,sessions,assignments,quizzes,submissions]=await Promise.all([
+ const [lessons,sessions,assignments,quizzes,submissions,resourceList]=await Promise.all([
   db.from('academy_lessons').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('lesson_order'),
   db.from('academy_live_sessions').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).eq('session_status','scheduled').order('starts_at'),
   db.from('academy_assignments').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('due_at'),
   db.from('academy_quizzes').select('id,title,instructions,time_limit_minutes,max_attempts').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('created_at'),
-  db.from('academy_assignment_submissions').select('id,assignment_id,score,feedback,submitted_at,graded_at').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id)
+  db.from('academy_assignment_submissions').select('id,assignment_id,score,feedback,submitted_at,graded_at').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id),
+  db.from('academy_resources').select('id,title,description,file_name,file_size_bytes,created_at').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('created_at',{ascending:false})
  ]);
- if(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error){host.textContent=(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error).message;return;}
+ if(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error||resourceList.error){host.textContent=(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error||resourceList.error).message;return;}
  const progress=await db.from('academy_lesson_progress').select('lesson_id').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id);
  const completed=new Set((progress.data||[]).map(x=>x.lesson_id));
  const lessonList=lessons.data||[],percent=lessonList.length?Math.round(lessonList.filter(l=>completed.has(l.id)).length/lessonList.length*100):0;
  let html='<div class="progressbox"><div class="row"><b>Learning progress</b><strong>'+percent+'%</strong></div><div class="progressbar"><span style="width:'+percent+'%"></span></div><p class="muted">'+lessonList.filter(l=>completed.has(l.id)).length+' of '+lessonList.length+' published lessons completed.</p></div><h4 style="font-size:12px;margin:12px 0 6px">Course lessons</h4>';
  html+=lessonList.length?lessonList.map(l=>{const video=url(l.video_url),resource=url(l.resource_url);return '<div class="lesson"><div class="row"><h4>'+esc(l.lesson_order)+'. '+esc(l.title)+'</h4><span class="tag">'+(completed.has(l.id)?'Completed':'Lesson')+'</span></div><div class="lesson-content">'+esc(l.content)+'</div>'+(video?'<p><a href="'+esc(video)+'" target="_blank" rel="noopener">Open video lesson ↗</a></p>':'')+(resource?'<p><a href="'+esc(resource)+'" target="_blank" rel="noopener" download>Open / download learning resource ↗</a></p>':'')+(completed.has(l.id)?'':'<button class="btn" data-complete="'+esc(l.id)+'">Mark lesson complete</button>')+'</div>'}).join(''):'<p class="muted">Your instructor has not published lessons for this course yet.</p>';
+ html+='<h4 style="font-size:12px;margin:15px 0 6px">Downloadable learning-resource library</h4>';
+ html+=(resourceList.data||[]).length?'<div class="resourceLibrary">'+resourceList.data.map(r=>'<div class="assignment"><div class="row"><b>'+esc(r.title)+'</b><span class="tag">ZIP pack</span></div><p>'+esc(r.description||'Study notes, worksheets, instructor presentation and project files.')+'</p><p class="muted">'+esc(r.file_name)+' · '+(Number(r.file_size_bytes||0)/1048576).toFixed(2)+' MB</p><button class="btn primary" data-resource-download="'+esc(r.id)+'">Download course resource pack</button></div>').join('')+'</div>':'<p class="muted">No downloadable packs have been published for this course yet.</p>';
  html+='<h4 style="font-size:12px;margin:15px 0 6px">Live online classes</h4>';
  html+=(sessions.data||[]).length?sessions.data.map(s=>'<div class="session"><h4>'+esc(s.title)+'</h4><p class="muted">'+esc(new Date(s.starts_at).toLocaleString())+' – '+esc(new Date(s.ends_at).toLocaleTimeString())+'</p><p>'+esc(s.description)+'</p>'+(url(s.meeting_url)?'<a class="btn primary" href="'+esc(url(s.meeting_url))+'" target="_blank" rel="noopener">Join live class ↗</a>':'<span class="muted">Meeting link will be provided by the instructor.</span>')+'</div>').join(''):'<p class="muted">No upcoming live classes have been scheduled.</p>';
  html+='<h4 style="font-size:12px;margin:15px 0 6px">Online examinations</h4>';
@@ -101,6 +104,20 @@ async function signedIn(){
  await loadMyLearning();$('studentPanel').scrollIntoView({behavior:'smooth',block:'start'});
 }
 document.addEventListener('click',async ev=>{
+ const resourceButton=ev.target.closest('[data-resource-download]');
+ if(resourceButton){
+  resourceButton.disabled=true;
+  try{
+   const {data:resource,error:resourceError}=await db.from('academy_resources').select('bucket_path,file_name').eq('id',resourceButton.dataset.resourceDownload).maybeSingle();
+   if(resourceError)throw resourceError;
+   if(!resource)throw new Error('This resource is no longer available to this account.');
+   const {data:signed,error:signedError}=await db.storage.from('academy-course-resources').createSignedUrl(resource.bucket_path,300,{download:resource.file_name});
+   if(signedError)throw signedError;
+   const link=document.createElement('a');link.href=signed.signedUrl;link.download=resource.file_name;link.rel='noopener';document.body.appendChild(link);link.click();link.remove();
+  }catch(err){window.alert(err.message||'Could not create a secure download link.');}
+  finally{resourceButton.disabled=false;}
+  return;
+ }
  const startQuiz=ev.target.closest('[data-start-quiz]');
  if(startQuiz){
   startQuiz.disabled=true;const quizId=startQuiz.dataset.startQuiz,host=startQuiz.parentElement.querySelector('.quizHost');
