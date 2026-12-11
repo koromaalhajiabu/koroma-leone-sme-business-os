@@ -1,9 +1,9 @@
 /* Koroma Leone SME OS — network-first application updates with offline fallback. */
-const CACHE_NAME='koroma-leone-sme-v550';
+const CACHE_NAME='koroma-leone-sme-v551';
 const APP_SHELL=[
   './',
   './index.html','./academy.html','./academy.js?v=6','./academy-admin.html','./academy-admin.js?v=7',
-  './wassce.html','./wassce.js?v=11','./wassce-admin.html','./wassce-admin.js?v=8', './wassce.webmanifest?v=1','./academy-instructor.html','./academy-certificate.html','./academy-certificate.js?v=1','./academy.webmanifest?v=1','./admission-letter.html','./verify-admission-letter.html','./travel-applicant-portal.html',
+  './wassce.html','./wassce.js?v=12','./wassce-admin.html','./wassce-admin.js?v=9', './wassce.webmanifest?v=1','./academy-instructor.html','./academy-certificate.html','./academy-certificate.js?v=1','./academy.webmanifest?v=1','./admission-letter.html','./verify-admission-letter.html','./travel-applicant-portal.html',
   './travel-assistance.html',
   './business-application.html',
   './business-industry-catalog.js?v=4',
