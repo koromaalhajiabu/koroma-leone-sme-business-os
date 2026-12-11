@@ -24,7 +24,7 @@ async function authorised(){
  isInstructor=true;
 }
 async function loadData(){
- const [a,b,c,d,e,f,g,h,i,j,k,l]=await Promise.all([
+ const [a,b,c,d,e,f,g,h,i,j,k,l,m]=await Promise.all([
   db.from('academy_courses').select('*').eq('business_id',BUSINESS_ID).order('created_at',{ascending:false}),
   db.from('academy_lessons').select('*').eq('business_id',BUSINESS_ID).order('created_at',{ascending:false}),
   db.from('academy_live_sessions').select('*').eq('business_id',BUSINESS_ID).order('starts_at',{ascending:false}),
