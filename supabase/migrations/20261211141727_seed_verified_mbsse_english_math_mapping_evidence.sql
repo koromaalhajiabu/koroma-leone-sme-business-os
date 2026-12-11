@@ -1,0 +1,46 @@
+
+-- Initial evidence-based MBSSE crosswalk entries for English Language and Mathematics.
+-- Source authenticity is verified for these two official MBSSE documents only.
+-- Topic alignment remains pending or needs_revision; this does not approve WAEC equivalence.
+
+update public.wassce_syllabus_references r
+set review_status='verified',
+    review_notes=case s.subject_code
+      when 'ENG' then 'Official MBSSE English Language SSS syllabus PDF opened and title/content confirmed. This verifies the MBSSE source document only; it does not establish that the MBSSE syllabus is identical to the WAEC WASSCE specification.'
+      when 'MTH' then 'Official MBSSE Fundamentals of Mathematics SSS syllabus PDF opened and title/content confirmed. This verifies the MBSSE source document only; it does not establish that the MBSSE syllabus is identical to the WAEC WASSCE specification.'
+      else r.review_notes end,
+    updated_at=now()
+from public.wassce_subjects s
+where r.subject_id=s.id and s.subject_code in ('ENG','MTH');
+
+with evidence(topic_code,syllabus_unit,page_reference,official_learning_outcomes,alignment_level,review_status,review_notes) as (
+ values
+ ('ENG-001','Grammar and Language Use','Printed pp. 3–4 (PDF pp. 4–5); MBSSE SSS Level 1','Identify and use noun and pronoun forms; identify verb types and functions; explain subject–verb agreement; use tenses, adjectives, adverbs, prepositions and conjunctions; apply punctuation and capitalisation; identify sentence forms, phrases and clauses.','partial','pending','MBSSE places grammar and language use in SSS Level 1. Current SSS 1 placement is consistent at year level, but term allocation is not specified. Topic title may need expansion to cover all listed grammar areas. WAEC equivalence remains unconfirmed.'),
+ ('ENG-002','Reading Comprehension','Printed p. 6 (PDF p. 7); MBSSE SSS Level 2','Interpret and identify ideas in passages; explain key words and phrases in context; identify phrase functions; analyse ideas and information in written passages.','partial','needs_revision','MBSSE assigns reading comprehension to SSS Level 2, whereas the current topic is placed in SSS 1 Term 3. Review and correct the proposed year placement. WAEC equivalence remains unconfirmed.'),
+ ('ENG-X085','Reading Comprehension; Speaking and Listening','Printed pp. 6–7 (PDF pp. 7–8); MBSSE SSS Levels 2 and 3','Reading: interpret passage ideas, explain vocabulary in context and analyse information. Speaking/listening: pronounce words accurately, speak fluently, use context-appropriate vocabulary and discuss recorded audio.','partial','needs_revision','This topic combines two curriculum strands assigned to different SSS levels: reading comprehension in Level 2 and speaking/listening in Level 3. Split it into separate topics. MBSSE does not prescribe a term for these English strands.'),
+ ('ENG-003','Writing Practice and Summary','Printed pp. 5–6 (PDF pp. 6–7); MBSSE SSS Level 2','Identify topic and supporting sentences; organise paragraphs; develop introductions and conclusions; write for different purposes; identify relevant passage information and restate main points in the learner’s own words.','partial','pending','MBSSE places writing practice and summary in SSS Level 2, consistent with the current SSS 2 year. The term number in the platform remains provisional because the syllabus does not allocate these strands to a numbered term.'),
+ ('ENG-004','Writing Practice and Summary','Printed pp. 5–6 (PDF pp. 6–7); MBSSE SSS Level 2','Compose coherent non-fiction writing to inform, explain, describe, argue, persuade or advise; organise paragraphs using topic sentences, supporting detail and conclusions.','partial','needs_revision','MBSSE places this writing strand in SSS Level 2, while the current topic is placed in SSS 3 Term 1. Review the year placement and distinguish essay composition from the wider writing and summary outcomes.'),
+ ('ENG-EXT-01','Writing Practice and Summary','Printed pp. 5–6 (PDF pp. 6–7); MBSSE SSS Level 2','Use the structures and conventions of formal and informal letters; prepare speeches; apply appropriate audience, purpose, form and language conventions.','partial','needs_revision','MBSSE lists formal and informal letters and speech writing under SSS Level 2 writing practice. Current platform placement is SSS 3 Term 2. Review the proposed year placement; term allocation is not specified.'),
+ ('ENG-EXT-02','Vocabulary; Speaking and Listening','Printed pp. 2–3 and 7 (PDF pp. 3–4 and 8); MBSSE SSS Levels 1 and 3','Vocabulary: use word roots, prefixes/suffixes, synonyms/antonyms, idioms, figurative language and context-specific vocabulary. Speaking/listening: pronounce words accurately, speak fluently, use suitable vocabulary and discuss recorded audio.','partial','needs_revision','The topic combines vocabulary outcomes assigned to SSS Level 1 with speaking/listening outcomes assigned to SSS Level 3. Split into separate topics before confirming year and term placement.'),
+ ('MTH-005','Numbers and the Number System; Fractions, Decimals and Percentages','Printed pp. 3–4 (PDF pp. 4–5); Year 1 / Term 1','Explain and use integers, place value and directed numbers; apply the four operations and BIDMAS; identify primes, factors and multiples; convert and calculate with fractions, decimals and percentages, including percentage increase/decrease and profit/loss.','partial','pending','MBSSE places number operations and fractions/decimals/percentages in Year 1 Term 1, consistent with current SSS 1 Term 1. The topic title may not cover all ratio, proportion and rate outcomes in the same unit. WAEC equivalence remains unconfirmed.'),
+ ('MTH-006','Algebra; Algebraic Expressions and Equations','Printed pp. 8–11 (PDF pp. 9–12); Year 1 / Term 2','Collect like terms; expand and factorise algebraic expressions; solve linear equations and contextual word problems; solve quadratic equations by factorisation, completing the square or formula; solve simultaneous linear equations and selected linear–quadratic systems.','partial','pending','MBSSE places algebra and equations in Year 1 Term 2, consistent with current SSS 1 Term 2. Verify coverage against all algebra units and the WAEC specification.'),
+ ('MTH-X068','Indices and Standard Form; Logarithms','Printed pp. 2 and 7–8 (PDF pp. 3 and 8–9) for indices/standard form; printed pp. 30–31 (PDF pp. 31–32) for logarithms','Apply laws of indices and express numbers in standard form; relate logarithms to indices; apply logarithm laws and solve logarithmic problems/equations.','partial','needs_revision','MBSSE separates these strands: indices/standard form appear earlier in the SSS sequence, while logarithms are explicitly taught in Year 3 Term 1. Split this topic; current SSS 1 Term 3 is not a safe single placement.'),
+ ('MTH-X069','Quadratic Equations and Simultaneous Equations','Printed pp. 10–11 (PDF pp. 11–12); Year 1 / Term 2','Solve quadratic equations by factorisation, completing the square and formula methods; form equations from roots; solve pairs of simultaneous equations and contextual problems.','partial','needs_revision','MBSSE places quadratic and simultaneous equations in Year 1 Term 2, but platform placement is SSS 2 Term 1. Review year/term sequence and whether these units should be integrated with the existing SSS 1 Algebra topic.'),
+ ('MTH-007','Shape, Space and Measures; Trigonometry','Printed pp. 2 and 24–30 (PDF pp. 3 and 25–31); Year 2 / Term 3 sequence','Use geometric properties and constructions; solve problems involving angles, lines, triangles, polygons, circles, mensuration, Pythagoras’ theorem and trigonometric ratios.','partial','needs_revision','MBSSE groups the Year 2 geometry/shape-space-measure strand under Term 3. Current topic is SSS 2 Term 2. Review term placement and separate topics assigned to other levels or terms.'),
+ ('MTH-X071','Angles of Elevation and Depression; Bearings; Circle Theorems','Printed p. 2 (broad SSS sequence); Year 3 / Term 1 teaching sequence','Solve problems involving angles of elevation/depression and bearings; apply circle theorems to geometric problems.','partial','pending','MBSSE broad sequence lists bearings, angles of elevation/depression and circle theorems in the SSS 3 Term 1 column. This matches current SSS 3 Term 1 at broad-sequence level. Check detailed unit coverage and WAEC equivalence.'),
+ ('MTH-X086','Logical Reasoning','Printed pp. 2 and 31 (PDF pp. 3 and 32); Year 3 / Term 1','Identify true and false statements, construct statements and determine validity of an argument.','partial','needs_revision','MBSSE places logical reasoning in Year 3 Term 1, while current platform placement is SSS 3 Term 3. Review term sequence. The mathematical-modelling element needs separate evidence.')
+)
+update public.wassce_topic_syllabus_mappings m
+set reference_id=r.id,
+    syllabus_unit=e.syllabus_unit,
+    page_reference=e.page_reference,
+    official_learning_outcomes=e.official_learning_outcomes,
+    alignment_level=e.alignment_level,
+    review_status=e.review_status,
+    review_notes=e.review_notes,
+    updated_at=now()
+from evidence e
+join public.wassce_topics t on t.topic_code=e.topic_code
+join public.wassce_subjects s on s.id=t.subject_id
+join public.wassce_syllabus_references r on r.subject_id=s.id
+where m.topic_id=t.id;
