@@ -6,8 +6,8 @@ const KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const BUSINESS_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
 const db=window.supabase.createClient(SUPABASE_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id),esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let session=null,user=null,tab='overview',isInstructor=false,courses=[],lessons=[],sessions=[],assignments=[],enrolments=[],submissions=[],courseInstructors=[],quizzes=[],quizQuestions=[],quizAnswerKeys=[],quizAttempts=[],certificates=[];
-const tabs=[['overview','Overview'],['courses','Courses & fees'],['lessons','Lessons'],['sessions','Live classes'],['assignments','Assignments'],['enrolments','Student enrolments'],['submissions','Assignment review'],['quizzes','Online exams'],['instructors','Instructors'],['certificates','Certificates']];
+let session=null,user=null,tab='overview',isInstructor=false,courses=[],lessons=[],sessions=[],assignments=[],enrolments=[],submissions=[],courseInstructors=[],quizzes=[],quizQuestions=[],quizAnswerKeys=[],quizAttempts=[],certificates=[],resources=[];
+const tabs=[['overview','Overview'],['courses','Courses & fees'],['lessons','Lessons'],['sessions','Live classes'],['assignments','Assignments'],['enrolments','Student enrolments'],['submissions','Assignment review'],['quizzes','Online exams'],['instructors','Instructors'],['certificates','Certificates'],['resources','Resource library']];
 const fmt=n=>{try{return new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(n||0))}catch(_){return 'Le '+Number(n||0).toFixed(2)}};
 const slug=s=>String(s||'course').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,65)||'course';
 function notice(text,error){const e=$('adminMessage');e.textContent=text;e.classList.remove('hidden','error');if(error)e.classList.add('error')}
@@ -36,11 +36,12 @@ async function loadData(){
   db.from('academy_quiz_questions').select('*').eq('business_id',BUSINESS_ID).order('question_order'),
   db.from('academy_quiz_answer_keys').select('*').eq('business_id',BUSINESS_ID),
   db.from('academy_certificates').select('*').eq('business_id',BUSINESS_ID).order('issued_at',{ascending:false}),
-  db.from('academy_quiz_attempts').select('id,quiz_id,student_user_id,started_at,submitted_at,score,total_questions,score_percentage,passed').eq('business_id',BUSINESS_ID).order('started_at',{ascending:false})
+  db.from('academy_quiz_attempts').select('id,quiz_id,student_user_id,started_at,submitted_at,score,total_questions,score_percentage,passed').eq('business_id',BUSINESS_ID).order('started_at',{ascending:false}),
+  db.from('academy_resources').select('*').eq('business_id',BUSINESS_ID).order('created_at',{ascending:false})
  ]);
- for(const x of [a,b,c,d,e,f,g,h,i,j,k,l])if(x.error)throw x.error;
+ for(const x of [a,b,c,d,e,f,g,h,i,j,k,l,m])if(x.error)throw x.error;
  courses=a.data||[];lessons=b.data||[];sessions=c.data||[];assignments=d.data||[];enrolments=e.data||[];submissions=f.data||[];
- courseInstructors=g.data||[];quizzes=h.data||[];quizQuestions=i.data||[];quizAnswerKeys=j.data||[];certificates=k.data||[];quizAttempts=l.data||[];
+ courseInstructors=g.data||[];quizzes=h.data||[];quizQuestions=i.data||[];quizAnswerKeys=j.data||[];certificates=k.data||[];quizAttempts=l.data||[];resources=m.data||[];
 }
 function table(headers,rows){return '<div class="tablewrap"><table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+headers.length+'">No records yet.</td></tr>')+'</tbody></table></div>'}
 function courseName(id){const c=courses.find(x=>x.id===id);return c?c.title:'Course'}
@@ -91,11 +92,19 @@ function certificatesView(){
  const rows=certificates.map(c=>'<tr><td><b>'+esc(c.student_name)+'</b></td><td>'+esc(c.course_title)+'</td><td>'+esc(c.certificate_number)+'</td><td>'+esc(Number(c.score_percentage).toFixed(2))+'%</td><td>'+pill(c.status)+'</td><td><a class="btn" href="./academy-certificate.html?code='+encodeURIComponent(c.certificate_number)+'" target="_blank" rel="noopener">Verify / print</a></td></tr>').join('');
  return '<section class="panel"><h3>Completion certificates</h3><p class="sub">Issued only after every published lesson is completed, all published assignments are graded, every published quiz is passed, and the overall assessment score is at least 60%. These are Koroma Leone Tech course-completion certificates, not accredited academic degrees or diplomas.</p>'+table(['Student','Course','Certificate number','Score','Status','Document'],rows)+'</section>';
 }
+function resourcesView(){
+ const rows=resources.map(r=>{
+  const course=courses.find(c=>c.id===r.course_id);
+  const size=Number(r.file_size_bytes||0)<1048576?(Number(r.file_size_bytes||0)/1024).toFixed(1)+' KB':(Number(r.file_size_bytes||0)/1048576).toFixed(2)+' MB';
+  return '<tr><td><b>'+esc(course?.title||'Course')+'</b><br><small>'+esc(r.file_name)+'</small></td><td>'+esc(r.resource_type.replace('_',' '))+'</td><td>'+size+'</td><td>'+pill(r.is_published?'published':'draft')+'</td><td><div class="actions"><button class="btn" data-resource-state="'+esc(r.id)+'" data-next="'+(!r.is_published)+'">'+(r.is_published?'Unpublish':'Publish')+'</button><button class="btn warn" data-delete-resource="'+esc(r.id)+'">Delete</button></div></td></tr>';
+ }).join('');
+ return '<section class="panel"><h3>Upload course resource packs</h3><p class="sub">Select the eight ZIP packs downloaded from the Academy resource release. Each ZIP must be named with its exact course slug (for example, diploma-academic-writing-referencing.zip). Files are uploaded to a private bucket and remain unpublished until you review and publish them. Maximum file size: 25 MB each.</p><form id="resourceUploadForm"><div class="field"><label>Course ZIP packages</label><input type="file" name="packages" accept=".zip,application/zip,application/x-zip-compressed" multiple required></div><div class="field"><label>Resource description</label><input name="description" maxlength="240" value="Complete course pack: study notes, weekly practical worksheets, instructor presentation, editable project tracker and project starter files."></div><button class="btn primary" type="submit">Upload selected course packs</button></form></section><section class="panel"><h3>Private course resource register</h3><p class="sub">Publish only after checking the course pack. Students can download published files only while their course enrolment is active and their payment is verified or waived.</p>'+table(['Course and file','Type','Size','Status','Actions'],rows)+'</section>';
+}
 function render(){
- const visibleTabs=isInstructor?tabs.filter(t=>['overview','lessons','sessions','assignments','submissions','quizzes'].includes(t[0])):tabs;
+ const visibleTabs=isInstructor?tabs.filter(t=>['overview','lessons','sessions','assignments','submissions','quizzes','resources'].includes(t[0])):tabs;
  if(!visibleTabs.some(t=>t[0]===tab))tab='overview';
  $('tabs').innerHTML=visibleTabs.map(t=>'<button class="tab '+(tab===t[0]?'active':'')+'" data-tab="'+t[0]+'">'+t[1]+'</button>').join('');
- const views={overview:overview,courses:coursesView,lessons:lessonsView,sessions:sessionsView,assignments:assignmentsView,enrolments:enrolmentsView,submissions:submissionsView,quizzes:quizzesView,instructors:instructorsView,certificates:certificatesView};
+ const views={overview:overview,courses:coursesView,lessons:lessonsView,sessions:sessionsView,assignments:assignmentsView,enrolments:enrolmentsView,submissions:submissionsView,quizzes:quizzesView,instructors:instructorsView,certificates:certificatesView,resources:resourcesView};
  $('view').innerHTML=views[tab]();
 }
 async function refresh(){await loadData();render();hideNotice()}
@@ -114,6 +123,25 @@ $('view').addEventListener('click',async e=>{
   const l=e.target.closest('[data-lesson]');if(l){const {error}=await db.from('academy_lessons').update({is_published:l.dataset.next==='true',updated_at:new Date().toISOString()}).eq('id',l.dataset.lesson).eq('business_id',BUSINESS_ID);if(error)throw error;await refresh();return;}
   const v=e.target.closest('[data-verify]');if(v){const row=enrolments.find(x=>x.id===v.dataset.verify);if(!row||!window.confirm('Confirm that '+fmt(row.amount_due)+' has actually been received for '+row.student_name+'?'))return;const {error}=await db.from('academy_course_enrollments').update({amount_paid:row.amount_due,payment_status:'paid',enrollment_status:'active',verified_at:new Date().toISOString(),verified_by:user.id,updated_at:new Date().toISOString()}).eq('id',row.id).eq('business_id',BUSINESS_ID);if(error)throw error;await refresh();notice('Payment recorded as verified and learning access activated.');return;}
   const w=e.target.closest('[data-waive]');if(w){const row=enrolments.find(x=>x.id===w.dataset.waive);const note=window.prompt('Enter the reason for waiving this course fee:');if(!note||note.trim().length<4)return;const {error}=await db.from('academy_course_enrollments').update({payment_status:'waived',payment_note:'Waiver: '+note.trim(),enrollment_status:'active',verified_at:new Date().toISOString(),verified_by:user.id,updated_at:new Date().toISOString()}).eq('id',row.id).eq('business_id',BUSINESS_ID);if(error)throw error;await refresh();notice('Waived enrolment activated.');return;}
+  const resourceState=e.target.closest('[data-resource-state]');
+  if(resourceState){
+   const row=resources.find(r=>r.id===resourceState.dataset.resourceState);
+   if(!row)return;
+   const next=resourceState.dataset.next==='true';
+   if(next&&!window.confirm('Publish this course resource pack for active, paid or waived students?'))return;
+   if(!next&&!window.confirm('Unpublish this course resource pack? Students will lose access to new downloads.'))return;
+   const {error}=await db.from('academy_resources').update({is_published:next,updated_at:new Date().toISOString()}).eq('id',row.id).eq('business_id',BUSINESS_ID);
+   if(error)throw error;await refresh();notice(next?'Resource pack published.':'Resource pack unpublished.');return;
+  }
+  const deleteResource=e.target.closest('[data-delete-resource]');
+  if(deleteResource){
+   const row=resources.find(r=>r.id===deleteResource.dataset.deleteResource);
+   if(!row||!window.confirm('Permanently delete this resource pack and its stored file?'))return;
+   const {error:storageError}=await db.storage.from('academy-course-resources').remove([row.bucket_path]);
+   if(storageError)throw storageError;
+   const {error}=await db.from('academy_resources').delete().eq('id',row.id).eq('business_id',BUSINESS_ID);
+   if(error)throw error;await refresh();notice('Resource pack and stored file deleted.');return;
+  }
   const g=e.target.closest('[data-grade]');if(g){const row=submissions.find(x=>x.id===g.dataset.grade);const response=window.prompt('Submitted response:\n\n'+row.response_text+'\n\nEnter score (blank to cancel):',row.score==null?'':String(row.score));if(response===null||response.trim()==='')return;const score=Number(response);const a=assignments.find(x=>x.id===row.assignment_id);if(!Number.isFinite(score)||score<0||score>Number(a.max_score)){window.alert('Score must be between 0 and '+a.max_score);return;}const feedback=window.prompt('Feedback for the student (optional):',row.feedback||'')||'';const {error}=await db.from('academy_assignment_submissions').update({score,feedback,graded_at:new Date().toISOString(),graded_by:user.id}).eq('id',row.id).eq('business_id',BUSINESS_ID);if(error)throw error;await refresh();notice('Assignment graded.');return;}
  }catch(err){notice(err.message||'Action failed.',true)}
 });
@@ -127,6 +155,33 @@ $('view').addEventListener('submit',async ev=>{
   if(f.id==='questionForm'){const options=String(fd.get('options')||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const correct=Number(fd.get('correct_option'))-1;if(options.length<2||options.length>6)throw new Error('Enter between two and six answer options, one per line.');if(!Number.isInteger(correct)||correct<0||correct>=options.length)throw new Error('Choose a correct option that matches the entered options.');const {data:q,error}=await db.from('academy_quiz_questions').insert({business_id:BUSINESS_ID,quiz_id:fd.get('quiz_id'),question_text:String(fd.get('question_text')||'').trim(),options,question_order:quizQuestions.filter(x=>x.quiz_id===fd.get('quiz_id')).length+1}).select('id').single();if(error)throw error;const {error:keyError}=await db.from('academy_quiz_answer_keys').insert({business_id:BUSINESS_ID,question_id:q.id,correct_option:correct,explanation:String(fd.get('explanation')||'').trim()});if(keyError)throw keyError;await refresh();notice('Question and protected answer key saved.');return;}
   if(f.id==='instructorForm'){const uid=String(fd.get('instructor_user_id')||'').trim();if(!/^[0-9a-f-]{36}$/i.test(uid))throw new Error('Enter a valid Supabase Auth user UUID.');const payload={business_id:BUSINESS_ID,course_id:fd.get('course_id'),instructor_user_id:uid,instructor_name:String(fd.get('instructor_name')||'').trim(),instructor_email:String(fd.get('instructor_email')||'').trim().toLowerCase(),assigned_by:user.id};const {error}=await db.from('academy_course_instructors').insert(payload);if(error)throw error;await refresh();notice('Instructor assigned to the selected course.');return;}
   if(f.id==='assignmentForm'){const due=fd.get('due_at');await saveRow('academy_assignments',{business_id:BUSINESS_ID,course_id:fd.get('course_id'),title:String(fd.get('title')||'').trim(),instructions:String(fd.get('instructions')||''),due_at:due?new Date(due).toISOString():null,max_score:Number(fd.get('max_score')||100),is_published:!!fd.get('publish'),created_by:user.id});f.reset();return;}
+  if(f.id==='resourceUploadForm'){
+   const files=Array.from(fd.getAll('packages')).filter(file=>file&&file.size>0);
+   if(!files.length)throw new Error('Select at least one course ZIP package.');
+   const description=String(fd.get('description')||'').trim();
+   let uploaded=0,failed=[];
+   for(const file of files){
+    if(!/\.zip$/i.test(file.name)){failed.push(file.name+': not a ZIP file');continue;}
+    if(file.size>25*1024*1024){failed.push(file.name+': exceeds the 25 MB limit');continue;}
+    const fileSlug=file.name.replace(/\.zip$/i,'').toLowerCase();
+    const course=courses.find(c=>String(c.slug).toLowerCase()===fileSlug);
+    if(!course){failed.push(file.name+': filename does not match an assigned course slug');continue;}
+    const bucketPath=course.id+'/pack-'+Date.now()+'-'+file.name.toLowerCase().replace(/[^a-z0-9._-]+/g,'-');
+    const mime=file.type||'application/zip';
+    const {error:uploadError}=await db.storage.from('academy-course-resources').upload(bucketPath,file,{contentType:mime,upsert:false});
+    if(uploadError){failed.push(file.name+': '+uploadError.message);continue;}
+    const {error:metadataError}=await db.from('academy_resources').insert({
+     business_id:BUSINESS_ID,course_id:course.id,title:course.title+' - Complete Resource Pack',
+     resource_type:'full_bundle',description,file_name:file.name,bucket_path:bucketPath,
+     mime_type:mime,file_size_bytes:file.size,is_published:false,created_by:user.id
+    });
+    if(metadataError){await db.storage.from('academy-course-resources').remove([bucketPath]);failed.push(file.name+': '+metadataError.message);continue;}
+    uploaded++;
+   }
+   await refresh();
+   notice(uploaded+' course pack(s) uploaded privately as unpublished drafts.'+(failed.length?' Issues: '+failed.join(' | '):''));
+   f.reset();return;
+  }
  }catch(err){notice(err.message||'Could not save the record.',true)}
 });
 async function enter(s){session=s;user=s.user;await authorised();$('loginPanel').classList.add('hidden');$('dashboard').classList.remove('hidden');$('logout').classList.remove('hidden');$('dashboard').querySelector('.dashboardLabel')?.remove();const label=document.createElement('p');label.className='sub dashboardLabel';label.textContent=isInstructor?'Signed in as course instructor · access limited to assigned courses':'Owner / administrator workspace';$('dashboard').prepend(label);await refresh()}
