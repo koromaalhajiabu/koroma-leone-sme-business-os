@@ -102,7 +102,7 @@ async function submitActiveExam(automatic){
  const button=document.querySelector('[data-submit-active-exam]');if(button)button.disabled=true;
  const allInputs=[...document.querySelectorAll('[data-exam-answer]')];const inputs=allInputs.filter((el,index)=>allInputs.findIndex(x=>x.dataset.itemId===el.dataset.itemId)===index);
  try{
-  for(const el of inputs){
+  if(!automatic)for(const el of inputs){
    if(el.dataset.examAnswer==='objective'){
     const panel=el.closest('.exam-question'),checked=panel?.querySelector('input[data-exam-answer="objective"]:checked');
     const saved=await db.rpc('wassce_save_exam_response',{p_attempt_id:activeExam.attempt_id,p_item_id:el.dataset.itemId,p_selected_option:checked?Number(checked.value):null,p_written_response:null});if(saved.error)throw saved.error;
@@ -122,8 +122,15 @@ async function submitActiveExam(automatic){
   $('examLibraryContent').prepend(msg);
  }catch(e){activeExam.submitting=false;if(button)button.disabled=false;window.alert(e.message||'Could not submit the examination. Your active attempt remains available.');}
 }
+document.addEventListener('input',ev=>{
+ const el=ev.target.closest('[data-exam-answer="written"]');if(!el||!activeExam)return;
+ if(examSaveTimer)clearTimeout(examSaveTimer);
+ examSaveTimer=setTimeout(()=>{if(activeExam)saveExamAnswer(el);},700);
+});
 document.addEventListener('change',ev=>{
- const el=ev.target.closest('[data-exam-answer]');if(el&&activeExam)saveExamAnswer(el);
+ const el=ev.target.closest('[data-exam-answer]');if(!el||!activeExam)return;
+ if(examSaveTimer)clearTimeout(examSaveTimer);
+ if(el.dataset.examAnswer==='objective'||el.dataset.examAnswer==='written')saveExamAnswer(el);
 });
 
 const mockTimers={};
