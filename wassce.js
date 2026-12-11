@@ -80,7 +80,7 @@ function updateExamClock(){
  const left=Math.max(0,Math.floor((new Date(activeExam.deadline_at).getTime()-Date.now())/1000));
  const mm=String(Math.floor(left/60)).padStart(2,'0'),ss=String(left%60).padStart(2,'0');
  const clock=$('activeExamClock');if(clock)clock.textContent=mm+':'+ss;
- if(left===0&&activeExam&&!activeExam.submitting){activeExam.submitting=true;submitActiveExam(true);}
+ if(left===0&&activeExam&&!activeExam.submitting){submitActiveExam(true);}
 }
 async function saveExamAnswer(el){
  if(!activeExam||!el)return;
@@ -100,7 +100,7 @@ async function submitActiveExam(automatic){
  if(!activeExam||activeExam.submitting)return;
  activeExam.submitting=true;
  const button=document.querySelector('[data-submit-active-exam]');if(button)button.disabled=true;
- const inputs=[...document.querySelectorAll('[data-exam-answer]')];
+ const allInputs=[...document.querySelectorAll('[data-exam-answer]')];const inputs=allInputs.filter((el,index)=>allInputs.findIndex(x=>x.dataset.itemId===el.dataset.itemId)===index);
  try{
   for(const el of inputs){
    if(el.dataset.examAnswer==='objective'){
