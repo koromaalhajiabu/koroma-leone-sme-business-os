@@ -84,6 +84,15 @@ function learningAnalyticsView(){
   const latestAttempts=latestFor(attemptRows.filter(a=>a.student_user_id===e.student_user_id&&courseQuizIds.has(a.quiz_id)),'quiz_id','started_at');
   const passed=courseQuizzes.filter(q=>{const x=latestAttempts.get(q.id);return x&&x.submitted_at&&x.passed}).length;
   const submittedQuizCount=courseQuizzes.filter(q=>{const x=latestAttempts.get(q.id);return x&&x.submitted_at}).length;
+  let assessmentScore=0,assessmentMax=0;
+  courseAssignments.forEach(a=>{const x=latestSubs.get(a.id);if(x&&x.score!==null&&x.score!==undefined){assessmentScore+=Number(x.score);assessmentMax+=Number(a.max_score||0)}});
+  courseQuizzes.forEach(q=>{const x=latestAttempts.get(q.id);if(x&&x.submitted_at){assessmentScore+=Number(x.score||0);assessmentMax+=Number(x.total_questions||0)}});
+  const assessmentPct=assessmentMax?Math.round(assessmentScore/assessmentMax*10000)/100:0;
+  const allLessonsDone=lessonTotal>0&&completed===lessonTotal;
+  const allAssignmentsDone=courseAssignments.length===0||graded===courseAssignments.length;
+  const allQuizzesPassed=courseQuizzes.length===0||passed===courseQuizzes.length;
+  const certificateReady=allLessonsDone&&allAssignmentsDone&&allQuizzesPassed&&courseAssignments.length+courseQuizzes.length>0&&assessmentMax>0&&assessmentPct>=60;
+  const certificateIssued=certificates.some(c=>c.enrollment_id===e.id&&c.status==='valid');
   const activityDates=[
    ...progressRows.filter(p=>p.student_user_id===e.student_user_id&&lessonIds.has(p.lesson_id)).map(p=>p.completed_at),
    ...submittedRows.filter(s=>s.student_user_id===e.student_user_id&&courseAssignmentIds.has(s.assignment_id)).map(s=>s.submitted_at),
@@ -96,7 +105,7 @@ function learningAnalyticsView(){
   if(daysEnrolled>=7&&!lastActivity)issue='No learning activity for 7+ days';
   else if(daysEnrolled>=14&&pct<35)issue='Course progress is below 35%';
   else if(pendingGrade>0)issue='Instructor feedback is pending';
-  return {enrolment:e,course:courseName(e.course_id),completed,lessonTotal,pct,graded,assignmentTotal:courseAssignments.length,pendingGrade,passed,quizTotal:courseQuizzes.length,submittedQuizCount,lastActivity,daysEnrolled,issue};
+  return {enrolment:e,course:courseName(e.course_id),completed,lessonTotal,pct,graded,assignmentTotal:courseAssignments.length,pendingGrade,passed,quizTotal:courseQuizzes.length,submittedQuizCount,assessmentPct,certificateReady,certificateIssued,lastActivity,daysEnrolled,issue};
  });
  const avgCompletion=activeMetrics.length?Math.round(activeMetrics.reduce((n,x)=>n+x.pct,0)/activeMetrics.length):null;
  const markingQueue=submittedRows.filter(s=>s.score===null||s.score===undefined||!s.graded_at).length;
@@ -132,12 +141,12 @@ function learningAnalyticsView(){
  }).join('');
  return metrics+
   '<section class="panel"><div class="row"><div><h3>Course performance</h3><p class="sub">Progress is calculated from published lessons completed by active, paid or authorised-waived learners. Resource count includes published packs only.</p></div><span class="pill">'+courses.filter(c=>c.status==='published').length+' published courses</span></div>'+
-  '<div class="tablewrap"><table><thead><tr><th>Course</th><th>Active learners</th><th>Lessons</th><th>Average progress</th><th>Feedback pending</th><th>Published packs</th><th>Assessments</th></tr></thead><tbody>'+(courseRows||'<tr><td colspan="7">No published courses.</td></tr>')+'</tbody></table></div></section>'+
+  '<div class="tablewrap"><table><thead><tr><th>Course</th><th>Active learners</th><th>Lessons</th><th>Average progress</th><th>Feedback pending</th><th>Certificate-ready</th><th>Published packs</th><th>Assessments</th></tr></thead><tbody>'+(courseRows||'<tr><td colspan="8">No published courses.</td></tr>')+'</tbody></table></div></section>'+
   '<section class="panel"><h3>Learners needing attention</h3><p class="sub">Follow-up indicators are based on recorded learning activity. Newly enrolled learners are not flagged simply for having no progress yet.</p>'+
   '<div class="tablewrap"><table><thead><tr><th>Student</th><th>Course</th><th>Progress</th><th>Lessons</th><th>Follow-up reason</th><th>Last activity</th></tr></thead><tbody>'+(watchRows||'<tr><td colspan="6">No learners currently meet the follow-up thresholds.</td></tr>')+'</tbody></table></div></section>'+
   '<section class="panel"><h3>Recent assignment submissions</h3><p class="sub">The latest student submissions and grading status.</p>'+
   '<div class="tablewrap"><table><thead><tr><th>Student</th><th>Assignment</th><th>Course</th><th>Submitted</th><th>Result</th></tr></thead><tbody>'+(recentSubmissions||'<tr><td colspan="5">No assignment submissions recorded yet.</td></tr>')+'</tbody></table></div></section>'+
-  '<section class="panel"><h3>Analytics definitions</h3><p class="sub">Average progress is the arithmetic mean of active learners’ completed published lessons divided by each learner’s published lesson total. Quiz pass rate uses each student’s latest submitted attempt per quiz. Feedback pending counts submitted work that has not yet been graded. Learner follow-up flags use 7 days without activity or at least 14 days enrolled with progress below 35%.</p></section>';
+  '<section class="panel"><h3>Analytics definitions</h3><p class="sub">Average progress is the arithmetic mean of active learners’ completed published lessons divided by each learner’s published lesson total. Quiz pass rate uses each student’s latest submitted attempt per quiz. Certificate-ready counts exclude already-issued certificates and require all published lessons, graded assignments, passed quizzes and an overall assessment score of at least 60%. Feedback pending counts submitted work that has not yet been graded. Learner follow-up flags use 7 days without activity or at least 14 days enrolled with progress below 35%.</p></section>';
 }
 
 function coursesView(){
