@@ -921,6 +921,8 @@ html.club-manager-mode #businessToolsNav button[data-page="football-platform-hub
 #platformControlCentreNav[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="./overview-refresh.css?v=2">
+<link rel="stylesheet" href="./klt-visual-2027.css?v=2">
+<link rel="stylesheet" href="./education-hub.css?v=1">
 <style id="klt-ecommerce-admin-polish">
 .store-payment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .store-payment-option,.store-toggle-grid label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);font-size:12px;font-weight:700}
@@ -1431,25 +1433,7 @@ async function render(){
     const rows=(sale.items||[]).map(i=>'<tr><td>'+esc(i.name)+'</td><td>'+Number(i.quantity)+'</td><td>'+money(i.unitPrice)+'</td><td>'+money(Number(i.quantity)*Number(i.unitPrice))+'</td></tr>').join('');
     const w=window.open('','_blank','width=420,height=720');if(!w){toast('Allow pop-ups to print receipts');return}
     w.onload=()=>{try{w.focus();w.print()}catch(e){}};
-    w.document.write(`<!doctype html><html><head><title>${esc(sale.receipt)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:13px Arial;padding:18px;color:#111}h2,p{text-align:center;margin:4px}table{width:100%;border-collapse:collapse;margin:16px 0}td,th{padding:7px 3px;border-bottom:1px solid #ddd;text-align:left;font-size:11px}.right{text-align:right}.total{font-size:17px;font-weight:bold;text-align:right;margin-top:12px}.muted{text-align:center;color:#666;font-size:10px;margin-top:20px}/* WASSCE education hub — visible entry point from the SME OS overview */
-.klt-education-hub{margin:0 0 18px;padding:clamp(17px,2.2vw,24px);border:1px solid #e4e9f1;border-radius:18px;background:linear-gradient(125deg,#fff 0%,#f7faf8 62%,#fffaf0 100%);box-shadow:0 10px 28px rgba(18,34,57,.055)}
-.klt-education-hub-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:15px}
-.klt-education-kicker{font-size:9px;font-weight:900;letter-spacing:1.7px;color:#9a762c}
-.klt-education-hub h2{margin:6px 0 4px;font-size:clamp(18px,2vw,23px);letter-spacing:-.55px;color:#192b43}
-.klt-education-hub-head p{margin:0;max-width:680px;color:#758397;font-size:11px;line-height:1.65}
-.klt-education-mark{display:grid;place-items:center;flex:0 0 48px;height:48px;border-radius:15px;background:linear-gradient(145deg,#f5e5bc,#e3c575);font-size:22px}
-.klt-education-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.klt-education-card{min-width:0;display:flex;flex-direction:column;gap:11px;padding:14px;border:1px solid #e4e9ef;border-radius:13px;background:rgba(255,255,255,.92);text-decoration:none;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
-.klt-education-card:hover{transform:translateY(-2px);border-color:#d6bd83;box-shadow:0 10px 22px rgba(18,34,57,.075)}
-.klt-education-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#edf5ef;font-size:17px}
-.klt-education-card b{display:block;font-size:12px;color:#21344b;margin-bottom:4px}
-.klt-education-card small{display:block;font-size:10px;line-height:1.6;color:#78869a}
-.klt-education-card strong{margin-top:auto;font-size:10px;color:#176341}
-.klt-education-primary{border-color:#d8e6dc;background:linear-gradient(145deg,#f7fbf8,#fff)}
-.klt-education-footnote{margin:12px 0 0;color:#8a94a3;font-size:9px;line-height:1.55}
-@media(max-width:850px){.klt-education-grid{grid-template-columns:1fr 1fr}.klt-education-card:last-child{grid-column:1/-1}}
-@media(max-width:560px){.klt-education-grid{grid-template-columns:1fr}.klt-education-card:last-child{grid-column:auto}.klt-education-hub-head{align-items:flex-start}.klt-education-mark{flex-basis:40px;height:40px}}
-</style><link rel="stylesheet" href="./klt-visual-2027.css?v=2">
+    w.document.write(`<!doctype html><html><head><title>${esc(sale.receipt)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:13px Arial;padding:18px;color:#111}h2,p{text-align:center;margin:4px}table{width:100%;border-collapse:collapse;margin:16px 0}td,th{padding:7px 3px;border-bottom:1px solid #ddd;text-align:left;font-size:11px}.right{text-align:right}.total{font-size:17px;font-weight:bold;text-align:right;margin-top:12px}.muted{text-align:center;color:#666;font-size:10px;margin-top:20px}</style>
 </head><body><h2>${esc(state.business.name||'Koroma Leone Tech')}</h2><p>${esc(state.business.phone||'')}</p><p>${esc(state.business.email||'')}</p><p>${esc(state.business.address||'')}</p><p>${esc(state.business.taxId?'Tax / Reg: '+state.business.taxId:'')}</p><p>${esc(state.business.website||'')}</p><p>${esc(tr('SALES RECEIPT'))}</p><hr><p>${esc(tr('Receipt'))}: ${esc(sale.receipt)}</p><p>${esc(tr('Date'))}: ${esc(sale.date)}</p><p>${esc(tr('Customer'))}: ${esc(sale.customer||tr('Walk-in'))}</p><table><thead><tr><th>${esc(tr('Item'))}</th><th>${esc(tr('Qty'))}</th><th>${esc(tr('Price'))}</th><th>${esc(tr('Total'))}</th></tr></thead><tbody>${rows}</tbody></table><p class="right">${esc(tr('Subtotal'))}: ${money(sale.subtotal??sale.total)}</p><p class="right">${esc(tr('Discount'))}: ${money(sale.discount||0)}</p><p class="right">${esc(tr('Tax'))}: ${money(sale.tax||0)}</p><div class="total">${esc(tr('TOTAL'))}: ${money(sale.total)}</div><p>${esc(tr('Payment'))}: ${esc(tr(sale.payment||'Cash'))}</p><div class="muted">${esc(state.business.receiptFooter||tr('Thank you for shopping with us.'))}<br>Designed by Alhaji Abu Koroma</div>
 </body></html>`);
     w.document.close();
