@@ -1,5 +1,5 @@
 /* Koroma Leone SME OS — network-first application updates with offline fallback. */
-const CACHE_NAME='koroma-leone-sme-v553';
+const CACHE_NAME='koroma-leone-sme-v554';
 const APP_SHELL=[
   './',
   './index.html','./academy.html','./academy.js?v=6','./academy-admin.html','./academy-admin.js?v=7',
@@ -11,6 +11,7 @@ const APP_SHELL=[
   './business-module-profiles.js?v=5',
   './overview-refresh.css?v=2',
   './klt-visual-2027.css?v=2',
+  './education-hub.css?v=1',
   './install.html',
   './login-premium.css?v=3',
   './workspace-polish.css?v=4',
