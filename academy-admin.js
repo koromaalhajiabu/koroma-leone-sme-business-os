@@ -7,7 +7,7 @@ const BUSINESS_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
 const db=window.supabase.createClient(SUPABASE_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id),esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let session=null,user=null,tab='overview',isInstructor=false,courses=[],lessons=[],sessions=[],assignments=[],enrolments=[],submissions=[],courseInstructors=[],quizzes=[],quizQuestions=[],quizAnswerKeys=[],quizAttempts=[],certificates=[],resources=[],lessonProgress=[];
-const tabs=[['overview','Overview'],['analytics','Learning analytics'],['courses','Courses & fees'],['lessons','Lessons'],['sessions','Live classes'],['assignments','Assignments'],['enrolments','Student enrolments'],['submissions','Assignment review'],['quizzes','Online exams'],['instructors','Instructors'],['certificates','Certificates'],['resources','Resource library']];
+const tabs=[['overview','Overview'],['analytics','Learning analytics'],['content-audit','Content quality audit'],['courses','Courses & fees'],['lessons','Lessons'],['sessions','Live classes'],['assignments','Assignments'],['enrolments','Student enrolments'],['submissions','Assignment review'],['quizzes','Online exams'],['instructors','Instructors'],['certificates','Certificates'],['resources','Resource library']];
 const fmt=n=>{try{return new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(n||0))}catch(_){return 'Le '+Number(n||0).toFixed(2)}};
 const slug=s=>String(s||'course').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,65)||'course';
 function notice(text,error){const e=$('adminMessage');e.textContent=text;e.classList.remove('hidden','error');if(error)e.classList.add('error')}
@@ -190,6 +190,51 @@ function certificatesView(){
  const rows=certificates.map(c=>'<tr><td><b>'+esc(c.student_name)+'</b></td><td>'+esc(c.course_title)+'</td><td>'+esc(c.certificate_number)+'</td><td>'+esc(Number(c.score_percentage).toFixed(2))+'%</td><td>'+pill(c.status)+'</td><td><a class="btn" href="./academy-certificate.html?code='+encodeURIComponent(c.certificate_number)+'" target="_blank" rel="noopener">Verify / print</a></td></tr>').join('');
  return '<section class="panel"><h3>Completion certificates</h3><p class="sub">Issued only after every published lesson is completed, all published assignments are graded, every published quiz is passed, and the overall assessment score is at least 60%. These are Koroma Leone Tech course-completion certificates, not accredited academic degrees or diplomas.</p>'+table(['Student','Course','Certificate number','Score','Status','Document'],rows)+'</section>';
 }
+function contentQualityAuditView(){
+ if(isInstructor)return '<section class="panel"><h3>Content quality audit</h3><p class="sub">This audit is available to Academy administrators.</p></section>';
+ const published=courses.filter(c=>c.status==='published');
+ const checks=published.map(c=>{
+  const ls=lessons.filter(x=>x.course_id===c.id&&x.is_published);
+  const as=assignments.filter(x=>x.course_id===c.id&&x.is_published);
+  const qs=quizzes.filter(x=>x.course_id===c.id&&x.is_published);
+  const rs=resources.filter(x=>x.course_id===c.id&&x.is_published);
+  const courseIssues=[];
+  if(String(c.description||'').trim().length<80)courseIssues.push('Course description is too short or missing.');
+  if(String(c.learning_outcomes||'').trim().length<80)courseIssues.push('Learning outcomes are too short or missing.');
+  if(ls.length<6)courseIssues.push('Fewer than 6 published lessons; review course coverage.');
+  const thinLessons=ls.filter(x=>String(x.content||'').trim().length<120&&!safeUrl(x.video_url)&&!safeUrl(x.resource_url));
+  if(thinLessons.length)courseIssues.push(thinLessons.length+' published lesson(s) have little or no text and no valid HTTPS media/resource link.');
+  if(!as.length)courseIssues.push('No published assignment.');
+  const weakAssignments=as.filter(x=>String(x.instructions||'').trim().length<40||Number(x.max_score||0)<=0);
+  if(weakAssignments.length)courseIssues.push(weakAssignments.length+' published assignment(s) need clearer instructions or a positive maximum score.');
+  if(!qs.length)courseIssues.push('No published quiz.');
+  const quizIssues=[];
+  qs.forEach(q=>{
+   const qItems=quizQuestions.filter(x=>x.quiz_id===q.id);
+   const keyed=qItems.filter(x=>quizAnswerKeys.some(k=>k.question_id===x.id));
+   if(qItems.length<5)quizIssues.push(q.title+': only '+qItems.length+' question(s); review whether this is enough assessment coverage.');
+   if(qItems.length===0||keyed.length!==qItems.length)quizIssues.push(q.title+': '+(qItems.length-keyed.length)+' question(s) missing answer keys.');
+  });
+  courseIssues.push(...quizIssues);
+  if(!rs.length)courseIssues.push('No published downloadable resource pack.');
+  const weakResources=rs.filter(x=>!String(x.title||'').trim()||String(x.description||'').trim().length<30||!String(x.file_name||'').trim()||!String(x.bucket_path||'').trim()||Number(x.file_size_bytes||0)<=0||String(x.mime_type||'')!=='application/zip');
+  if(weakResources.length)courseIssues.push(weakResources.length+' resource record(s) have incomplete metadata or unexpected file type.');
+  const passed=6-(courseIssues.length?1:0);
+  return {course:c,lessons:ls,assignments:as,quizzes:qs,resources:rs,issues:courseIssues,thinLessons:thinLessons.length,questionCount:qs.reduce((n,q)=>n+quizQuestions.filter(x=>x.quiz_id===q.id).length,0),answerKeyCount:qs.reduce((n,q)=>n+quizQuestions.filter(x=>x.quiz_id===q.id&&quizAnswerKeys.some(k=>k.question_id===x.id)).length,0)};
+ });
+ const issueCourses=checks.filter(x=>x.issues.length);
+ const lessonCount=checks.reduce((n,x)=>n+x.lessons.length,0);
+ const questionCount=checks.reduce((n,x)=>n+x.questionCount,0);
+ const answerKeyCount=checks.reduce((n,x)=>n+x.answerKeyCount,0);
+ const totalQuizzes=checks.reduce((n,x)=>n+x.quizzes.length,0);
+ const packCount=checks.reduce((n,x)=>n+x.resources.length,0);
+ const rows=checks.map(x=>'<tr><td><b>'+esc(x.course.title)+'</b><br><small>'+esc(x.course.study_level||'')+'</small></td><td>'+x.lessons.length+'</td><td>'+x.assignments.length+'</td><td>'+x.quizzes.length+'</td><td>'+x.questionCount+' / '+x.answerKeyCount+'</td><td>'+x.resources.length+'</td><td><span class="pill '+(x.issues.length?'pending':'')+'">'+(x.issues.length?x.issues.length+' review item(s)':'Structural checks passed')+'</span><ul style="margin:7px 0 0;padding-left:16px">'+(x.issues.length?x.issues.map(i=>'<li>'+esc(i)+'</li>').join(''):'<li>No structural gaps detected by these checks.</li>')+'</ul></td></tr>').join('');
+ return '<div class="stats"><div class="stat"><small>Published courses audited</small><b>'+published.length+'</b></div><div class="stat"><small>Published lessons</small><b>'+lessonCount+'</b></div><div class="stat"><small>Quiz questions / answer keys</small><b>'+questionCount+' / '+answerKeyCount+'</b></div><div class="stat"><small>Courses needing review</small><b>'+issueCourses.length+'</b></div></div>'+
+ '<section class="panel"><div class="row"><div><h3>Automated course-content audit</h3><p class="sub">Checks course descriptions and outcomes, published lesson coverage, assignment instructions and scoring, quiz question/answer-key coverage, and resource-pack metadata. This is a structural completeness check, not an academic accreditation or subject-matter review.</p></div><span class="pill">'+(published.length?'Audit generated':'No published courses')+'</span></div>'+
+ '<div class="actions"><button class="btn" id="refreshContentAudit">Refresh audit</button></div>'+
+ (published.length?'<div class="tablewrap"><table><thead><tr><th>Course</th><th>Lessons</th><th>Assignments</th><th>Quizzes</th><th>Questions / keys</th><th>Resource packs</th><th>Findings</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="sub">There are no published courses to audit.</p>')+'</section>'+
+ '<section class="panel"><h3>Interpretation and review limits</h3><p class="sub">The audit can detect missing records and weak metadata. It cannot determine whether explanations are factually correct, whether the teaching sequence is pedagogically sound, whether a quiz question is valid, or whether a ZIP actually contains every promised PDF, worksheet, presentation and project file. Those require instructor review of the actual materials.</p><p class="sub">A quiz with fewer than five questions is flagged for review, not automatically failed; the appropriate number depends on the learning objective and assessment design. No course is automatically unpublished or changed by this audit.</p><p class="sub">Current totals: '+totalQuizzes+' published quizzes, '+questionCount+' questions, '+answerKeyCount+' answer keys and '+packCount+' published resource-pack records.</p></section>';
+}
 function resourcesView(){
  const rows=resources.map(r=>{
   const course=courses.find(c=>c.id===r.course_id);
@@ -202,7 +247,7 @@ function render(){
  const visibleTabs=isInstructor?tabs.filter(t=>['overview','lessons','sessions','assignments','submissions','quizzes','resources'].includes(t[0])):tabs;
  if(!visibleTabs.some(t=>t[0]===tab))tab='overview';
  $('tabs').innerHTML=visibleTabs.map(t=>'<button class="tab '+(tab===t[0]?'active':'')+'" data-tab="'+t[0]+'">'+t[1]+'</button>').join('');
- const views={overview:overview,analytics:learningAnalyticsView,courses:coursesView,lessons:lessonsView,sessions:sessionsView,assignments:assignmentsView,enrolments:enrolmentsView,submissions:submissionsView,quizzes:quizzesView,instructors:instructorsView,certificates:certificatesView,resources:resourcesView};
+ const views={overview:overview,analytics:learningAnalyticsView,'content-audit':contentQualityAuditView,courses:coursesView,lessons:lessonsView,sessions:sessionsView,assignments:assignmentsView,enrolments:enrolmentsView,submissions:submissionsView,quizzes:quizzesView,instructors:instructorsView,certificates:certificatesView,resources:resourcesView};
  $('view').innerHTML=views[tab]();
 }
 async function refresh(){await loadData();render();hideNotice()}
@@ -219,7 +264,7 @@ async function publishFirstReadyLesson(courseId){
 }
 function resetCourseEditor(){const f=$('courseForm');if(!f)return;f.reset();f.elements.course_id.value='';$('courseFormHeading').textContent='Create course';$('courseSaveButton').textContent='Save course';}
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;render()}});
-$('view').addEventListener('click',e=>{if(e.target.closest('#resetCourseForm'))resetCourseEditor()});
+$('view').addEventListener('click',e=>{if(e.target.closest('#resetCourseForm'))resetCourseEditor();if(e.target.closest('#refreshContentAudit')){refresh().then(()=>{tab='content-audit';render();notice('Course quality audit refreshed. No course content or publication status was changed.');}).catch(err=>notice(err.message,true));}});
 $('view').addEventListener('click',async e=>{
  try{
   const lessonEdit=e.target.closest('[data-edit-lesson]');if(lessonEdit){const row=lessons.find(x=>x.id===lessonEdit.dataset.editLesson);if(!row)return;tab='lessons';render();const form=$('lessonForm');form.elements.lesson_id.value=row.id;form.elements.course_id.value=row.course_id;form.elements.title.value=row.title;form.elements.content_type.value=row.content_type;form.elements.lesson_order.value=row.lesson_order;form.elements.content.value=row.content||'';form.elements.video_url.value=row.video_url||'';form.elements.resource_url.value=row.resource_url||'';form.elements.publish.checked=!!row.is_published;$('lessonFormHeading').textContent='Edit lesson content';$('lessonSaveButton').textContent='Update lesson';form.scrollIntoView({behavior:'smooth',block:'start'});return;}
