@@ -62,6 +62,9 @@ Deno.serve(async (req: Request) => {
   }
 
   const eventType = clean(payload.event_type ?? record.event_type ?? "website_enquiry", 40);
+  if (eventType === "email_verified" && recipient !== clean(record.email, 254).toLowerCase()) {
+    return new Response("Verified-account email must be sent to the verified account address", { status: 403 });
+  }
   let subject: string;
   let bodyText: string;
   if (eventType === "account_registration") {
