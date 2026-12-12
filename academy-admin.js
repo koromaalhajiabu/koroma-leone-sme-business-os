@@ -98,7 +98,7 @@ function learningAnalyticsView(){
   else if(pendingGrade>0)issue='Instructor feedback is pending';
   return {enrolment:e,course:courseName(e.course_id),completed,lessonTotal,pct,graded,assignmentTotal:courseAssignments.length,pendingGrade,passed,quizTotal:courseQuizzes.length,submittedQuizCount,lastActivity,daysEnrolled,issue};
  });
- const avgCompletion=activeMetrics.length?Math.round(activeMetrics.reduce((n,x)=>n+x.pct,0)/activeMetrics.length):0;
+ const avgCompletion=activeMetrics.length?Math.round(activeMetrics.reduce((n,x)=>n+x.pct,0)/activeMetrics.length):null;
  const markingQueue=submittedRows.filter(s=>s.score===null||s.score===undefined||!s.graded_at).length;
  const latestQuizAttempts=[];
  const attemptKey=new Map();
@@ -107,15 +107,15 @@ function learningAnalyticsView(){
   if(!attemptKey.has(key))attemptKey.set(key,a);
  });
  attemptKey.forEach(a=>{if(a.submitted_at)latestQuizAttempts.push(a)});
- const passRate=latestQuizAttempts.length?Math.round(latestQuizAttempts.filter(a=>a.passed).length/latestQuizAttempts.length*100):0;
+ const passRate=latestQuizAttempts.length?Math.round(latestQuizAttempts.filter(a=>a.passed).length/latestQuizAttempts.length*100):null;
  const metrics='<div class="stats">'+
   '<div class="stat"><small>Active learners</small><b>'+active.length+'</b></div>'+
-  '<div class="stat"><small>Average lesson completion</small><b>'+avgCompletion+'%</b></div>'+
+  '<div class="stat"><small>Average lesson completion</small><b>'+(avgCompletion===null?'—':avgCompletion+'%')+'</b></div>'+
   '<div class="stat"><small>Submissions awaiting grading</small><b>'+markingQueue+'</b></div>'+
-  '<div class="stat"><small>Latest-attempt quiz pass rate</small><b>'+passRate+'%</b></div></div>';
+  '<div class="stat"><small>Latest-attempt quiz pass rate</small><b>'+(passRate===null?'—':passRate+'%')+'</b></div></div>'+(active.length?'':'<section class="panel"><h3>Waiting for the first learner</h3><p class="sub">There are no active, paid or authorised-waived enrolments yet. Student progress, course completion and quiz pass-rate indicators will populate as learners enrol and begin studying.</p></section>');
  const courseRows=courses.filter(c=>c.status==='published').map(c=>{
   const group=activeMetrics.filter(x=>x.enrolment.course_id===c.id);
-  const average=group.length?Math.round(group.reduce((n,x)=>n+x.pct,0)/group.length):0;
+  const average=group.length?Math.round(group.reduce((n,x)=>n+x.pct,0)/group.length):null;
   const todo=group.reduce((n,x)=>n+x.pendingGrade,0);
   const lessonCount=publishedLessons.filter(l=>l.course_id===c.id).length;
   const assignmentCount=publishedAssignments.filter(a=>a.course_id===c.id).length;
