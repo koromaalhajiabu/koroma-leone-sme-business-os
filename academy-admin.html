@@ -20,6 +20,7 @@ main{width:min(1200px,calc(100% - 30px));margin:20px auto 50px}
 .tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #edf1ed;font-size:10px;vertical-align:top}th{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted)}td small{color:var(--muted)}.pill{display:inline-block;background:#eaf4ec;color:#285d3e;border-radius:99px;padding:4px 7px;font-size:9px;font-weight:850}.pill.pending{background:#fff2de;color:#865c14}.pill.bad{background:#ffedeb;color:#9c3129}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
 @media(max-width:780px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:540px){main{width:calc(100% - 20px);margin-top:12px}.hero{padding:18px}.hero h1{font-size:22px}.formgrid{grid-template-columns:1fr}.full{grid-column:auto}.stats{gap:7px}.stat{padding:11px}.stat b{font-size:19px}header{padding:0 11px}}
+.analytics-track{display:inline-block;vertical-align:middle;width:85px;height:7px;border-radius:99px;background:#e7eee9;overflow:hidden;margin-right:6px}.analytics-track span{display:block;height:100%;background:#176347;border-radius:99px}.analytics-note{font-size:10px;color:var(--muted)}
 </style></head>
 <body>
 <header><a class="brand" href="./academy.html"><img src="./icons/koroma-leone-tech-crest.svg" alt=""><span><b>KOROMA LEONE TECH</b><small>Digital Academy · Administration</small></span></a><div class="actions"><a class="btn" href="./academy.html">Student website</a><a class="btn" href="./academy-instructor.html">Instructor workspace</a><button class="btn hidden" id="logout">Sign out</button></div></header>
@@ -28,5 +29,5 @@ main{width:min(1200px,calc(100% - 30px));margin:20px auto 50px}
 <section class="login" id="loginPanel"><h2>Administrator sign in</h2><p>Use your authorised Koroma Leone Tech owner, administrator, manager or assigned course-instructor account.</p><form id="loginForm"><div class="field"><label>Email</label><input name="email" type="email" required autocomplete="username"></div><div class="field"><label>Password</label><input name="password" type="password" required autocomplete="current-password"></div><button class="btn primary" type="submit" id="loginButton">Sign in securely</button></form><div class="message hidden" id="loginMessage"></div></section>
 <section id="dashboard" class="hidden"><div id="adminMessage" class="message hidden"></div><nav class="tabs" id="tabs"></nav><div id="view"></div></section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./academy-admin.js?v=7"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./academy-admin.js?v=8"></script>
 </body></html>
