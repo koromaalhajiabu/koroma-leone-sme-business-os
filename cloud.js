@@ -280,7 +280,7 @@
       <div id="wlDevStats" class="dev-meta"></div>
       <section id="wlDevEnquiries" style="margin:14px 0;padding:15px;border:1px solid #52647c;border-radius:14px;background:#192e47;color:#fff">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-          <div><strong style="color:#f0d28b;font-size:13px">PUBLIC WEBSITE ENQUIRIES</strong><div class="dev-meta">Private customer enquiry management · Developer account only</div></div>
+          <div><strong style="color:#f0d28b;font-size:13px">KOROMA LEONE TECH · WEBSITE ENQUIRIES</strong><div class="dev-meta">Messages submitted through the platform website. Account registrations are listed separately. Organisation names below are exactly what the sender supplied; they do not change the platform brand.</div></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="wlDevEnquiriesExport" type="button">Export CSV</button><button id="wlDevEnquiriesRefresh" type="button">Refresh enquiries</button></div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0" class="wl-enquiry-metrics">
@@ -447,15 +447,19 @@
     devNav.setAttribute('aria-label', 'Developer console sections');
     devNav.innerHTML = [
       ['wlDevOwnerCommand','Overview'],
+      ['wlDevEnquiries','Enquiries'],
+      ['wlDevCustomerRegistrationPanel','Account signups'],
       ['wlDevApplicationsSection','Applications'],
       ['wlDevBusinesses','Workspaces'],
       ['wlDevAccounts','Accounts'],
       ['wlDevRoleManager','Access'],
+      ['wlDevRegistrationLimitManager','Registration limits'],
       ['wlDevAccountInvitePanel','Staff'],
       ['wlOwnerBillingSection','Billing'],
       ['wlDevLeagueManager','Football'],
-      ['wlDevAlertSettingsPanel','Alerts'],
-      ['wlDevGlobalControlPanel','Controls']
+      ['wlDevAlertSettingsPanel','Email alerts'],
+      ['wlDevGlobalControlPanel','Platform controls'],
+      ['wlDevDeletions','Recovery']
     ].map(([target,label]) => '<button type="button" data-dev-nav="' + target + '">' + label + '</button>').join('');
     const commandTools = document.createElement('section');
     commandTools.className = 'wl-dev-command-tools';
@@ -1368,7 +1372,6 @@
     host.textContent='Loading website enquiries…';
     const {data,error}=await client.from('website_enquiries')
       .select('id,full_name,organisation,email,phone,interest,message,status,priority,internal_notes,activity_log,follow_up_at,created_at,updated_at')
-      .eq('source','koroma_leone_tech_public_website')
       .order('created_at',{ascending:false})
       .limit(100);
     if(error){
