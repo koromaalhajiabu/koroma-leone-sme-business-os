@@ -41,10 +41,7 @@ Deno.serve(async (req: Request) => {
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   if (diff !== 0) return new Response("Webhook secret does not match", { status: 401 });
 
-  // These are the account's public email addresses, not credentials.
   const user = "koromaalhajiabu0@gmail.com";
-  const recipient = "koromaalhajiabu0@gmail.com";
-  // Keep the Gmail App Password exclusively in Supabase Function Secrets.
   const password = (Deno.env.get("GMAIL_APP_PASSWORD") ?? "").replace(/\s/g, "");
   if (!password) return new Response("GMAIL_APP_PASSWORD is not configured", { status: 500 });
 
@@ -59,6 +56,11 @@ Deno.serve(async (req: Request) => {
   const record = rawRecord && typeof rawRecord === "object" && !Array.isArray(rawRecord)
     ? rawRecord as Record<string, unknown>
     : payload;
+  const recipient = clean(record.recipient ?? "koromaalhajiabu0@gmail.com", 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+    return new Response("A valid notification recipient is required", { status: 400 });
+  }
+
   const eventType = clean(payload.event_type ?? record.event_type ?? "website_enquiry", 40);
   let subject: string;
   let bodyText: string;
@@ -70,6 +72,22 @@ Deno.serve(async (req: Request) => {
       "Name: " + (clean(record.full_name, 160) || "(not provided)"),
       "Email: " + clean(record.email, 254),
       "Registered at: " + clean(record.registered_at, 80),
+    ].join("\r\n");
+  } else if (eventType === "email_verified") {
+    const fullName = clean(record.full_name, 160);
+    subject = "Your Koroma Leone Tech account is verified";
+    bodyText = [
+      "Hello " + (fullName || "there") + ",",
+      "",
+      "Your email address has been successfully verified.",
+      "You can now sign in to Koroma Leone Tech SME Business OS using this email address.",
+      "",
+      "If your account needs any additional workspace review or setup, the next step will be shown inside your account.",
+      "",
+      "If you did not create this account, please contact Koroma Leone Tech.",
+      "",
+      "Koroma Leone Tech",
+      "https://koromaalhajiabu.github.io/koroma-leone-sme-business-os/",
     ].join("\r\n");
   } else {
     const fields = [
@@ -85,6 +103,7 @@ Deno.serve(async (req: Request) => {
     bodyText = "A new enquiry was submitted on the Koroma Leone Tech website.\r\n\r\n" +
       fields.map(([k, v]) => k + ": " + v).join("\r\n") + "\r\n\r\nMessage:\r\n" + message;
   }
+
   const encodedSubject = "=?UTF-8?B?" + btoa(unescape(encodeURIComponent(subject))) + "?=";
   const safeBody = bodyText.replace(/(^|\r\n)\./g, "$1..");
   let conn: Deno.TlsConn | null = null;
@@ -113,7 +132,7 @@ Deno.serve(async (req: Request) => {
     await writeAll(conn, "QUIT\r\n");
     return new Response(JSON.stringify({ ok: true, message: "Accepted by Gmail SMTP" }), { status: 200, headers: { "Content-Type": "application/json" } });
   } catch (error) {
-    console.error("Enquiry email delivery failed:", error instanceof Error ? error.message : "unknown error");
+    console.error("Notification email delivery failed:", error instanceof Error ? error.message : "unknown error");
     return new Response(JSON.stringify({ ok: false, error: "Email delivery failed. Check Gmail SMTP settings and function logs." }), { status: 502, headers: { "Content-Type": "application/json" } });
   } finally { try { conn?.close(); } catch { /* ignore */ } }
 });
