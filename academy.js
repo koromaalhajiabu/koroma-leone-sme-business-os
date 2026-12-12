@@ -101,8 +101,8 @@ async function loadCourseLearning(enrolment){
  const overdueAssignments=assignmentList.filter(a=>a.due_at&&new Date(a.due_at).getTime()<Date.now()&&!latestSubmissions.has(a.id)).length;
  const quizzesToAttempt=quizList.filter(q=>{const x=latestAttempts.get(q.id);return !x||!x.passed}).length;
  const allLessonsDone=lessonList.length>0&&completedLessons===lessonList.length;
- const allAssignmentsGraded=assignmentList.length>0&&gradedAssignments===assignmentList.length;
- const allQuizzesPassed=quizList.length>0&&passedQuizzes===quizList.length;
+ const allAssignmentsGraded=assignmentList.length===0||gradedAssignments===assignmentList.length;
+ const allQuizzesPassed=quizList.length===0||passedQuizzes===quizList.length;
  let assessmentScore=0,assessmentMax=0;
  assignmentList.forEach(a=>{const x=latestSubmissions.get(a.id);if(x&&x.score!==null&&x.score!==undefined){assessmentScore+=Number(x.score);assessmentMax+=Number(a.max_score||0)}});
  quizList.forEach(q=>{const x=latestAttempts.get(q.id);if(x&&x.submitted_at){assessmentScore+=Number(x.score||0);assessmentMax+=Number(x.total_questions||0)}});
