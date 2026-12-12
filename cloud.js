@@ -385,6 +385,12 @@
         <button id="wlDevAlertSave" type="button">Save alert settings</button>
         <button id="wlDevAlertRefresh" type="button">Refresh</button>
         <div id="wlDevAlertStatus" class="dev-meta" style="margin-top:6px">Loading alert settings…</div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid #47634f">
+          <h4 style="margin:0 0 8px;color:#d5f2dc">NOTIFICATION DELIVERY MONITOR</h4>
+          <div id="wlDevNotificationSummary" class="dev-meta">Loading delivery statistics…</div>
+          <button id="wlDevNotificationRefresh" type="button">Refresh delivery status</button>
+          <div id="wlDevNotificationRecent" class="dev-meta" style="margin-top:8px">Recent delivery attempts will appear here.</div>
+        </div>
       </div>
       <div id="wlDevCustomerRegistrationPanel" style="display:block;visibility:visible;margin:14px 0;padding:14px;border:2px solid #d6ad57;border-radius:12px;background:#192a43;color:#fff;position:relative;z-index:2"><h3 style="margin:0 0 8px;color:#f0d28b;font-size:16px">NEW CUSTOMER REGISTRATIONS</h3><div style="color:#bac6d8;font-size:11px;margin-bottom:8px">New platform accounts and their email addresses appear here.</div><button id="wlDevRegistrationsRefresh" type="button">Refresh customer registrations</button><div id="wlDevRegistrations" class="dev-meta" style="display:block;visibility:visible;min-height:28px">Customer registration notifications load after developer verification.</div></div>
       <section class="dev-role-manager" id="wlDevRoleManager">
@@ -619,6 +625,7 @@
     $('wlDevBusinessRegistrationsRefresh').onclick = loadDeveloperBusinessRegistrations;
     $('wlDevAlertSave').onclick = saveDeveloperAlertSettings;
     $('wlDevAlertRefresh').onclick = loadDeveloperAlertSettings;
+    $('wlDevNotificationRefresh').onclick = loadDeveloperNotificationSummary;
     $('wlDevDeletionRefresh').onclick = loadDeveloperDeletionRequests;
     $('wlSignOut').onclick = async () => { await client.auth.signOut(); session = null; activeBusiness = null; $('wlDeveloperBox').hidden = true; showSignedOut(); };
     $('wlCreateBusiness').onclick = createBusiness;
@@ -1743,7 +1750,32 @@
       $('wlDevAlertEmail').value = row.alert_email || '';
       $('wlDevAlertEnabled').value = row.alerts_enabled === false ? 'false' : 'true';
     }
-    host.textContent = 'Alert delivery depends on the configured notification provider. Check the notification status if an alert does not arrive.';
+    host.textContent = 'Registration alerts go to the private developer address. Customer notifications remain scoped to each account.';
+    await loadDeveloperNotificationSummary();
+  }
+
+  async function loadDeveloperNotificationSummary() {
+    const summary = $('wlDevNotificationSummary'), recent = $('wlDevNotificationRecent');
+    if (!summary || !session || session.user.email?.toLowerCase() !== 'koromaalhajiabu0@gmail.com') return;
+    summary.textContent = 'Loading delivery statistics…';
+    const {data,error} = await client.rpc('get_notification_operations_summary');
+    if (error) { summary.textContent = 'Delivery monitor unavailable: ' + error.message; return; }
+    const totals = data?.totals || {};
+    summary.innerHTML = [
+      ['Queued',totals.queued],['Processing',totals.processing],['Sent',totals.sent],['Failed',totals.failed],
+      ['Provider accepted',totals.accepted],['Delivered',totals.delivered],['Bounced',totals.bounced],['Undelivered',totals.undelivered]
+    ].map(([label,value]) => '<span style="display:inline-block;margin:3px 8px 3px 0;padding:5px 8px;border:1px solid #47634f;border-radius:7px">' + label + ': <b>' + Number(value || 0) + '</b></span>').join('');
+    const rows = Array.isArray(data?.recent) ? data.recent : [];
+    recent.innerHTML = rows.length ? rows.map(row =>
+      '<div style="padding:7px 0;border-top:1px solid #47634f">' +
+      '<b>' + String(row.channel || 'channel').replace(/[&<>"]/g,'') + '</b> · ' +
+      String(row.status || 'unknown').replace(/[&<>"]/g,'') + ' / ' +
+      String(row.delivery_status || 'pending').replace(/[&<>"]/g,'') +
+      ' · ' + String(row.destination_hint || '') +
+      ' · ' + Number(row.attempt_count || 0) + ' attempt(s)' +
+      (row.last_error ? '<div style="color:#f3b9b9">Issue: ' + String(row.last_error).replace(/[&<>"]/g,'') + '</div>' : '') +
+      '<small style="display:block;color:#bac6d8">' + (row.created_at ? new Date(row.created_at).toLocaleString() : '') + '</small></div>'
+    ).join('') : 'No outbound notification attempts are recorded yet.';
   }
 
   async function saveDeveloperAlertSettings() {
