@@ -6,8 +6,8 @@ const KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const BUSINESS_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
 const db=window.supabase.createClient(SUPABASE_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id),esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let session=null,user=null,tab='overview',isInstructor=false,courses=[],lessons=[],sessions=[],assignments=[],enrolments=[],submissions=[],courseInstructors=[],quizzes=[],quizQuestions=[],quizAnswerKeys=[],quizAttempts=[],certificates=[],resources=[];
-const tabs=[['overview','Overview'],['courses','Courses & fees'],['lessons','Lessons'],['sessions','Live classes'],['assignments','Assignments'],['enrolments','Student enrolments'],['submissions','Assignment review'],['quizzes','Online exams'],['instructors','Instructors'],['certificates','Certificates'],['resources','Resource library']];
+let session=null,user=null,tab='overview',isInstructor=false,courses=[],lessons=[],sessions=[],assignments=[],enrolments=[],submissions=[],courseInstructors=[],quizzes=[],quizQuestions=[],quizAnswerKeys=[],quizAttempts=[],certificates=[],resources=[],lessonProgress=[];
+const tabs=[['overview','Overview'],['analytics','Learning analytics'],['courses','Courses & fees'],['lessons','Lessons'],['sessions','Live classes'],['assignments','Assignments'],['enrolments','Student enrolments'],['submissions','Assignment review'],['quizzes','Online exams'],['instructors','Instructors'],['certificates','Certificates'],['resources','Resource library']];
 const fmt=n=>{try{return new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(n||0))}catch(_){return 'Le '+Number(n||0).toFixed(2)}};
 const slug=s=>String(s||'course').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,65)||'course';
 function notice(text,error){const e=$('adminMessage');e.textContent=text;e.classList.remove('hidden','error');if(error)e.classList.add('error')}
@@ -24,7 +24,7 @@ async function authorised(){
  isInstructor=true;
 }
 async function loadData(){
- const [a,b,c,d,e,f,g,h,i,j,k,l,m]=await Promise.all([
+ const [a,b,c,d,e,f,g,h,i,j,k,l,m,n]=await Promise.all([
   db.from('academy_courses').select('*').eq('business_id',BUSINESS_ID).order('created_at',{ascending:false}),
   db.from('academy_lessons').select('*').eq('business_id',BUSINESS_ID).order('created_at',{ascending:false}),
   db.from('academy_live_sessions').select('*').eq('business_id',BUSINESS_ID).order('starts_at',{ascending:false}),
@@ -37,11 +37,12 @@ async function loadData(){
   db.from('academy_quiz_answer_keys').select('*').eq('business_id',BUSINESS_ID),
   db.from('academy_certificates').select('*').eq('business_id',BUSINESS_ID).order('issued_at',{ascending:false}),
   db.from('academy_quiz_attempts').select('id,quiz_id,student_user_id,started_at,submitted_at,score,total_questions,score_percentage,passed').eq('business_id',BUSINESS_ID).order('started_at',{ascending:false}),
-  db.from('academy_resources').select('*').eq('business_id',BUSINESS_ID).order('created_at',{ascending:false})
+  db.from('academy_resources').select('*').eq('business_id',BUSINESS_ID).order('created_at',{ascending:false}),
+  db.from('academy_lesson_progress').select('lesson_id,student_user_id,completed_at').eq('business_id',BUSINESS_ID).order('completed_at',{ascending:false})
  ]);
- for(const x of [a,b,c,d,e,f,g,h,i,j,k,l,m])if(x.error)throw x.error;
+ for(const x of [a,b,c,d,e,f,g,h,i,j,k,l,m,n])if(x.error)throw x.error;
  courses=a.data||[];lessons=b.data||[];sessions=c.data||[];assignments=d.data||[];enrolments=e.data||[];submissions=f.data||[];
- courseInstructors=g.data||[];quizzes=h.data||[];quizQuestions=i.data||[];quizAnswerKeys=j.data||[];certificates=k.data||[];quizAttempts=l.data||[];resources=m.data||[];
+ courseInstructors=g.data||[];quizzes=h.data||[];quizQuestions=i.data||[];quizAnswerKeys=j.data||[];certificates=k.data||[];quizAttempts=l.data||[];resources=m.data||[];lessonProgress=n.data||[];
 }
 function table(headers,rows){return '<div class="tablewrap"><table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+headers.length+'">No records yet.</td></tr>')+'</tbody></table></div>'}
 function courseName(id){const c=courses.find(x=>x.id===id);return c?c.title:'Course'}
@@ -49,8 +50,96 @@ function pill(value){const v=String(value||'');return '<span class="pill '+(['su
 function overview(){
  if(isInstructor)return '<div class="stats"><div class="stat"><small>Assigned courses</small><b>'+courses.length+'</b></div><div class="stat"><small>Lessons</small><b>'+lessons.length+'</b></div><div class="stat"><small>Assignments</small><b>'+assignments.length+'</b></div><div class="stat"><small>Quizzes</small><b>'+quizzes.length+'</b></div></div><section class="panel"><h3>Instructor workspace</h3><p class="sub">Manage learning materials, assignments, timed quizzes, live classes and assignment feedback for the courses assigned to you. Student payment and business administration controls are not available here.</p><div class="actions"><button class="btn primary" data-tab="lessons">Build a lesson</button><button class="btn" data-tab="quizzes">Manage examinations</button><button class="btn" data-tab="submissions">Review submissions</button></div></section>';
  const paid=enrolments.reduce((n,x)=>n+Number(x.amount_paid||0),0),due=enrolments.reduce((n,x)=>n+Math.max(0,Number(x.amount_due||0)-Number(x.amount_paid||0)),0);
- return '<div class="stats"><div class="stat"><small>Published courses</small><b>'+courses.filter(x=>x.status==='published').length+'</b></div><div class="stat"><small>Active learners</small><b>'+enrolments.filter(x=>x.enrollment_status==='active').length+'</b></div><div class="stat"><small>Verified receipts recorded</small><b>'+fmt(paid)+'</b></div><div class="stat"><small>Outstanding course fees</small><b>'+fmt(due)+'</b></div></div><section class="panel"><h3>Academy control centre</h3><p class="sub">Publish courses, build lessons, schedule online classes, issue assignments and manage enrolments. Payment totals include only amounts manually verified and recorded by authorised academy staff.</p><div class="actions"><button class="btn primary" data-tab="courses">Create a course</button><button class="btn" data-tab="enrolments">Review student payments</button></div></section>'+table(['Latest student','Course','Amount due','Payment','Enrolment'],enrolments.slice(0,8).map(x=>'<tr><td><b>'+esc(x.student_name)+'</b><br><small>'+esc(x.student_email)+'</small></td><td>'+esc(courseName(x.course_id))+'</td><td>'+fmt(x.amount_due)+'</td><td>'+pill(x.payment_status)+'</td><td>'+pill(x.enrollment_status)+'</td></tr>').join(''));
+ return '<div class="stats"><div class="stat"><small>Published courses</small><b>'+courses.filter(x=>x.status==='published').length+'</b></div><div class="stat"><small>Active learners</small><b>'+enrolments.filter(x=>x.enrollment_status==='active').length+'</b></div><div class="stat"><small>Verified receipts recorded</small><b>'+fmt(paid)+'</b></div><div class="stat"><small>Outstanding course fees</small><b>'+fmt(due)+'</b></div></div><section class="panel"><h3>Academy control centre</h3><p class="sub">Publish courses, build lessons, schedule online classes, issue assignments and manage enrolments. Payment totals include only amounts manually verified and recorded by authorised academy staff.</p><div class="actions"><button class="btn primary" data-tab="analytics">Open learning analytics</button><button class="btn" data-tab="courses">Create a course</button><button class="btn" data-tab="enrolments">Review student payments</button></div></section>'+table(['Latest student','Course','Amount due','Payment','Enrolment'],enrolments.slice(0,8).map(x=>'<tr><td><b>'+esc(x.student_name)+'</b><br><small>'+esc(x.student_email)+'</small></td><td>'+esc(courseName(x.course_id))+'</td><td>'+fmt(x.amount_due)+'</td><td>'+pill(x.payment_status)+'</td><td>'+pill(x.enrollment_status)+'</td></tr>').join(''));
 }
+function learningAnalyticsView(){
+ if(isInstructor)return '<section class="panel"><h3>Learning analytics</h3><p class="sub">This dashboard is available to Academy administrators. Instructors continue to see the submissions and quiz results for their assigned courses.</p></section>';
+ const active=enrolments.filter(e=>e.enrollment_status==='active'&&['paid','waived'].includes(e.payment_status));
+ const day=86400000,now=Date.now();
+ const progressRows=lessonProgress||[];
+ const submittedRows=submissions||[];
+ const attemptRows=quizAttempts||[];
+ const publishedLessons=lessons.filter(l=>l.is_published);
+ const publishedAssignments=assignments.filter(a=>a.is_published);
+ const publishedQuizzes=quizzes.filter(q=>q.is_published);
+ const latestFor=(rows,key,dateField)=>{
+  const sorted=rows.slice().sort((a,b)=>new Date(b[dateField]||0)-new Date(a[dateField]||0));
+  const map=new Map();
+  sorted.forEach(row=>{if(!map.has(row[key]))map.set(row[key],row)});
+  return map;
+ };
+ const activeMetrics=active.map(e=>{
+  const courseLessons=publishedLessons.filter(l=>l.course_id===e.course_id);
+  const lessonIds=new Set(courseLessons.map(l=>l.id));
+  const done=new Set(progressRows.filter(p=>p.student_user_id===e.student_user_id&&lessonIds.has(p.lesson_id)).map(p=>p.lesson_id));
+  const completed=done.size,lessonTotal=courseLessons.length;
+  const pct=lessonTotal?Math.round(completed/lessonTotal*100):0;
+  const courseAssignments=publishedAssignments.filter(a=>a.course_id===e.course_id);
+  const courseAssignmentIds=new Set(courseAssignments.map(a=>a.id));
+  const latestSubs=latestFor(submittedRows.filter(s=>s.student_user_id===e.student_user_id&&courseAssignmentIds.has(s.assignment_id)),'assignment_id','submitted_at');
+  const graded=courseAssignments.filter(a=>{const x=latestSubs.get(a.id);return x&&x.score!==null&&x.score!==undefined}).length;
+  const pendingGrade=courseAssignments.filter(a=>{const x=latestSubs.get(a.id);return x&&((x.score===null||x.score===undefined)||!x.graded_at)}).length;
+  const courseQuizzes=publishedQuizzes.filter(q=>q.course_id===e.course_id);
+  const courseQuizIds=new Set(courseQuizzes.map(q=>q.id));
+  const latestAttempts=latestFor(attemptRows.filter(a=>a.student_user_id===e.student_user_id&&courseQuizIds.has(a.quiz_id)),'quiz_id','started_at');
+  const passed=courseQuizzes.filter(q=>{const x=latestAttempts.get(q.id);return x&&x.submitted_at&&x.passed}).length;
+  const submittedQuizCount=courseQuizzes.filter(q=>{const x=latestAttempts.get(q.id);return x&&x.submitted_at}).length;
+  const activityDates=[
+   ...progressRows.filter(p=>p.student_user_id===e.student_user_id&&lessonIds.has(p.lesson_id)).map(p=>p.completed_at),
+   ...submittedRows.filter(s=>s.student_user_id===e.student_user_id&&courseAssignmentIds.has(s.assignment_id)).map(s=>s.submitted_at),
+   ...attemptRows.filter(a=>a.student_user_id===e.student_user_id&&courseQuizIds.has(a.quiz_id)).map(a=>a.started_at)
+  ].filter(Boolean).map(v=>new Date(v).getTime()).filter(Number.isFinite);
+  const lastActivity=activityDates.length?Math.max(...activityDates):null;
+  const enrolledAt=new Date(e.requested_at||e.created_at||now).getTime();
+  const daysEnrolled=Math.max(0,Math.floor((now-enrolledAt)/day));
+  let issue='';
+  if(daysEnrolled>=7&&!lastActivity)issue='No learning activity for 7+ days';
+  else if(daysEnrolled>=14&&pct<35)issue='Course progress is below 35%';
+  else if(pendingGrade>0)issue='Instructor feedback is pending';
+  return {enrolment:e,course:courseName(e.course_id),completed,lessonTotal,pct,graded,assignmentTotal:courseAssignments.length,pendingGrade,passed,quizTotal:courseQuizzes.length,submittedQuizCount,lastActivity,daysEnrolled,issue};
+ });
+ const avgCompletion=activeMetrics.length?Math.round(activeMetrics.reduce((n,x)=>n+x.pct,0)/activeMetrics.length):0;
+ const markingQueue=submittedRows.filter(s=>s.score===null||s.score===undefined||!s.graded_at).length;
+ const latestQuizAttempts=[];
+ const attemptKey=new Map();
+ attemptRows.slice().sort((a,b)=>new Date(b.started_at||0)-new Date(a.started_at||0)).forEach(a=>{
+  const key=a.student_user_id+'|'+a.quiz_id;
+  if(!attemptKey.has(key))attemptKey.set(key,a);
+ });
+ attemptKey.forEach(a=>{if(a.submitted_at)latestQuizAttempts.push(a)});
+ const passRate=latestQuizAttempts.length?Math.round(latestQuizAttempts.filter(a=>a.passed).length/latestQuizAttempts.length*100):0;
+ const metrics='<div class="stats">'+
+  '<div class="stat"><small>Active learners</small><b>'+active.length+'</b></div>'+
+  '<div class="stat"><small>Average lesson completion</small><b>'+avgCompletion+'%</b></div>'+
+  '<div class="stat"><small>Submissions awaiting grading</small><b>'+markingQueue+'</b></div>'+
+  '<div class="stat"><small>Latest-attempt quiz pass rate</small><b>'+passRate+'%</b></div></div>';
+ const courseRows=courses.filter(c=>c.status==='published').map(c=>{
+  const group=activeMetrics.filter(x=>x.enrolment.course_id===c.id);
+  const average=group.length?Math.round(group.reduce((n,x)=>n+x.pct,0)/group.length):0;
+  const todo=group.reduce((n,x)=>n+x.pendingGrade,0);
+  const lessonCount=publishedLessons.filter(l=>l.course_id===c.id).length;
+  const assignmentCount=publishedAssignments.filter(a=>a.course_id===c.id).length;
+  const quizCount=publishedQuizzes.filter(q=>q.course_id===c.id).length;
+  const publishedResourceCount=resources.filter(r=>r.course_id===c.id&&r.is_published).length;
+  return '<tr><td><b>'+esc(c.title)+'</b><br><small>'+esc(c.study_level||'')+'</small></td><td>'+group.length+'</td><td>'+lessonCount+'</td><td><div class="analytics-track"><span style="width:'+average+'%"></span></div><b>'+average+'%</b></td><td>'+todo+'</td><td>'+publishedResourceCount+'</td><td>'+assignmentCount+' / '+quizCount+'</td></tr>';
+ }).join('');
+ const watch=activeMetrics.filter(x=>x.issue).sort((a,b)=>a.pct-b.pct||b.daysEnrolled-a.daysEnrolled).slice(0,20);
+ const watchRows=watch.map(x=>'<tr><td><b>'+esc(x.enrolment.student_name)+'</b><br><small>'+esc(x.enrolment.student_email)+'</small></td><td>'+esc(x.course)+'</td><td>'+x.pct+'%</td><td>'+x.completed+' / '+x.lessonTotal+'</td><td>'+esc(x.issue)+'</td><td>'+(x.lastActivity?esc(new Date(x.lastActivity).toLocaleDateString()):'No activity recorded')+'</td></tr>').join('');
+ const recentSubmissions=submittedRows.slice().sort((a,b)=>new Date(b.submitted_at||0)-new Date(a.submitted_at||0)).slice(0,12).map(s=>{
+  const a=assignments.find(x=>x.id===s.assignment_id)||{};
+  const e=enrolments.find(x=>x.student_user_id===s.student_user_id&&x.course_id===a.course_id);
+  return '<tr><td>'+esc(e?.student_name||s.student_user_id.slice(0,8))+'</td><td>'+esc(a.title||'Assignment')+'</td><td>'+esc(courseName(a.course_id))+'</td><td>'+esc(new Date(s.submitted_at).toLocaleDateString())+'</td><td>'+(s.score===null||s.score===undefined?'Awaiting grade':esc(s.score)+' / '+esc(a.max_score||''))+'</td></tr>';
+ }).join('');
+ return metrics+
+  '<section class="panel"><div class="row"><div><h3>Course performance</h3><p class="sub">Progress is calculated from published lessons completed by active, paid or authorised-waived learners. Resource count includes published packs only.</p></div><span class="pill">'+courses.filter(c=>c.status==='published').length+' published courses</span></div>'+
+  '<div class="tablewrap"><table><thead><tr><th>Course</th><th>Active learners</th><th>Lessons</th><th>Average progress</th><th>Feedback pending</th><th>Published packs</th><th>Assessments</th></tr></thead><tbody>'+(courseRows||'<tr><td colspan="7">No published courses.</td></tr>')+'</tbody></table></div></section>'+
+  '<section class="panel"><h3>Learners needing attention</h3><p class="sub">Follow-up indicators are based on recorded learning activity. Newly enrolled learners are not flagged simply for having no progress yet.</p>'+
+  '<div class="tablewrap"><table><thead><tr><th>Student</th><th>Course</th><th>Progress</th><th>Lessons</th><th>Follow-up reason</th><th>Last activity</th></tr></thead><tbody>'+(watchRows||'<tr><td colspan="6">No learners currently meet the follow-up thresholds.</td></tr>')+'</tbody></table></div></section>'+
+  '<section class="panel"><h3>Recent assignment submissions</h3><p class="sub">The latest student submissions and grading status.</p>'+
+  '<div class="tablewrap"><table><thead><tr><th>Student</th><th>Assignment</th><th>Course</th><th>Submitted</th><th>Result</th></tr></thead><tbody>'+(recentSubmissions||'<tr><td colspan="5">No assignment submissions recorded yet.</td></tr>')+'</tbody></table></div></section>'+
+  '<section class="panel"><h3>Analytics definitions</h3><p class="sub">Average progress is the arithmetic mean of active learners’ completed published lessons divided by each learner’s published lesson total. Quiz pass rate uses each student’s latest submitted attempt per quiz. Feedback pending counts submitted work that has not yet been graded. Learner follow-up flags use 7 days without activity or at least 14 days enrolled with progress below 35%.</p></section>';
+}
+
 function coursesView(){
  const rows=courses.map(c=>'<tr><td><b>'+esc(c.title)+'</b><br><small>'+esc(c.category)+' · '+c.duration_weeks+' weeks</small><p class="sub">'+esc(c.description)+'</p><small><b>Outcomes:</b> '+esc(c.learning_outcomes)+'</small></td><td>'+esc(c.study_level.replace('_support','').replace('bachelors',"Bachelor's").replace('masters',"Master's"))+'</td><td>'+fmt(c.price)+'</td><td>'+pill(c.status)+'</td><td><div class="actions"><button class="btn" data-edit-course="'+esc(c.id)+'">Edit details & fee</button><button class="btn" data-course="'+esc(c.id)+'" data-next="'+(c.status==='published'?'archived':'published')+'">'+(c.status==='published'?'Archive':'Publish')+'</button></div></td></tr>').join('');
  return '<section class="panel"><h3 id="courseFormHeading">Create course</h3><p class="sub">Offer academic support, tutoring, exam preparation and professional skills courses. These are supplementary learning services, not awarded degrees or diplomas. Course fee changes apply to new enrolments; existing enrolment balances remain unchanged. Publish only after pricing and lesson content have been reviewed.</p><form id="courseForm"><input type="hidden" name="course_id"><div class="formgrid"><div class="field"><label>Course name</label><input name="title" required minlength="3" maxlength="160"></div><div class="field"><label>Category</label><input name="category" value="Academic support" required></div><div class="field"><label>Learning level</label><select name="study_level"><option value="diploma_support">Diploma-level support</option><option value="bachelors_support">Bachelor&#39;s-level support</option><option value="masters_support">Master&#39;s-level support</option><option value="professional">Professional skills</option></select></div><div class="field"><label>Delivery mode</label><select name="delivery_mode"><option value="blended">Blended</option><option value="live">Live classes</option><option value="self_paced">Self-paced</option></select></div><div class="field"><label>Course fee (SLE)</label><input name="price" type="number" min="0" step=".01" value="0" required></div><div class="field"><label>Duration in weeks</label><input name="duration_weeks" type="number" min="1" max="104" value="4" required></div><div class="field full"><label>Description</label><textarea name="description" required></textarea></div><div class="field full"><label>Learning outcomes</label><textarea name="learning_outcomes"></textarea></div></div><label class="check"><input type="checkbox" name="publish"> Publish immediately</label><div class="actions"><button class="btn primary" id="courseSaveButton" type="submit">Save course</button><button class="btn" type="button" id="resetCourseForm">Clear form</button></div></form></section><section class="panel"><h3>Course catalogue and programme outlines</h3>'+table(['Course','Level','Fee','Status','Action'],rows)+'</section>';
@@ -104,7 +193,7 @@ function render(){
  const visibleTabs=isInstructor?tabs.filter(t=>['overview','lessons','sessions','assignments','submissions','quizzes','resources'].includes(t[0])):tabs;
  if(!visibleTabs.some(t=>t[0]===tab))tab='overview';
  $('tabs').innerHTML=visibleTabs.map(t=>'<button class="tab '+(tab===t[0]?'active':'')+'" data-tab="'+t[0]+'">'+t[1]+'</button>').join('');
- const views={overview:overview,courses:coursesView,lessons:lessonsView,sessions:sessionsView,assignments:assignmentsView,enrolments:enrolmentsView,submissions:submissionsView,quizzes:quizzesView,instructors:instructorsView,certificates:certificatesView,resources:resourcesView};
+ const views={overview:overview,analytics:learningAnalyticsView,courses:coursesView,lessons:lessonsView,sessions:sessionsView,assignments:assignmentsView,enrolments:enrolmentsView,submissions:submissionsView,quizzes:quizzesView,instructors:instructorsView,certificates:certificatesView,resources:resourcesView};
  $('view').innerHTML=views[tab]();
 }
 async function refresh(){await loadData();render();hideNotice()}
