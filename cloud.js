@@ -705,7 +705,7 @@
       );
       if (result.error) { say(result.error.message); return; }
       if (signUp && !result.data.session) {
-        say('Your account has been created. Open the Koroma Leone Tech confirmation email and confirm your address. The confirmation link returns you to the platform, so you do not need to sign in again.');
+        say('Your account has been created. Open the Koroma Leone Tech confirmation email and confirm your address. We will then send a separate email confirming that your account is verified. The confirmation link returns you to the platform, so you do not need to sign in again. If you cannot find the email, check your spam or junk folder.');
         return;
       }
       session = result.data.session;
