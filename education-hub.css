@@ -1,0 +1,139 @@
+/* Koroma Leone Tech — Education Centre card layout.
+   Dashboard-only styling. All existing destinations and access rules remain unchanged. */
+#view .klt-education-hub {
+  margin: 0 0 18px;
+  padding: clamp(17px, 2.2vw, 24px);
+  border: 1px solid #e4e9f1;
+  border-radius: 18px;
+  background: linear-gradient(125deg, #fff 0%, #f7faf8 62%, #fffaf0 100%);
+  box-shadow: 0 10px 28px rgba(18, 34, 57, .055);
+}
+#view .klt-education-hub-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 15px;
+}
+#view .klt-education-kicker {
+  display: block;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1.7px;
+  color: #9a762c;
+}
+#view .klt-education-hub h2 {
+  margin: 6px 0 4px;
+  font-size: clamp(18px, 2vw, 23px);
+  letter-spacing: -.55px;
+  line-height: 1.2;
+  color: #192b43;
+}
+#view .klt-education-hub-head p {
+  margin: 0;
+  max-width: 680px;
+  color: #758397;
+  font-size: 11px;
+  line-height: 1.65;
+}
+#view .klt-education-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: linear-gradient(145deg, #f5e5bc, #e3c575);
+  font-size: 22px;
+}
+#view .klt-education-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+#view a.klt-education-card,
+#view a.klt-education-card:link,
+#view a.klt-education-card:visited {
+  min-width: 0;
+  min-height: 145px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid #e4e9ef;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .96);
+  color: #21344b;
+  text-decoration: none !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+#view a.klt-education-card:hover,
+#view a.klt-education-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: #d6bd83;
+  box-shadow: 0 10px 22px rgba(18, 34, 57, .075);
+  text-decoration: none !important;
+}
+#view .klt-education-card > span:nth-child(2) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+#view .klt-education-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 10px;
+  background: #edf5ef;
+  font-size: 17px;
+}
+#view .klt-education-card b {
+  display: block;
+  margin-bottom: 4px;
+  color: #21344b;
+  font-size: 12px;
+  line-height: 1.45;
+}
+#view .klt-education-card small {
+  display: block;
+  color: #78869a;
+  font-size: 10px;
+  line-height: 1.6;
+}
+#view .klt-education-card strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: auto;
+  color: #176341;
+  font-size: 10px;
+  line-height: 1.4;
+}
+#view .klt-education-card.klt-education-primary {
+  border-color: #d8e6dc;
+  background: linear-gradient(145deg, #f7fbf8, #fff);
+}
+#view .klt-education-footnote {
+  margin: 12px 0 0;
+  color: #8a94a3;
+  font-size: 9px;
+  line-height: 1.55;
+}
+@media (max-width: 850px) {
+  #view .klt-education-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view .klt-education-card:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  #view .klt-education-grid { grid-template-columns: 1fr; }
+  #view .klt-education-card,
+  #view .klt-education-card:last-child { min-height: 0; grid-column: auto; }
+  #view .klt-education-hub-head { align-items: flex-start; }
+  #view .klt-education-mark { flex-basis: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #view a.klt-education-card { transition: none; }
+}
