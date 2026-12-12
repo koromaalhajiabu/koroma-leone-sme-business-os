@@ -1341,7 +1341,7 @@
     host.innerHTML=rows.length?rows.map(item=>{
       const index=developerEnquiryRows.findIndex(x=>x.id===item.id);
       const contact=[item.email,item.phone].filter(Boolean).join(' · ');
-      const detail=[item.organisation,item.interest].filter(Boolean).join(' · ');
+      const detail=[item.organisation?'Organisation supplied: '+item.organisation:'',item.interest?'Enquiry type: '+item.interest:''].filter(Boolean).join(' · ');
       const isDue=item.follow_up_at&&new Date(item.follow_up_at).getTime()<=now&&!['Closed','Replied'].includes(String(item.status||'New'));
       const options=['New','In Progress','Replied','Qualified','Converted','Closed'].map(status=>'<option value="'+status+'" '+((item.status||'New')===status?'selected':'')+'>'+status+'</option>').join('');
       const priorityOptions=['Low','Medium','High'].map(priority=>'<option value="'+priority+'" '+((item.priority||'Medium')===priority?'selected':'')+'>'+priority+'</option>').join('');
