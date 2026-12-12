@@ -6,7 +6,7 @@ const SUPABASE_KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 const BUSINESS_ID='50b69fb6-688c-4f28-8755-12cb5c34dc77';
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id),esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let session=null,registerMode=false,courses=[],myEnrollments=[],quizTimers=new Map();
+let session=null,registerMode=false,courses=[],myEnrollments=[],quizTimers=new Map(),learningSnapshots=[];
 const levelLabel=v=>({diploma_support:'Diploma support',bachelors_support:"Bachelor's support",masters_support:"Master's support",professional:'Professional skills'})[v]||v;
 const fmt=n=>{try{return new Intl.NumberFormat('en-SL',{style:'currency',currency:'SLE',maximumFractionDigits:2}).format(Number(n||0))}catch(_){return 'Le '+Number(n||0).toFixed(2)}};
 function notice(id,text,error){const el=$(id);el.textContent=text;el.classList.remove('hidden','error');if(error)el.classList.add('error')}
@@ -36,7 +36,8 @@ function renderLearning(data){
  myEnrollments=data||[];
  const active=myEnrollments.filter(x=>x.enrollment_status==='active').length;
  const paid=myEnrollments.filter(x=>['paid','waived'].includes(x.payment_status)).length;
- $('studentStats').innerHTML='<div class="stat"><small>My enrolments</small><b>'+myEnrollments.length+'</b></div><div class="stat"><small>Active learning</small><b>'+active+'</b></div><div class="stat"><small>Payment verified</small><b>'+paid+'</b></div>';
+ $('studentStats').innerHTML='<div class="stat"><small>My enrolments</small><b>'+myEnrollments.length+'</b></div><div class="stat"><small>Active learning</small><b>'+active+'</b></div><div class="stat"><small>Payment verified</small><b>'+paid+'</b></div><div class="stat"><small>Lesson completion</small><b>Loading</b></div>';
+ $('learningSummary').innerHTML='<div class="student-learning-summary muted">Your course progress and assessment summary will appear here after your active courses load.</div>';
  $('myCourses').innerHTML=myEnrollments.length?myEnrollments.map(e=>{
  const c=courses.find(x=>x.id===e.course_id)||{};
  let html='<section class="learning-course"><div class="row"><div><span class="tag">'+esc(levelLabel(c.study_level||''))+'</span><h3>'+esc(c.title||'Course enrolment')+'</h3></div><span class="tag">'+esc(e.enrollment_status)+' · '+esc(e.payment_status)+'</span></div><p class="muted">Course fee: '+fmt(e.amount_due)+' · Paid: '+fmt(e.amount_paid)+'</p>';
@@ -50,27 +51,65 @@ function renderLearning(data){
  return html+'</section>';
  }).join(''):'<div class="panel">You do not have any course enrolments yet. Explore the course catalogue above.</div>';
 }
+function renderStudentLearningOverview(snapshots){
+ const rows=(snapshots||[]).filter(Boolean);
+ const totalLessons=rows.reduce((n,x)=>n+x.lessonTotal,0);
+ const completedLessons=rows.reduce((n,x)=>n+x.completedLessons,0);
+ const overall=totalLessons?Math.round(completedLessons/totalLessons*100):0;
+ const assignments=rows.reduce((n,x)=>n+x.assignmentTotal,0);
+ const graded=rows.reduce((n,x)=>n+x.gradedAssignments,0);
+ const quizzes=rows.reduce((n,x)=>n+x.quizTotal,0);
+ const passed=rows.reduce((n,x)=>n+x.passedQuizzes,0);
+ const pending=rows.reduce((n,x)=>n+x.pendingAssignments,0);
+ $('studentStats').innerHTML='<div class="stat"><small>My enrolments</small><b>'+myEnrollments.length+'</b></div><div class="stat"><small>Active learning</small><b>'+rows.length+'</b></div><div class="stat"><small>Overall lesson completion</small><b>'+overall+'%</b></div><div class="stat"><small>Assignments awaiting grading</small><b>'+pending+'</b></div>';
+ $('learningSummary').innerHTML=rows.length
+  ?'<section class="student-learning-summary"><div class="row"><div><h3>Learning progress at a glance</h3><p class="muted">Your current progress across all active courses.</p></div><span class="tag">'+overall+'% overall</span></div><div class="learning-summary-grid"><div><small>Lessons completed</small><b>'+completedLessons+' / '+totalLessons+'</b></div><div><small>Assignments graded</small><b>'+graded+' / '+assignments+'</b></div><div><small>Quizzes passed</small><b>'+passed+' / '+quizzes+'</b></div><div><small>Courses in progress</small><b>'+rows.filter(x=>x.completionPct<100).length+'</b></div></div><div class="progressbar"><span style="width:'+overall+'%"></span></div></section>'
+  :'<section class="student-learning-summary"><h3>Learning progress</h3><p class="muted">No active, paid or authorised-waived course is available yet. Your progress tracker will appear when course access is activated.</p></section>';
+}
+
 async function loadMyLearning(){
  if(!session)return;
  const {data,error}=await db.from('academy_course_enrollments').select('*').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id).order('requested_at',{ascending:false});
  if(error)throw error;renderLearning(data||[]);
- await Promise.all(myEnrollments.filter(x=>x.enrollment_status==='active'&&['paid','waived'].includes(x.payment_status)).map(loadCourseLearning));
+ const snapshots=await Promise.all(myEnrollments.filter(x=>x.enrollment_status==='active'&&['paid','waived'].includes(x.payment_status)).map(loadCourseLearning));
+ learningSnapshots=snapshots.filter(Boolean);renderStudentLearningOverview(learningSnapshots);
 }
 async function loadCourseLearning(enrolment){
  const host=document.querySelector('.courseLearning[data-course="'+enrolment.course_id+'"]');if(!host)return;
- const [lessons,sessions,assignments,quizzes,submissions,resourceList]=await Promise.all([
+ const [lessons,sessions,assignments,quizzes,submissions,resourceList,attempts,certificates]=await Promise.all([
   db.from('academy_lessons').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('lesson_order'),
   db.from('academy_live_sessions').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).eq('session_status','scheduled').order('starts_at'),
   db.from('academy_assignments').select('*').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('due_at'),
   db.from('academy_quizzes').select('id,title,instructions,time_limit_minutes,max_attempts').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('created_at'),
   db.from('academy_assignment_submissions').select('id,assignment_id,score,feedback,submitted_at,graded_at').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id),
-  db.from('academy_resources').select('id,title,description,file_name,file_size_bytes,created_at').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('created_at',{ascending:false})
+  db.from('academy_resources').select('id,title,description,file_name,file_size_bytes,created_at').eq('business_id',BUSINESS_ID).eq('course_id',enrolment.course_id).eq('is_published',true).order('created_at',{ascending:false}),
+  db.from('academy_quiz_attempts').select('quiz_id,started_at,submitted_at,score,total_questions,score_percentage,passed').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id).order('started_at',{ascending:false}),
+  db.from('academy_certificates').select('certificate_number,score_percentage,status,issued_at').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id).eq('enrollment_id',enrolment.id).order('issued_at',{ascending:false})
  ]);
- if(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error||resourceList.error){host.textContent=(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error||resourceList.error).message;return;}
+ if(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error||resourceList.error||attempts.error||certificates.error){host.textContent=(lessons.error||sessions.error||assignments.error||quizzes.error||submissions.error||resourceList.error||attempts.error||certificates.error).message;return null;}
  const progress=await db.from('academy_lesson_progress').select('lesson_id').eq('business_id',BUSINESS_ID).eq('student_user_id',session.user.id);
+ if(progress.error){host.textContent=progress.error.message;return null;}
  const completed=new Set((progress.data||[]).map(x=>x.lesson_id));
- const lessonList=lessons.data||[],percent=lessonList.length?Math.round(lessonList.filter(l=>completed.has(l.id)).length/lessonList.length*100):0;
- let html='<div class="progressbox"><div class="row"><b>Learning progress</b><strong>'+percent+'%</strong></div><div class="progressbar"><span style="width:'+percent+'%"></span></div><p class="muted">'+lessonList.filter(l=>completed.has(l.id)).length+' of '+lessonList.length+' published lessons completed.</p></div><h4 style="font-size:12px;margin:12px 0 6px">Course lessons</h4>';
+ const lessonList=lessons.data||[],completedLessons=lessonList.filter(l=>completed.has(l.id)).length,percent=lessonList.length?Math.round(completedLessons/lessonList.length*100):0;
+ const assignmentList=assignments.data||[],quizList=quizzes.data||[],submissionList=(submissions.data||[]).filter(x=>assignmentList.some(a=>a.id===x.assignment_id));
+ const latestSubmissions=new Map();submissionList.slice().sort((a,b)=>new Date(b.submitted_at||0)-new Date(a.submitted_at||0)).forEach(x=>{if(!latestSubmissions.has(x.assignment_id))latestSubmissions.set(x.assignment_id,x)});
+ const gradedAssignments=assignmentList.filter(a=>{const x=latestSubmissions.get(a.id);return x&&x.score!==null&&x.score!==undefined}).length;
+ const pendingAssignments=assignmentList.filter(a=>{const x=latestSubmissions.get(a.id);return !x||x.score===null||x.score===undefined||!x.graded_at}).length;
+ const latestAttempts=new Map();(attempts.data||[]).filter(x=>quizList.some(q=>q.id===x.quiz_id)).forEach(x=>{if(!latestAttempts.has(x.quiz_id))latestAttempts.set(x.quiz_id,x)});
+ const passedQuizzes=quizList.filter(q=>{const x=latestAttempts.get(q.id);return x&&x.submitted_at&&x.passed}).length;
+ const allLessonsDone=lessonList.length>0&&completedLessons===lessonList.length;
+ const allAssignmentsGraded=assignmentList.length>0&&gradedAssignments===assignmentList.length;
+ const allQuizzesPassed=quizList.length>0&&passedQuizzes===quizList.length;
+ let assessmentScore=0,assessmentMax=0;
+ assignmentList.forEach(a=>{const x=latestSubmissions.get(a.id);if(x&&x.score!==null&&x.score!==undefined){assessmentScore+=Number(x.score);assessmentMax+=Number(a.max_score||0)}});
+ quizList.forEach(q=>{const x=latestAttempts.get(q.id);if(x&&x.submitted_at){assessmentScore+=Number(x.score||0);assessmentMax+=Number(x.total_questions||0)}});
+ const assessmentPct=assessmentMax?Math.round(assessmentScore/assessmentMax*10000)/100:0;
+ const certificate=(certificates.data||[]).find(x=>x.status==='valid');
+ const certificateReady=allLessonsDone&&allAssignmentsGraded&&allQuizzesPassed&&assignmentList.length+quizList.length>0&&assessmentMax>0&&assessmentPct>=60;
+ const certificateText=certificate?'Certificate issued':certificateReady?'Ready to request':'Requirements remaining';
+ const nextLesson=lessonList.find(l=>!completed.has(l.id));
+ let html='<div class="progressbox"><div class="row"><b>Learning progress</b><strong>'+percent+'%</strong></div><div class="progressbar"><span style="width:'+percent+'%"></span></div><p class="muted">'+completedLessons+' of '+lessonList.length+' published lessons completed.</p>'+(nextLesson?'<p class="muted"><b>Suggested next lesson:</b> '+esc(nextLesson.title)+'</p>':'<p class="muted">All published lessons are complete.</p>')+'</div>'+
+ '<div class="learning-insights-grid"><div><small>Assignments graded</small><b>'+gradedAssignments+' / '+assignmentList.length+'</b></div><div><small>Quizzes passed</small><b>'+passedQuizzes+' / '+quizList.length+'</b></div><div><small>Assessment score so far</small><b>'+(assessmentMax?assessmentPct+'%':'Not yet available')+'</b></div><div><small>Certificate status</small><b>'+certificateText+'</b></div></div><h4 style="font-size:12px;margin:12px 0 6px">Course lessons</h4>';
  html+=lessonList.length?lessonList.map(l=>{const video=url(l.video_url),resource=url(l.resource_url);return '<div class="lesson"><div class="row"><h4>'+esc(l.lesson_order)+'. '+esc(l.title)+'</h4><span class="tag">'+(completed.has(l.id)?'Completed':'Lesson')+'</span></div><div class="lesson-content">'+esc(l.content)+'</div>'+(video?'<p><a href="'+esc(video)+'" target="_blank" rel="noopener">Open video lesson ↗</a></p>':'')+(resource?'<p><a href="'+esc(resource)+'" target="_blank" rel="noopener" download>Open / download learning resource ↗</a></p>':'')+(completed.has(l.id)?'':'<button class="btn" data-complete="'+esc(l.id)+'">Mark lesson complete</button>')+'</div>'}).join(''):'<p class="muted">Your instructor has not published lessons for this course yet.</p>';
  html+='<h4 style="font-size:12px;margin:15px 0 6px">Downloadable learning-resource library</h4>';
  html+=(resourceList.data||[]).length?'<div class="resourceLibrary">'+resourceList.data.map(r=>'<div class="assignment"><div class="row"><b>'+esc(r.title)+'</b><span class="tag">ZIP pack</span></div><p>'+esc(r.description||'Study notes, worksheets, instructor presentation and project files.')+'</p><p class="muted">'+esc(r.file_name)+' · '+(Number(r.file_size_bytes||0)/1048576).toFixed(2)+' MB</p><button class="btn primary" data-resource-download="'+esc(r.id)+'">Download course resource pack</button></div>').join('')+'</div>':'<p class="muted">No downloadable packs have been published for this course yet.</p>';
@@ -79,9 +118,10 @@ async function loadCourseLearning(enrolment){
  html+='<h4 style="font-size:12px;margin:15px 0 6px">Online examinations</h4>';
  html+=(quizzes.data||[]).length?quizzes.data.map(q=>'<div class="assignment"><h4>'+esc(q.title)+'</h4><p>'+esc(q.instructions||'Timed multiple-choice assessment')+'</p><p class="muted">Time limit: '+esc(q.time_limit_minutes)+' minutes · Attempts allowed: '+esc(q.max_attempts)+'</p><button class="btn primary" data-start-quiz="'+esc(q.id)+'">Start timed examination</button><div class="quizHost" data-quiz-host="'+esc(q.id)+'"></div></div>').join(''):'<p class="muted">No online examinations have been published for this course yet.</p>';
  html+='<h4 style="font-size:12px;margin:15px 0 6px">Assignments</h4>';
- html+=(assignments.data||[]).length?assignments.data.map(a=>{const latest=(submissions.data||[]).filter(x=>x.assignment_id===a.id).sort((x,y)=>new Date(y.submitted_at)-new Date(x.submitted_at))[0];return '<div class="assignment"><h4>'+esc(a.title)+'</h4><p>'+esc(a.instructions)+'</p><p class="muted">Due: '+(a.due_at?esc(new Date(a.due_at).toLocaleString()):'No deadline')+' · Maximum score '+esc(a.max_score)+'</p>'+(latest?'<p class="muted">'+(latest.graded_at?'Graded · '+esc(latest.score)+' / '+esc(a.max_score):'Submitted · awaiting review')+'</p>'+(latest.feedback?'<p><b>Instructor feedback:</b> '+esc(latest.feedback)+'</p>':''):'')+'<form class="assignmentForm" data-assignment="'+esc(a.id)+'"><div class="field"><label>Your submission</label><textarea name="response" required maxlength="20000" placeholder="Write your response here."></textarea></div><button class="btn" type="submit">Submit assignment</button></form></div>'}).join(''):'<p class="muted">No assignments have been published.</p>';
- html+='<div class="certificateAction"><button class="btn" data-certificate="'+esc(enrolment.id)+'">Check eligibility and issue completion certificate</button><p class="muted">Requires all published lessons completed, all published assignments graded, every published quiz passed and an overall score of at least 60%.</p><div class="certificateResult"></div></div>';
+ html+=(assignments.data||[]).length?assignments.data.map(a=>{const latest=latestSubmissions.get(a.id);return '<div class="assignment"><h4>'+esc(a.title)+'</h4><p>'+esc(a.instructions)+'</p><p class="muted">Due: '+(a.due_at?esc(new Date(a.due_at).toLocaleString()):'No deadline')+' · Maximum score '+esc(a.max_score)+'</p>'+(latest?'<p class="muted">'+(latest.graded_at?'Graded · '+esc(latest.score)+' / '+esc(a.max_score):'Submitted · awaiting review')+'</p>'+(latest.feedback?'<p><b>Instructor feedback:</b> '+esc(latest.feedback)+'</p>':''):'')+'<form class="assignmentForm" data-assignment="'+esc(a.id)+'"><div class="field"><label>Your submission</label><textarea name="response" required maxlength="20000" placeholder="Write your response here."></textarea></div><button class="btn" type="submit">Submit assignment</button></form></div>'}).join(''):'<p class="muted">No assignments have been published.</p>';
+ html+='<div class="certificateAction"><button class="btn" data-certificate="'+esc(enrolment.id)+'" '+(certificate?'disabled':'')+'>'+(certificate?'Certificate already issued':'Check eligibility and issue completion certificate')+'</button><p class="muted">Requires all published lessons completed, all published assignments graded, every published quiz passed and an overall score of at least 60%. Readiness shown above is an estimate; the secure certificate process makes the final check.</p><div class="certificateResult">'+(certificate?'<p class="message">Issued '+esc(new Date(certificate.issued_at).toLocaleDateString())+' · '+esc(certificate.certificate_number)+' · '+esc(certificate.score_percentage)+'%</p><a class="btn primary" href="./academy-certificate.html?code='+encodeURIComponent(certificate.certificate_number)+'" target="_blank" rel="noopener">Open / print certificate</a>':'')+'</div></div>';
  host.innerHTML=html;
+ return {courseId:enrolment.course_id,courseTitle:host.closest('.learning-course')?.querySelector('h3')?.textContent||'',lessonTotal:lessonList.length,completedLessons,completionPct:percent,assignmentTotal:assignmentList.length,gradedAssignments,pendingAssignments,quizTotal:quizList.length,passedQuizzes,assessmentPct,certificateIssued:!!certificate,certificateReady};
 }
 
 async function onAuthSubmit(ev){
