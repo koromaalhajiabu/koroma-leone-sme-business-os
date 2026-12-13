@@ -89,9 +89,26 @@ if (!actionCentre.includes('actorLabel')) {
 // Keep critical runtime script versions aligned between the live HTML and offline app shell.
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const serviceWorker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+const scriptRefs = [...indexHtml.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].map(match => match[1]);
 const criticalScripts = ['cloud.js', 'operations.js', 'audit-trail.js', 'health-reliability.js', 'subscription-notifications.js'];
 for (const name of criticalScripts) {
-  const escaped = name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\
+  const ref = scriptRefs.find(src => src.startsWith('./' + name + '?v='));
+  if (!ref) {
+    fail('Critical application script is not referenced by index.html: ' + name);
+    continue;
+  }
+  if (!serviceWorker.includes("'" + ref + "'") && !serviceWorker.includes('"' + ref + '"')) {
+    fail('Service-worker app shell does not precache the current index.html asset version: ' + ref);
+  }
+  if (!fs.existsSync(path.join(root, name))) fail('Critical application script is missing from the repository: ' + name);
+}
+const manifestMatch = indexHtml.match(/<link\b(?=[^>]*\brel=["']manifest["'])[^>]*\bhref=["']([^"']+)["']/i);
+if (manifestMatch) {
+  const manifestRef = manifestMatch[1].startsWith('./') ? manifestMatch[1] : './' + manifestMatch[1];
+  if (!serviceWorker.includes("'" + manifestRef + "'") && !serviceWorker.includes('"' + manifestRef + '"')) {
+    fail('Service-worker app shell does not precache the manifest version referenced by index.html: ' + manifestRef);
+  }
+}
 if (!process.exitCode) {');
   const match = indexHtml.match(new RegExp('<script[^>]+src=["\\\\']\\\\./' + escaped + '\\\\?v=([^&"\\\\']+)["\\\\']'));
   if (!match) {
