@@ -133,9 +133,12 @@ def main():
     if any(present) and not database_dump_included:
         fail("PostgreSQL SQL export is incomplete; roles.sql, schema.sql and data.sql must all be present and non-empty.", errors)
     if not database_dump_included:
+        auth_failure_marker = database_root / "DB_AUTHENTICATION_FAILED.txt"
         failure_marker = database_root / "DB_DUMP_FAILED.txt"
         not_configured_marker = database_root / "DB_DUMP_NOT_CONFIGURED.txt"
-        if failure_marker.is_file():
+        if auth_failure_marker.is_file():
+            warnings.append("PostgreSQL password authentication failed. Copy a fresh Supabase Session Pooler URI, verify the current database password and URL-encode reserved characters in the password.")
+        elif failure_marker.is_file():
             warnings.append("PostgreSQL SQL export was attempted but failed. Review the GitHub Actions SUPABASE_DB_URL secret and backup-run logs.")
         elif not_configured_marker.is_file():
             warnings.append("PostgreSQL SQL dump is not configured. The package contains REST JSON exports and migrations, not a complete SQL schema/data export.")
@@ -155,7 +158,7 @@ def main():
 
     report = {
         "format": "koroma-leone-supabase-backup-validation-v1",
-        "overall_status": "pass" if not errors else "fail",
+        "overall_status": "fail" if errors else ("pass" if database_dump_included else "partial"),
         "created_at_utc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         "source_project_ref": "nclncqlgnxnijlumznnt",
         "checks": checks,
