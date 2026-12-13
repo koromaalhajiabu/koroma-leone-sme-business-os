@@ -109,25 +109,6 @@ if (manifestMatch) {
     fail('Service-worker app shell does not precache the manifest version referenced by index.html: ' + manifestRef);
   }
 }
-if (!process.exitCode) {');
-  const match = indexHtml.match(new RegExp('<script[^>]+src=["\\\\']\\\\./' + escaped + '\\\\?v=([^&"\\\\']+)["\\\\']'));
-  if (!match) {
-    fail('Critical application script is not referenced by index.html: ' + name);
-    continue;
-  }
-  const expected = './' + name + '?v=' + match[1];
-  if (!serviceWorker.includes("'" + expected + "'") && !serviceWorker.includes('"' + expected + '"')) {
-    fail('Service-worker app shell does not precache the current index.html asset version: ' + expected);
-  }
-  if (!fs.existsSync(path.join(root, name))) fail('Critical application script is missing from the repository: ' + name);
-}
-const htmlManifest = (indexHtml.match(/<link[^>]+rel=["']manifest["'][^>]+href=["']([^"']+)["']/i) || [])[1];
-if (htmlManifest) {
-  const swManifest = htmlManifest.replace(/^\\.\\//, '');
-  if (!serviceWorker.includes("'./" + swManifest + "'") && !serviceWorker.includes('"./' + swManifest + '"')) {
-    fail('Service-worker app shell does not precache the manifest version referenced by index.html: ' + htmlManifest);
-  }
-}
 
 if (!process.exitCode) {
   console.log('Release integrity checks passed. All known legacy migration collisions remain explicitly allowlisted for manual-history review.');
