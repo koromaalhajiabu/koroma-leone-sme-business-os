@@ -120,15 +120,27 @@ jobs:
           print(f"PostgreSQL URI preflight passed for username '{username}' on host '{host}'. Password was not displayed.")
           PY
 
-      - name: Set up Supabase CLI for optional PostgreSQL export
+      - name: Verify PostgreSQL password authentication
+        id: database-auth
         if: steps.database-config.outputs.enabled == 'true' && steps.database-preflight.outcome == 'success'
+        continue-on-error: true
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          python3 scripts/backup_supabase_database.py --test
+
+      - name: Set up Supabase CLI for PostgreSQL export
+        if: steps.database-config.outputs.enabled == 'true' && steps.database-preflight.outcome == 'success' && steps.database-auth.outcome == 'success'
         uses: supabase/setup-cli@v1
         with:
           version: latest
 
       - name: Create PostgreSQL logical database export
         id: database-export
-        if: steps.database-config.outputs.enabled == 'true' && steps.database-preflight.outcome == 'success'
+        if: steps.database-config.outputs.enabled == 'true' && steps.database-preflight.outcome == 'success' && steps.database-auth.outcome == 'success'
         continue-on-error: true
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -138,12 +150,21 @@ jobs:
           supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/roles.sql --role-only
           supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/schema.sql
           supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          test -s backup/database/roles.sql
+          test -s backup/database/schema.sql
+          test -s backup/database/data.sql
 
       - name: Record PostgreSQL connection preflight failure without losing other backup coverage
         if: steps.database-preflight.outcome == 'failure'
         run: |
           mkdir -p backup/database
           printf '%s\n' "The PostgreSQL URI preflight failed. Check that the DNS Session Pooler hostname is not wrapped in square brackets, use postgres.nclncqlgnxnijlumznnt as the username, and URL-encode the current database password. The REST, Auth metadata and Storage backup are retained, but this is not a complete SQL backup." > backup/database/DB_CONNECTION_PREFLIGHT_FAILED.txt
+
+      - name: Record PostgreSQL password authentication failure without losing other backup coverage
+        if: steps.database-auth.outcome == 'failure'
+        run: |
+          mkdir -p backup/database
+          printf '%s\\n' "PostgreSQL rejected the supplied database credentials. Copy a fresh Session Pooler connection URI from Supabase Connect, replace the password placeholder with the current database password, URL-encode reserved password characters, and update the GitHub Actions SUPABASE_DB_URL secret. This package is not a complete SQL backup." > backup/database/DB_AUTHENTICATION_FAILED.txt
 
       - name: Record PostgreSQL export failure without losing other backup coverage
         if: steps.database-export.outcome == 'failure'
@@ -207,6 +228,7 @@ jobs:
           rm -rf backup/ /tmp/koroma-leone-backup.tar.gz /tmp/koroma-leone-backup-verified.tar.gz /tmp/koroma-leone-backup-recheck
 
       - name: Upload authenticated encrypted backup artifact only
+        id: upload-backup
         uses: actions/upload-artifact@v4
         with:
           name: koroma-leone-supabase-backup-${{ github.run_id }}
@@ -216,3 +238,9 @@ jobs:
             koroma-leone-supabase-backup.tar.gz.enc.hmac
           retention-days: 90
           if-no-files-found: error
+
+      - name: Mark partial backup as failed after preserving its encrypted artifact
+        if: always() && steps.upload-backup.outcome == 'success' && (steps.database-config.outputs.enabled != 'true' || steps.database-preflight.outcome != 'success' || steps.database-auth.outcome != 'success' || steps.database-export.outcome != 'success')
+        run: |
+          echo "::error::The encrypted REST/Auth/Storage package was retained, but the PostgreSQL roles/schema/data SQL export did not complete. This run is not a full database recovery point. Update SUPABASE_DB_URL and rerun the backup."
+          exit 1
