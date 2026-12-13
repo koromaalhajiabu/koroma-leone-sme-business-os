@@ -8,7 +8,7 @@ The GitHub Actions workflow at .github/workflows/supabase-backup.yml runs manual
 - Auth user metadata returned by the Auth Admin API. This is not a complete Auth backup: passwords, MFA secrets, active sessions, provider secrets and all Auth/project configuration are not included.
 - Every Supabase Storage bucket and its objects, including the bucket ID, public/private flag and object count.
 - Repository SQL migrations and this recovery guide.
-- Optional PostgreSQL logical SQL exports (roles.sql, schema.sql, data.sql) when the SUPABASE_DB_URL GitHub Actions secret is configured.
+- PostgreSQL logical SQL exports (roles.sql, schema.sql, data.sql) when the protected SUPABASE_DB_URL GitHub Actions secret authenticates successfully. A run that cannot create all three files preserves an encrypted partial artifact but ends as FAILED, not a successful full backup.
 
 The package is checked before encryption. The workflow verifies the encrypted file's SHA-256 checksum and HMAC, decrypts it again in the runner, checks the archive, extracts it into a temporary directory and re-runs the package validator before artifact upload. Only the encrypted archive and its checksum/HMAC sidecars are uploaded.
 
@@ -16,13 +16,27 @@ GitHub Actions artifacts are retained for **90 days**. Download successful artif
 
 ## Backup limitations
 
-The PostgreSQL SQL export is optional. Without SUPABASE_DB_URL, the scheduled package contains REST JSON data, Auth user metadata, Storage objects and repository migrations, but not a complete PostgreSQL schema-and-data SQL export. The dashboard reports this condition instead of treating it as a fully covered database backup.
+The REST/Auth/Storage package can still be created without a working SUPABASE_DB_URL, but it is only partial recovery coverage. The workflow uploads that encrypted partial artifact for diagnosis and then marks the run FAILED. A successful backup run now requires a complete roles.sql, schema.sql and data.sql export.
 
 ### PostgreSQL connection preflight
 
-The backup workflow validates the connection URI's scheme, host and username without printing the URI or password. For this project, if the host is a Supabase Session Pooler host ending in `.pooler.supabase.com`, the username must be exactly `postgres.nclncqlgnxnijlumznnt`. A generic `postgres` username is rejected before the logical export is attempted. Do not put square brackets around a DNS pooler hostname; square brackets are reserved for IPv6 literals. The host should be a plain DNS hostname, such as `aws-0-eu-west-1.pooler.supabase.com`, not that hostname wrapped in brackets.
+The backup workflow validates the connection URI's scheme, host and username without printing the URI or password, then performs a real PostgreSQL password-authentication test using the URL-decoded password. The latest inspected run (#195) passed URI preflight with username `postgres.nclncqlgnxnijlumznnt` and host `aws-0-eu-west-1.pooler.supabase.com`, but PostgreSQL then rejected authentication. The username and host therefore passed the workflow's checks; the current password in the secret is stale, incorrect or not correctly URL-encoded.
 
-Update the `SUPABASE_DB_URL` Actions secret at [GitHub repository secrets](https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/settings/secrets/actions). Use the current database password from Supabase Database Settings, not the service-role key or publishable key. URL-encode reserved characters in the password before placing it in the URI. Save the secret and run the off-site backup workflow again. Do not paste the connection URI or database password into source files, chat or screenshots.
+### Fix the current authentication failure
+
+1. Open the Supabase project [Connect dialog](https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt) and choose **Session pooler**. Copy the complete connection URI and use port **5432**. Use the host and username shown by Supabase rather than composing them yourself. For the last checked configuration, the format was:
+
+`postgresql://postgres.nclncqlgnxnijlumznnt:<URL-ENCODED-PASSWORD>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`
+
+2. Replace only the password placeholder with the current database password. Percent-encode reserved characters in the password (for example `@`, `#`, `?`, `&`, spaces and `%`). Do not use the service-role key, anon key or encryption passphrase as the database password.
+
+3. If you no longer know the database password, reset it in Supabase's Connect dialog or **Database Settings → Database access → Password access**. A password reset breaks existing connections that still use the old password; update any other direct database clients that depend on it.
+
+4. Open [GitHub Actions repository secrets](https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/settings/secrets/actions), edit `SUPABASE_DB_URL`, paste the newly copied and corrected URI into the secret value and save. Never paste the URI or password into source files, chat or screenshots.
+
+5. Open [GitHub Actions](https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions), select **Supabase off-site backup**, choose **Run workflow**, and start it on `main`. The new password-authentication step must pass before the three SQL export files are created. The recovery drill will then run automatically after a successful complete backup.
+
+The most recent run already confirms the expected Session Pooler username and host, so do not change those values blindly. Copy the full current URI from Supabase Connect and compare it with the format above. For Supabase's current connection and password guidance, see [Connect to your database](https://supabase.com/docs/guides/database/connecting-to-postgres) and [FATAL: Password authentication failed](https://supabase.com/kb/troubleshooting/fatal-password-authentication-failed).
 
 
 Even when the PostgreSQL SQL export is included, a full project clone is not created. Auth users and login state, MFA/provider configuration, custom settings in managed auth and storage schemas, Storage access policies, Edge Functions and secrets, Realtime publications, webhooks, project settings, Vault encryption root keys and other external integrations need separate review or reconstruction. Review the current Supabase migration/restore documentation before a real recovery.
@@ -39,7 +53,7 @@ Required repository Actions secrets:
 
 Recommended optional secret for SQL-level database recovery:
 
-3. SUPABASE_DB_URL — the production PostgreSQL connection URI copied from Supabase Dashboard → Connect. For the Session Pooler on port 5432, the username must be `postgres.nclncqlgnxnijlumznnt` (the literal `postgres.` followed by this project's reference), not plain `postgres`. The currently configured secret was rejected with password authentication failure for user `postgres`, so correct the username and confirm the current database password in Supabase Database Settings. Do not paste the database password into source files, browser code, screenshots or chat.
+3. SUPABASE_DB_URL — the production PostgreSQL connection URI copied from Supabase Dashboard → Connect. For the Session Pooler on port 5432, use the exact username supplied in Connect (last verified as `postgres.nclncqlgnxnijlumznnt`). The current secret passed username/host preflight but failed actual password authentication. Verify or reset the database password, URL-encode reserved characters, and save the corrected URI as this secret. Do not paste the password into source files, browser code, screenshots or chat.
 
 The source project URL is fixed in the workflow:
 https://nclncqlgnxnijlumznnt.supabase.co.
