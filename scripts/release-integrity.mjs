@@ -86,6 +86,32 @@ if (!actionCentre.includes('actorLabel')) {
   fail('Executive Action Centre audit history must display actor labels');
 }
 
+// Keep critical runtime script versions aligned between the live HTML and offline app shell.
+const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const serviceWorker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+const criticalScripts = ['cloud.js', 'operations.js', 'audit-trail.js', 'health-reliability.js', 'subscription-notifications.js'];
+for (const name of criticalScripts) {
+  const escaped = name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\
+if (!process.exitCode) {');
+  const match = indexHtml.match(new RegExp('<script[^>]+src=["\\\\']\\\\./' + escaped + '\\\\?v=([^&"\\\\']+)["\\\\']'));
+  if (!match) {
+    fail('Critical application script is not referenced by index.html: ' + name);
+    continue;
+  }
+  const expected = './' + name + '?v=' + match[1];
+  if (!serviceWorker.includes("'" + expected + "'") && !serviceWorker.includes('"' + expected + '"')) {
+    fail('Service-worker app shell does not precache the current index.html asset version: ' + expected);
+  }
+  if (!fs.existsSync(path.join(root, name))) fail('Critical application script is missing from the repository: ' + name);
+}
+const htmlManifest = (indexHtml.match(/<link[^>]+rel=["']manifest["'][^>]+href=["']([^"']+)["']/i) || [])[1];
+if (htmlManifest) {
+  const swManifest = htmlManifest.replace(/^\\.\\//, '');
+  if (!serviceWorker.includes("'./" + swManifest + "'") && !serviceWorker.includes('"./' + swManifest + '"')) {
+    fail('Service-worker app shell does not precache the manifest version referenced by index.html: ' + htmlManifest);
+  }
+}
+
 if (!process.exitCode) {
   console.log('Release integrity checks passed. All known legacy migration collisions remain explicitly allowlisted for manual-history review.');
 }
