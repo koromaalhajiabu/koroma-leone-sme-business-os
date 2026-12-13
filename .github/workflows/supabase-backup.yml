@@ -166,12 +166,12 @@ jobs:
         run: |
           mkdir -p backup/database
           cat > backup/database/DB_AUTHENTICATION_FAILED.txt <<'EOF'
-PostgreSQL rejected the supplied database credentials.
-Copy a fresh Session Pooler connection URI from Supabase Connect.
-Replace the password placeholder with the current database password.
-URL-encode reserved password characters and update the GitHub Actions SUPABASE_DB_URL secret.
-This package is not a complete SQL backup.
-EOF
+          PostgreSQL rejected the supplied database credentials.
+          Copy a fresh Session Pooler connection URI from Supabase Connect.
+          Replace the password placeholder with the current database password.
+          URL-encode reserved password characters and update the GitHub Actions SUPABASE_DB_URL secret.
+          This package is not a complete SQL backup.
+          EOF
 
       - name: Record PostgreSQL export failure without losing other backup coverage
         if: steps.database-export.outcome == 'failure'
