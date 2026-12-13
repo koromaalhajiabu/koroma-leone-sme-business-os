@@ -8,6 +8,7 @@ on:
       - ".github/workflows/supabase-backup.yml"
       - "scripts/backup_supabase_api.py"
       - "scripts/backup_supabase_storage.py"
+      - "scripts/backup_supabase_database.py"
       - "scripts/validate_supabase_backup.py"
       - "scripts/prepare_local_recovery.py"
       - "scripts/restore_local_api_backup.py"
@@ -28,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate Python recovery scripts
-        run: python3 -m py_compile scripts/validate_supabase_backup.py scripts/restore_supabase_storage.py
+        run: python3 -m py_compile scripts/backup_supabase_database.py scripts/validate_supabase_backup.py scripts/restore_supabase_storage.py
 
       - name: Verify required secrets
         env:
@@ -53,7 +54,7 @@ jobs:
           BACKUP_STORAGE_DIR: backup/storage
         run: python3 scripts/backup_supabase_storage.py
 
-      - name: Detect optional PostgreSQL connection
+      - name: Detect PostgreSQL connection configuration
         id: database-config
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -164,7 +165,13 @@ jobs:
         if: steps.database-auth.outcome == 'failure'
         run: |
           mkdir -p backup/database
-          printf '%s\\n' "PostgreSQL rejected the supplied database credentials. Copy a fresh Session Pooler connection URI from Supabase Connect, replace the password placeholder with the current database password, URL-encode reserved password characters, and update the GitHub Actions SUPABASE_DB_URL secret. This package is not a complete SQL backup." > backup/database/DB_AUTHENTICATION_FAILED.txt
+          cat > backup/database/DB_AUTHENTICATION_FAILED.txt <<'EOF'
+PostgreSQL rejected the supplied database credentials.
+Copy a fresh Session Pooler connection URI from Supabase Connect.
+Replace the password placeholder with the current database password.
+URL-encode reserved password characters and update the GitHub Actions SUPABASE_DB_URL secret.
+This package is not a complete SQL backup.
+EOF
 
       - name: Record PostgreSQL export failure without losing other backup coverage
         if: steps.database-export.outcome == 'failure'
