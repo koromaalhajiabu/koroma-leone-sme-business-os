@@ -46,7 +46,7 @@
     if (!view) return;
     view.innerHTML =
       '<section id="wlHealthPage">' +
-        '<header class="hr-hero"><div><div class="hr-eyebrow">KOROMA LEONE TECH · GOVERNANCE &amp; PLATFORM ASSURANCE</div><h1>Security, Audit &amp; Recovery Centre</h1><p>Workspace-scoped audit history, access verification, data integrity, backup status and recovery evidence in one protected administration centre.</p><div class="hr-scope" id="hrScope">Checking access and selected workspace…</div></div><div class="hr-actions"><button id="hrOpenAudit" type="button" class="secondary">Open Audit Trail</button><button id="hrRefresh" type="button">Run all checks</button><button id="hrExport" type="button" class="secondary">Export health report</button></div></header>' +
+        '<header class="hr-hero"><div><div class="hr-eyebrow">KOROMA LEONE TECH · GOVERNANCE &amp; PLATFORM ASSURANCE</div><h1>Platform Assurance &amp; Business Continuity Centre</h1><p>Protected system health, workspace integrity, security posture, release evidence, backup status and recovery readiness in one administration centre.</p><div class="hr-scope" id="hrScope">Checking access and selected workspace…</div></div><div class="hr-actions"><button id="hrOpenAudit" type="button" class="secondary">Open Audit Trail</button><button id="hrRefresh" type="button">Run all checks</button><button id="hrExport" type="button" class="secondary">Export health report</button></div></header>' +
         '<div class="hr-metrics" id="hrMetrics"><article><small>Overall checks</small><b>—</b><span>Run checks to calculate</span></article><article><small>Pending sync</small><b>—</b><span>Selected workspace</span></article><article><small>Data exceptions</small><b>—</b><span>Read-only scan</span></article><article><small>Latest backup</small><b>—</b><span>GitHub Actions evidence</span></article></div>' +
         '<div class="hr-grid">' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>1. Offline Sync Monitor</h2><p>Local queue, completed syncs, failures and unresolved conflicts.</p></div></div><div id="hrSync" class="hr-check">Waiting for checks.</div></section>' +
@@ -54,8 +54,9 @@
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>3. Backup &amp; Recovery Monitor</h2><p>Latest backup workflow, failed stage, artifact evidence and restore-test status.</p></div></div><div id="hrBackup" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>4. Recoverable Business Records</h2><p>30-day recovery for products, customers and suppliers. Linked records remain in place.</p></div><button id="hrRecycleRefresh" class="secondary" type="button">Refresh list</button></div><div id="hrRecycle" class="hr-check"><div class="hr-card">Select a business workspace to review its recoverable records.</div></div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>5. Security &amp; Access Monitor</h2><p>Verified developer or workspace-owner access, active membership and role-scoped visibility.</p></div></div><div id="hrSecurity" class="hr-check">Waiting for checks.</div><div id="hrProjectSecurityReview" class="hr-audit-links" hidden><b>Project-wide security review</b><p>Open Supabase Security Advisor to inspect database policies, exposed functions and configuration findings. Browser checks do not replace this review.</p><a href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/advisors/security" target="_blank" rel="noopener noreferrer">Open Supabase Security Advisor ↗</a></div></section>' +
-          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>6. Platform Infrastructure Monitor</h2><p>Live Supabase authentication/database response, public application availability and GitHub Pages deployment.</p></div></div><div id="hrInfrastructure" class="hr-check">Waiting for checks.</div></section>' +
-          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>7. System Diagnostics &amp; Reports</h2><p>Application startup, loaded scripts, browser capabilities, service worker and local storage estimate.</p></div></div><div id="hrDiagnostics" class="hr-check">Waiting for checks.</div><div class="hr-findings"><h3>Check results</h3><div id="hrFindings" class="hr-table-note">Run the checks to produce a report.</div></div></section>' +
+          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>6. Project-wide Security Posture</h2><p>Developer-only inventory of public tables, row-level security coverage and publicly executable SECURITY DEFINER functions. Findings are reported, not automatically changed.</p></div></div><div id="hrProjectSecurity" class="hr-check">Waiting for developer security review.</div></section>' +
+          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>7. Platform Infrastructure Monitor</h2><p>Live Supabase authentication/database response, public application availability and GitHub Pages deployment.</p></div></div><div id="hrInfrastructure" class="hr-check">Waiting for checks.</div></section>' +
+          '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>8. System Diagnostics &amp; Reports</h2><p>Application startup, loaded scripts, browser capabilities, service worker and local storage estimate.</p></div></div><div id="hrDiagnostics" class="hr-check">Waiting for checks.</div><div class="hr-findings"><h3>Check results</h3><div id="hrFindings" class="hr-table-note">Run the checks to produce a report.</div></div></section>' +
         '</div>' +
         '<p class="hr-footnote">Routine dashboard checks are read-only. The recycle bin currently covers products, customers and suppliers, with a 30-day restoration window. Student, employee, staff, financial and transaction records are excluded from this first release. Expired entries remain as restricted audit references and are not automatically purged. The separate database recovery drill restores a validated backup into a new, empty recovery project; it is not an in-place rollback.</p>' +
       '</section>';
@@ -487,6 +488,59 @@
       addFinding('Security & access','Membership review','neutral','Membership list unavailable: ' + (error.message || String(error)));
     }
   }
+  async function checkProjectSecurityPosture(access) {
+    const host = $('hrProjectSecurity');
+    if (!host) return;
+    if (!access.developer) {
+      setCard('hrProjectSecurity','Project-wide security posture','neutral',
+        'This system-wide review is restricted to the verified platform developer. Workspace owners continue to see their own membership and workspace checks above.');
+      addFinding('Security posture','Project-wide security review','neutral','Developer-only review was not requested for this workspace-owner session.');
+      return;
+    }
+    host.textContent = 'Inspecting public tables, RLS coverage and public SECURITY DEFINER execution grants…';
+    try {
+      const result = await access.client.rpc('get_platform_security_posture');
+      if (result.error) throw result.error;
+      const posture = result.data || {};
+      const missingRls = Array.isArray(posture.public_tables_without_rls) ? posture.public_tables_without_rls : [];
+      const anonFunctions = Array.isArray(posture.public_security_definer_anon_functions) ? posture.public_security_definer_anon_functions : [];
+      const extensions = Array.isArray(posture.extensions_in_public) ? posture.extensions_in_public : [];
+      const tableCount = Number(posture.public_table_count || 0);
+      const policyCount = Number(posture.public_rls_policy_count || 0);
+      const rlsStatus = missingRls.length ? 'fail' : 'pass';
+      const functionStatus = anonFunctions.length ? 'warn' : 'pass';
+      const extensionStatus = extensions.length ? 'warn' : 'pass';
+      const overall = missingRls.length ? 'fail' : (anonFunctions.length || extensions.length ? 'warn' : 'pass');
+      const list = (items, limit) => items.length
+        ? items.slice(0,limit).map(item => typeof item === 'string' ? item : (item.signature || item.name || 'Unlabelled item'))
+            .map(item => '<li>' + esc(item) + '</li>').join('') +
+            (items.length > limit ? '<li>…and ' + (items.length-limit) + ' more</li>' : '')
+        : '<li>None detected</li>';
+      host.innerHTML =
+        '<article class="hr-card"><div class="hr-card-head"><b>Public table RLS coverage</b><span class="hr-state ' + statusClass(rlsStatus) + '">' + statusLabel(rlsStatus) + '</span></div><p>' +
+          tableCount + ' public table(s) and partitioned table(s) inspected; ' + policyCount + ' RLS policy record(s) found. Tables without RLS: ' + missingRls.length + '.</p>' +
+          (missingRls.length ? '<small>Tables requiring immediate review:</small><ul>' + list(missingRls,15) + '</ul>' : '<small>Every public table returned by this inventory currently has row-level security enabled. This check does not prove that every policy is correctly scoped.</small>') +
+        '</article>' +
+        '<article class="hr-card"><div class="hr-card-head"><b>Public SECURITY DEFINER RPC grants</b><span class="hr-state ' + statusClass(functionStatus) + '">' + statusLabel(functionStatus) + '</span></div><p>' +
+          anonFunctions.length + ' public-schema SECURITY DEFINER function(s) are executable by the anonymous role. Some are intentional public endpoints; each must be reviewed against input validation and returned data.</p>' +
+          '<details><summary>Review function inventory</summary><ul>' + list(anonFunctions.map(item => item.signature || item.name),20) + '</ul></details>' +
+        '</article>' +
+        '<article class="hr-card"><div class="hr-card-head"><b>Extensions in the public schema</b><span class="hr-state ' + statusClass(extensionStatus) + '">' + statusLabel(extensionStatus) + '</span></div><p>' +
+          (extensions.length ? extensions.map(esc).join(', ') : 'No extensions in public schema were detected.') +
+          '</p><small>Confirm dependencies before changing extension locations.</small></article>' +
+        '<article class="hr-card"><div class="hr-card-head"><b>Project-wide review status</b><span class="hr-state ' + statusClass(overall) + '">' + statusLabel(overall) + '</span></div><p>Checked ' + esc(timeLabel(posture.checked_at)) + '. No permission or schema changes were made by this report.</p><small><a class="hr-link" href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/advisors/security" target="_blank" rel="noopener noreferrer">Open Supabase Security Advisor ↗</a> · <a class="hr-link" href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/advisors/performance" target="_blank" rel="noopener noreferrer">Open Performance Advisor ↗</a></small></article>';
+      addFinding('Project security','Public tables without RLS',rlsStatus,missingRls.length ? missingRls.join(', ') : 'No public tables without RLS were found among ' + tableCount + ' inspected.');
+      addFinding('Project security','Public SECURITY DEFINER functions callable by anon',functionStatus,anonFunctions.length + ' function(s) require source-level review. The list can include intentionally public endpoints; no grants were changed.');
+      addFinding('Project security','Extensions in public schema',extensionStatus,extensions.length ? extensions.join(', ') : 'No extensions in public schema were found.');
+      return posture;
+    } catch (error) {
+      setCard('hrProjectSecurity','Project-wide security posture','neutral',
+        'The developer-only inventory could not be completed: ' + (error.message || String(error)),
+        'No permissions or business records were changed.');
+      addFinding('Project security','Project-wide inventory','neutral','RPC unavailable: ' + (error.message || String(error)));
+      return null;
+    }
+  }
   async function checkDiagnostics() {
     const host = $('hrDiagnostics');
     if (!host) return;
@@ -757,7 +811,8 @@
     const diagnosticsPromise = checkDiagnostics();
     const backupPromise = refreshBackupCard();
     const recyclePromise = loadRecycleBin();
-    const results = await Promise.all([syncPromise,dataPromise,infrastructurePromise,diagnosticsPromise,backupPromise,recyclePromise]);
+    const securityPosturePromise = checkProjectSecurityPosture(access);
+    const results = await Promise.all([syncPromise,dataPromise,infrastructurePromise,diagnosticsPromise,backupPromise,recyclePromise,securityPosturePromise]);
     const snapshot = results[0], data = results[1];
     renderFindings();
     renderMetrics(snapshot,data);
