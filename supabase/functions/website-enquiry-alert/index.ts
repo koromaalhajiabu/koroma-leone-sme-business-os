@@ -68,7 +68,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const user = "koromaalhajiabu0@gmail.com";
-  const password = (Deno.env.get("GMAIL_APP_PASSWORD") ?? "").replace(/\\s/g, "");
+  const password = (Deno.env.get("GMAIL_APP_PASSWORD") ?? "").replace(/\s/g, "");
   if (!password) return new Response("GMAIL_APP_PASSWORD is not configured", { status: 500 });
 
   const recipient = clean(record.recipient ?? "koromaalhajiabu0@gmail.com", 254).toLowerCase();
