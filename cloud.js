@@ -2502,7 +2502,7 @@
       await syncSimple('suppliers',sRes.data,localSuppliers,r=>({name:r.name,phone:r.phone||'',email:r.email||'',address:r.address||'',notes:r.notes||''}));
       await syncSimple('expenses',eRes.data,localExpenses,r=>({category:r.category,description:r.description,amount:Number(r.amount||0),payment:r.payment_method||'cash',date:r.expense_date}));
       const [saleRes,purchaseRes]=await Promise.all([
-        client.from('offline_sales').select('id,client_transaction_id,receipt,transaction_date,customer_name,payment_method,subtotal,discount,tax,total,branch_id').eq('business_id',businessId),
+        client.from('offline_sales').select('id,client_transaction_id,receipt,transaction_date,customer_name,customer_id,loyalty_reward_id,loyalty_points_redeemed,loyalty_discount,payment_method,subtotal,discount,tax,total,branch_id').eq('business_id',businessId),
         client.from('offline_purchases').select('id,client_transaction_id,transaction_date,supplier_name,total,branch_id').eq('business_id',businessId)
       ]);
       if(saleRes.error)throw new Error('Could not download sales: '+saleRes.error.message);
@@ -2522,12 +2522,17 @@
             name:i.product_name,quantity:Number(i.quantity),
             ...(type==='sales'?{unitPrice:Number(i.unit_price)}:{unitCost:Number(i.unit_cost),cost:Number(i.unit_cost)})
           }));
+          const cloudCustomer=type==='sales'?(cRes.data||[]).find(x=>x.id===cloud.customer_id):null;
+          const localCustomer=cloudCustomer?localCustomers.find(x=>x.cloudClientRecordId===cloudCustomer.client_record_id):null;
           const row={...(old||{}),id:old?.id||('cloud-'+type+'-'+cloud.client_transaction_id),
             cloudTransactionId:cloud.client_transaction_id,localBusinessId:businessId,cloudSyncedFor:businessId,
             cloudSyncedAt:new Date().toISOString(),branchId:cloud.branch_id||null,
             receipt:cloud.receipt||('PUR-'+cloud.client_transaction_id.slice(0,10)),
-            date:cloud.transaction_date,customer:cloud.customer_name||'',supplier:cloud.supplier_name||'',
-            payment:cloud.payment_method||'cash',subtotal:Number(cloud.subtotal??cloud.total??0),discount:Number(cloud.discount||0),tax:Number(cloud.tax||0),total:Number(cloud.total||0),items};
+            date:cloud.transaction_date,customer:cloud.customer_name||localCustomer?.name||'',
+            customerLocalId:localCustomer?.id||old?.customerLocalId||null,
+            customerClientRecordId:cloudCustomer?.client_record_id||old?.customerClientRecordId||null,
+            loyaltyRewardId:cloud.loyalty_reward_id||null,loyaltyPointsRedeemed:Number(cloud.loyalty_points_redeemed||0),loyaltyDiscount:Number(cloud.loyalty_discount||0),
+            supplier:cloud.supplier_name||'',payment:cloud.payment_method||'cash',subtotal:Number(cloud.subtotal??cloud.total??0),discount:Number(cloud.discount||0),tax:Number(cloud.tax||0),total:Number(cloud.total||0),items};
           if(type==='purchases'&&row.approvalRequestId)row.approvalStatus='completed';
           await put(type,row);old?updated++:added++;
         }
@@ -2729,6 +2734,7 @@
             receipt:row.receipt || null,
             transaction_date:row.date || new Date().toISOString().slice(0,10),
             customer_name:row.customer || null,
+            customer_client_record_id:row.customerClientRecordId || null,
             supplier_name:row.supplier || null,
             payment_method:row.payment || 'cash',
             subtotal:type === 'sales' ? Number(row.subtotal ?? items.reduce((sum,item) => sum + Math.round(Number(item.quantity || 0) * Number(item.unit_price || 0) * 100) / 100, 0)) : Number(row.total || 0),
