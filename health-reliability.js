@@ -204,8 +204,18 @@
             successfulSteps = (successJobs.jobs || []).flatMap(job => (job.steps || []).map(step => ({name:step.name,conclusion:step.conclusion,status:step.status})));
           }
           const successStep = phrase => successfulSteps.find(step => step.name.toLowerCase().includes(phrase));
+          // These test/export steps use continue-on-error so their GitHub "conclusion"
+          // can be success even after an underlying failure. Their explicit marker steps
+          // must therefore be absent before a run is classed as full SQL recovery evidence.
+          const noDatabaseFailureMarkers = [
+            'record postgresql connection preflight failure',
+            'record postgresql password authentication failure',
+            'record postgresql export failure',
+            'record postgresql export not configured'
+          ].every(phrase => successStep(phrase)?.conclusion !== 'success');
           const fullSql = successStep('create postgresql logical database export')?.conclusion === 'success'
-            && successStep('verify postgresql password authentication')?.conclusion === 'success';
+            && successStep('verify postgresql password authentication')?.conclusion === 'success'
+            && noDatabaseFailureMarkers;
           const validated = successStep('validate backup contents before encryption')?.conclusion === 'success';
           const encrypted = successStep('encrypt, authenticate and re-open')?.conclusion === 'success';
           if (fullSql && validated && encrypted) successfulComplete = successful;
