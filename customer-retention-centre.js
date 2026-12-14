@@ -32,7 +32,7 @@ function styles(){
 }
 function shell(body){
  styles();
- document.querySelectorAll('[data-page]').forEach(b=>b.classList.remove('active'));$('klCustomerRetentionNav')?.classList.add('active');
+ document.querySelectorAll('#nav button.active').forEach(b=>b.classList.remove('active'));$('klCustomerRetentionNav')?.classList.add('active');
  $('sidebar')?.classList.remove('open');
  $('crumb').textContent='Customer Retention';
  $('view').innerHTML='<div class="kl-retention"><div class="kr-hero"><div><div class="eyebrow">Koroma Leone Tech · Customer intelligence</div><h1>Customer Retention Centre</h1><div class="kr-muted">Understand buying patterns, follow up with inactive customers and reward repeat business.</div></div><button type="button" class="kr-btn" id="krRefresh">↻ Refresh data</button></div>'+body+'</div>';
@@ -200,6 +200,14 @@ async function open(){
 function routeWhenReady(){
  addNav();
  if($('klCustomerRetentionNav')?.classList.contains('active'))open();
+}
+const navRoot=document.getElementById('nav');
+if(navRoot&&'MutationObserver'in window){
+ const navObserver=new MutationObserver(()=>{
+  const active=[...navRoot.querySelectorAll('button.active')].some(button=>button.id!=='klCustomerRetentionNav');
+  if(active)$('klCustomerRetentionNav')?.classList.remove('active');
+ });
+ navObserver.observe(navRoot,{subtree:true,attributes:true,attributeFilter:['class']});
 }
 document.addEventListener('DOMContentLoaded',addNav);
 addNav();
