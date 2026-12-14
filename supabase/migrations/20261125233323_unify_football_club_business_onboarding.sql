@@ -49,9 +49,7 @@ begin
     );
   return v_rows;
 end;
-$function$
-
-
+$function$;
 CREATE OR REPLACE FUNCTION public.get_my_platform_business_application()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -72,9 +70,7 @@ begin
   where a.user_id=auth.uid();
   return coalesce(v_row,'{}'::jsonb);
 end;
-$function$
-
-
+$function$;
 CREATE OR REPLACE FUNCTION public.get_platform_pending_business_applications()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -113,9 +109,7 @@ begin
   where a.status in ('pending','needs_information') and u.email_confirmed_at is not null;
   return v_rows;
 end;
-$function$
-
-
+$function$;
 CREATE OR REPLACE FUNCTION public.review_platform_business_application(p_application_id uuid, p_decision text, p_review_note text DEFAULT ''::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -276,9 +270,7 @@ begin
     'subscription_status',case when v_trial_granted then 'trial' else 'pending_payment' end,
     'trial_ends_at',case when v_trial_granted then v_trial_end else null end);
 end;
-$function$
-
-
+$function$;
 CREATE OR REPLACE FUNCTION public.submit_platform_business_application_unified(p_full_name text, p_phone text, p_business_name text, p_industry_group text, p_business_type text, p_currency_code text DEFAULT 'SLE'::text, p_contact_email text DEFAULT ''::text, p_contact_phone text DEFAULT ''::text, p_country text DEFAULT 'Sierra Leone'::text, p_address text DEFAULT ''::text, p_website text DEFAULT ''::text, p_tax_registration_number text DEFAULT ''::text, p_notes text DEFAULT ''::text, p_application_kind text DEFAULT 'business'::text, p_special_application_data jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -393,8 +385,7 @@ begin
     'message','Application submitted for developer review'
   );
 end;
-$function$
-
+$function$;
 revoke all on function public.submit_platform_business_application_unified(text,text,text,text,text,text,text,text,text,text,text,text,text,text,jsonb) from public,anon;
 grant execute on function public.submit_platform_business_application_unified(text,text,text,text,text,text,text,text,text,text,text,text,text,text,jsonb) to authenticated;
 revoke all on function public.get_my_platform_business_application() from public,anon;
