@@ -21,7 +21,7 @@ let snapshot=null;
 function addNav(){
  const anchor=document.querySelector('#nav [data-page="customers"]');
  if(!anchor||$('klCustomerRetentionNav'))return;
- anchor.insertAdjacentHTML('afterend','<button id="klCustomerRetentionNav" data-page="customer-retention" type="button"><span class="ico">♧</span>Customer Retention</button>');
+ anchor.insertAdjacentHTML('afterend','<button id="klCustomerRetentionNav" type="button"><span class="ico">♧</span>Customer Retention</button>');
  $('klCustomerRetentionNav').addEventListener('click',open);
 }
 function styles(){
@@ -32,7 +32,7 @@ function styles(){
 }
 function shell(body){
  styles();
- document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.id==='klCustomerRetentionNav'));
+ document.querySelectorAll('[data-page]').forEach(b=>b.classList.remove('active'));$('klCustomerRetentionNav')?.classList.add('active');
  $('sidebar')?.classList.remove('open');
  $('crumb').textContent='Customer Retention';
  $('view').innerHTML='<div class="kl-retention"><div class="kr-hero"><div><div class="eyebrow">Koroma Leone Tech · Customer intelligence</div><h1>Customer Retention Centre</h1><div class="kr-muted">Understand buying patterns, follow up with inactive customers and reward repeat business.</div></div><button type="button" class="kr-btn" id="krRefresh">↻ Refresh data</button></div>'+body+'</div>';
