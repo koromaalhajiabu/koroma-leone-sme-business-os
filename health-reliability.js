@@ -51,7 +51,7 @@
         '<div class="hr-grid">' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>1. Offline Sync Monitor</h2><p>Local queue, completed syncs, failures and unresolved conflicts.</p></div></div><div id="hrSync" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>2. Data Integrity Monitor</h2><p>Duplicate product identifiers, negative stock and unmatched stock references.</p></div></div><div id="hrData" class="hr-check">Waiting for checks.</div></section>' +
-          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>3. Backup &amp; Recovery Monitor</h2><p>Latest backup workflow, failed stage, artifact evidence and restore-test status.</p></div></div><div id="hrBackup" class="hr-check">Waiting for checks.</div></section>' +
+          '<section class="hr-panel"><div class="hr-panel-title"><div><h2>3. Backup &amp; Recovery Monitor</h2><p>Live workflow status, database authentication, SQL completeness, encrypted artifact, recovery tests and failure-email evidence.</p></div></div><div id="hrBackup" class="hr-check">Waiting for checks.</div></section>' +
           '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>4. Recoverable Business Records</h2><p>30-day recovery for products, customers and suppliers. Linked records remain in place.</p></div><button id="hrRecycleRefresh" class="secondary" type="button">Refresh list</button></div><div id="hrRecycle" class="hr-check"><div class="hr-card">Select a business workspace to review its recoverable records.</div></div></section>' +
           '<section class="hr-panel"><div class="hr-panel-title"><div><h2>5. Security &amp; Access Monitor</h2><p>Verified developer or workspace-owner access, active membership and role-scoped visibility.</p></div></div><div id="hrSecurity" class="hr-check">Waiting for checks.</div><div id="hrProjectSecurityReview" class="hr-audit-links" hidden><b>Project-wide security review</b><p>Open Supabase Security Advisor to inspect database policies, exposed functions and configuration findings. Browser checks do not replace this review.</p><a href="https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/advisors/security" target="_blank" rel="noopener noreferrer">Open Supabase Security Advisor ↗</a></div></section>' +
           '<section class="hr-panel hr-wide"><div class="hr-panel-title"><div><h2>6. Project-wide Security Posture</h2><p>Developer-only inventory of public tables, row-level security coverage and publicly executable SECURITY DEFINER functions. Findings are reported, not automatically changed.</p></div></div><div id="hrProjectSecurity" class="hr-check">Waiting for developer security review.</div></section>' +
@@ -166,16 +166,14 @@
         failedStep = (backupSteps.find(step => step.conclusion === 'failure') || {}).name || '';
         skippedSteps = backupSteps.filter(step => step.conclusion === 'skipped').map(step => step.name);
       } catch (_) {}
-      if (latest.conclusion === 'success') {
-        try {
-          const artifacts = await fetchJson(API_BASE + '/actions/runs/' + latest.id + '/artifacts?per_page=100');
-          const activeArtifacts = (artifacts.artifacts || []).filter(item => !item.expired);
-          artifactCount = activeArtifacts.length;
-          artifact = activeArtifacts[0] || null;
-        } catch (_) {}
-      } else {
-        artifactCount = 0;
-      }
+      try {
+        // Failed runs can still preserve an encrypted diagnostic/partial artifact.
+        // Artifact presence must never be interpreted as full database recoverability.
+        const artifacts = await fetchJson(API_BASE + '/actions/runs/' + latest.id + '/artifacts?per_page=100');
+        const activeArtifacts = (artifacts.artifacts || []).filter(item => !item.expired);
+        artifactCount = activeArtifacts.length;
+        artifact = activeArtifacts[0] || null;
+      } catch (_) {}
 
       let restoreDrill = null;
       let localRecoveryDrill = null;
@@ -200,14 +198,17 @@
       const latestFailure = runs.find(run => run.conclusion === 'failure') || null;
       const dbPreflightStep = backupSteps.find(step => step.name.toLowerCase().includes('validate postgresql connection username and host')) || null;
       const dbPreflightFailureStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql connection preflight failure')) || null;
+      const dbAuthStep = backupSteps.find(step => step.name.toLowerCase().includes('verify postgresql password authentication')) || null;
+      const dbAuthFailureStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql password authentication failure')) || null;
       const dbDumpStep = backupSteps.find(step => step.name.toLowerCase().includes('create postgresql logical database export')) || null;
       const dbDumpFailureStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql export failure')) || null;
       const dbDumpNotConfiguredStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql export not configured')) || null;
       const packageValidationStep = backupSteps.find(step => step.name.toLowerCase().includes('validate backup contents before encryption')) || null;
       const encryptedRecheckStep = backupSteps.find(step => step.name.toLowerCase().includes('encrypt, authenticate and re-open')) || null;
-      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbPreflightStep,dbPreflightFailureStep,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,artifactCount,artifact,restoreDrill,localRecoveryDrill,historyCount:runs.length};
+      const alertStep = backupSteps.find(step => step.name.toLowerCase().includes('email owner when backup workflow fails')) || null;
+      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbPreflightStep,dbPreflightFailureStep,dbAuthStep,dbAuthFailureStep,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,alertStep,artifactCount,artifact,restoreDrill,localRecoveryDrill,historyCount:runs.length};
     } catch (error) {
-      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbPreflightStep:null,dbPreflightFailureStep:null,dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,localRecoveryDrill:null,error:error.message,historyCount:0};
+      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbPreflightStep:null,dbPreflightFailureStep:null,dbAuthStep:null,dbAuthFailureStep:null,dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,alertStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,localRecoveryDrill:null,error:error.message,historyCount:0};
     }
   }
   async function refreshBackupCard() {
@@ -224,14 +225,14 @@
     if (backup.skippedSteps && backup.skippedSteps.length) stepText += ' Skipped: ' + backup.skippedSteps.join('; ') + '.';
     if (!backup.live) stepText += ' Live GitHub query unavailable; cached data is historical only.';
     
-    const artifactStatus = run.conclusion === 'success' ? (backup.artifactCount > 0 ? 'pass' : 'warn') : run.conclusion === 'failure' ? 'warn' : 'neutral';
-    const artifactText = run.conclusion === 'success'
-      ? (backup.artifactCount == null ? 'Artifact listing could not be verified.' : backup.artifactCount + ' active artifact(s) listed by GitHub for this run.')
-        + (backup.artifact ? ' Artifact: ' + backup.artifact.name + ' · ' + (Number(backup.artifact.size_in_bytes || 0) / 1048576).toFixed(2) + ' MB · expires ' + timeLabel(backup.artifact.expires_at) + '.' : '')
-        + ' The updated workflow also checks SHA-256, HMAC, decryption and archive contents before upload.'
-      : run.conclusion === 'failure'
-        ? 'The backup workflow failed. Inspect its GitHub run before relying on this package.'
-        : 'The backup workflow is not complete yet. Artifact creation will be checked after the run finishes.';
+    const artifactStatus = backup.artifactCount == null ? 'neutral' : backup.artifactCount > 0 ? 'pass' : (run.status === 'completed' ? 'warn' : 'neutral');
+    const artifactText = backup.artifactCount == null
+      ? 'GitHub artifact listing could not be verified.'
+      : backup.artifactCount > 0
+        ? backup.artifactCount + ' active artifact(s) listed for this run.'
+          + (backup.artifact ? ' Artifact: ' + backup.artifact.name + ' · ' + (Number(backup.artifact.size_in_bytes || 0) / 1048576).toFixed(2) + ' MB · expires ' + timeLabel(backup.artifact.expires_at) + '.' : '')
+          + (run.conclusion === 'success' ? ' Artifact upload is confirmed; package validation and SQL completeness are shown separately.' : ' An encrypted diagnostic/partial artifact may exist even though this workflow failed. It is not automatically a full database recovery point.')
+        : 'No active artifact is listed for this run.';
 
     const validationPassed = backup.packageValidationStep?.conclusion === 'success' && backup.encryptedRecheckStep?.conclusion === 'success';
     const validationStatus = !backup.live ? 'neutral' : validationPassed ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
@@ -240,37 +241,79 @@
       : 'Package validation and encrypted re-open evidence are not confirmed for this run. Older backup runs predate the validation workflow.';
 
     const databasePreflightFailed = backup.dbPreflightFailureStep?.conclusion === 'success';
+    const databaseAuthFailed = backup.dbAuthFailureStep?.conclusion === 'success';
     const databaseExportFailed = backup.dbDumpFailureStep?.conclusion === 'success';
-    const databaseNotConfigured = backup.dbDumpNotConfiguredStep?.conclusion === 'success' || backup.dbDumpStep?.conclusion === 'skipped';
+    const databaseNotConfigured = backup.dbDumpNotConfiguredStep?.conclusion === 'success';
     const databaseComplete = backup.dbDumpStep?.conclusion === 'success'
-      && !databasePreflightFailed && !databaseExportFailed && !databaseNotConfigured;
+      && backup.dbAuthStep?.conclusion === 'success'
+      && !databasePreflightFailed && !databaseAuthFailed && !databaseExportFailed && !databaseNotConfigured;
     const backupStatus = !backup.live ? 'neutral'
-      : run.conclusion === 'failure' || (run.conclusion === 'success' && !databaseComplete) ? 'warn'
-        : run.conclusion === 'success' ? 'pass' : 'neutral';
-    const databaseStatus = !backup.live ? 'neutral' : databaseComplete ? 'pass' : 'warn';
-    const databaseText = databasePreflightFailed
-      ? 'The connection preflight rejected the database URI before export. Remove square brackets around the DNS pooler hostname, use username postgres.nclncqlgnxnijlumznnt and URL-encode the current database password. The encrypted REST/Storage package is retained, but this is not a complete SQL backup.'
-      : databaseExportFailed
-        ? 'The PostgreSQL export failed after URI preflight. Check the current database password and connection settings in Supabase Database Settings, then update SUPABASE_DB_URL. The encrypted REST/Storage package is retained, but this is not a complete SQL backup.'
+      : run.conclusion === 'failure' ? 'fail'
+        : run.conclusion === 'success' && !databaseComplete ? 'warn'
+          : run.conclusion === 'success' ? 'pass' : 'neutral';
+    const databaseStatus = !backup.live ? 'neutral'
+      : databaseComplete ? 'pass'
+        : databasePreflightFailed || databaseAuthFailed || databaseExportFailed ? 'fail' : 'warn';
+    const authenticationStatus = !backup.live ? 'neutral'
+      : databaseAuthFailed ? 'fail'
+        : backup.dbAuthStep?.conclusion === 'success' ? 'pass'
+          : databaseNotConfigured ? 'neutral' : 'warn';
+    const authenticationText = databaseAuthFailed
+      ? 'PostgreSQL rejected the database credentials. The URI preflight passed, but SQL export was skipped. Confirm the current Supabase database password and URL-encode reserved characters in the GitHub SUPABASE_DB_URL secret.'
+      : backup.dbAuthStep?.conclusion === 'success'
+        ? 'PostgreSQL accepted the supplied database credentials. The logical SQL export step is checked separately.'
         : databaseNotConfigured
-          ? 'PostgreSQL SQL export is not configured. Add the SUPABASE_DB_URL GitHub Actions secret and run a new backup. REST JSON and migrations alone are not a full SQL restore package.'
-          : backup.dbDumpStep?.conclusion === 'success'
-            ? 'PostgreSQL roles, schema and data SQL exports were created for this backup.'
-            : 'PostgreSQL SQL export status is not available for this run.';
+          ? 'No PostgreSQL connection URL was configured for this run.'
+          : 'PostgreSQL password authentication has not yet been confirmed for this run.';
+    const databaseText = databasePreflightFailed
+      ? 'The connection preflight rejected the database URI before export. Verify the Session Pooler username, port 5432, DNS hostname formatting and URL-encoded password. This is not a complete SQL backup.'
+      : databaseAuthFailed
+        ? 'The PostgreSQL password-authentication test failed. The encrypted REST/Auth/Storage diagnostic package may still be retained, but it is not a complete SQL backup.'
+        : databaseExportFailed
+          ? 'PostgreSQL accepted the connection, but the roles/schema/data SQL export failed. Inspect the workflow logs before relying on this package.'
+          : databaseNotConfigured
+            ? 'PostgreSQL SQL export is not configured. Add SUPABASE_DB_URL and run a new backup. REST JSON and migrations alone are not a full SQL restore package.'
+            : backup.dbDumpStep?.conclusion === 'success'
+              ? 'PostgreSQL roles, schema and data SQL exports were created for this backup.'
+              : 'PostgreSQL SQL export is pending or not verified for this run.';
 
     const latest = backup.restoreDrill;
     const restoreStatus = !backup.live ? 'neutral' : latest?.conclusion === 'success' ? 'pass'
       : latest?.conclusion === 'failure' ? 'warn' : 'neutral';
     const restoreText = latest
-      ? 'Latest isolated recovery drill: run #' + (latest.run_number || '—') + ' · ' + (latest.conclusion || latest.status || 'in progress') + ' · ' + timeLabel(latest.created_at) + '. A successful drill verifies SQL database restore and Storage object read-after-write checks. Auth accounts and project settings still require manual validation.'
-      : 'No isolated recovery drill is recorded yet. Create a new empty Supabase recovery project and configure its three recovery secrets before running the manual workflow.';
+      ? 'Latest cross-project recovery drill: run #' + (latest.run_number || '—') + ' · ' + (latest.conclusion || latest.status || 'in progress') + ' · ' + timeLabel(latest.created_at) + '. A successful run checks restore to a separate empty Supabase project. Auth accounts, MFA, sessions and project settings still require separate validation.'
+      : 'No cross-project recovery drill is recorded. This optional drill requires a separate empty Supabase recovery project and dedicated recovery secrets.';
     const localDrill = backup.localRecoveryDrill;
     const localDrillStatus = !backup.live ? 'neutral' : localDrill?.conclusion === 'success' ? 'pass'
       : localDrill?.conclusion === 'failure' ? 'warn' : 'neutral';
     const localDrillText = localDrill
-      ? 'Latest local schema replay: run #' + (localDrill.run_number || '—') + ' · ' + (localDrill.conclusion || localDrill.status || 'in progress') + ' · ' + timeLabel(localDrill.created_at) + '.' + (localDrill.failed_step ? ' Failed step: ' + localDrill.failed_step + '.' : '') + ' This verifies migration replay locally, not a production restore.'
-      : 'No local schema replay test is recorded in the recent workflow history.';
+      ? localDrill.conclusion === 'skipped'
+        ? 'Latest local recovery drill: run #' + (localDrill.run_number || '—') + ' was skipped on ' + timeLabel(localDrill.created_at) + '. The backup workflow did not complete successfully, so no local restore verification ran.'
+        : 'Latest local recovery drill: run #' + (localDrill.run_number || '—') + ' · ' + (localDrill.conclusion || localDrill.status || 'in progress') + ' · ' + timeLabel(localDrill.created_at) + '.' + (localDrill.failed_step ? ' Failed step: ' + localDrill.failed_step + '.' : '') + ' This is a disposable local PostgreSQL recovery test, not a production-project restore.'
+      : 'No local recovery drill is recorded in the recent workflow history.';
     const restoreLink = latest?.html_url || 'https://github.com/' + API_BASE.split('/repos/')[1] + '/actions/workflows/supabase-recovery-drill.yml';
+
+    const alertFailed = backup.alertStep?.conclusion === 'failure';
+    const alertAccepted = backup.alertStep?.conclusion === 'success';
+    const alertStatus = !backup.live ? 'neutral' : alertFailed ? 'fail' : alertAccepted ? 'pass' : run.conclusion === 'failure' ? 'warn' : 'neutral';
+    const alertText = alertAccepted
+      ? 'The backup-failure alert step completed. The email function reported acceptance by Gmail SMTP; this confirms provider acceptance, not final inbox delivery.'
+      : alertFailed
+        ? 'The workflow attempted to send the failure email, but the notification step failed. Open the run logs to inspect its non-secret HTTP status.'
+        : run.conclusion === 'failure'
+          ? 'No successful failure-email step is recorded for this run. Check the workflow alert step and notification-function logs.'
+          : 'The failure-email alert is configured to run only when the backup job fails.';
+
+    const recoveryReady = run.conclusion === 'success' && databaseComplete
+      && validationPassed && localDrill?.conclusion === 'success';
+    const recoveryStatus = !backup.live ? 'neutral'
+      : run.status !== 'completed' ? 'neutral'
+        : recoveryReady ? 'pass' : 'warn';
+    const recoveryText = recoveryReady
+      ? 'The latest backup passed SQL completeness, package validation, encryption re-open and disposable local recovery checks. This does not prove a live restore of managed Auth, MFA, sessions or production project configuration.'
+      : run.status !== 'completed'
+        ? 'Recovery readiness will be assessed after this backup run finishes.'
+        : 'Recovery readiness is not established. A completed SQL export, package validation, encrypted re-open and successful local recovery drill are all required.';
 
     const ageMs = run.created_at ? Date.now() - Date.parse(run.created_at) : NaN;
     const ageHours = Number.isFinite(ageMs) ? Math.max(0, Math.floor(ageMs / 3600000)) : null;
@@ -284,17 +327,23 @@
     host.innerHTML =
       '<article class="hr-card"><div class="hr-card-head"><b>Latest Supabase backup package &amp; completeness</b><span class="hr-state ' + statusClass(backupStatus) + '">' + esc(statusLabel(backupStatus)) + '</span></div><p>Run #' + esc(run.run_number || '—') + ' · ' + esc(outcome) + ' · ' + esc(date) + '</p><p>' + esc(stepText || lastSuccessText) + '</p><small>' + esc(lastSuccessText) + (databaseComplete ? ' Full PostgreSQL roles, schema and data exports are included.' : ' PARTIAL BACKUP: a complete PostgreSQL SQL export is not included in this package.') + (previousFailureText ? ' ' + esc(previousFailureText) : '') + (backup.live ? '' : ' Live GitHub history unavailable; the displayed run is only a historical reference.') + '</small><p><a class="hr-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">Open backup run in GitHub ↗</a></p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Package integrity &amp; encryption</b><span class="hr-state ' + statusClass(validationStatus) + '">' + statusLabel(validationStatus) + '</span></div><p>' + esc(validationText) + '</p><small>' + esc(artifactText) + '</small></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>PostgreSQL password authentication</b><span class="hr-state ' + statusClass(authenticationStatus) + '">' + statusLabel(authenticationStatus) + '</span></div><p>' + esc(authenticationText) + '</p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>PostgreSQL logical database export</b><span class="hr-state ' + statusClass(databaseStatus) + '">' + statusLabel(databaseStatus) + '</span></div><p>' + esc(databaseText) + '</p><small><a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/settings/secrets/actions" target="_blank" rel="noopener noreferrer">Open protected database-secret settings ↗</a> · <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Connection setup guide ↗</a></small></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Backup freshness &amp; retention</b><span class="hr-state ' + statusClass(freshnessStatus) + '">' + statusLabel(freshnessStatus) + '</span></div><p>' + esc(freshnessText) + '</p></article>' +
       '<article class="hr-card"><div class="hr-card-head"><b>Isolated database &amp; Storage recovery drill</b><span class="hr-state ' + statusClass(restoreStatus) + '">' + statusLabel(restoreStatus) + '</span></div><p>' + esc(restoreText) + '</p><small><a class="hr-link" href="' + esc(restoreLink) + '" target="_blank" rel="noopener noreferrer">Open recovery drill in GitHub ↗</a> · <a class="hr-link" href="https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/blob/main/BACKUP_GUIDE.md" target="_blank" rel="noopener noreferrer">Read recovery guide ↗</a></small></article>' +
-      '<article class="hr-card"><div class="hr-card-head"><b>Local migration replay test</b><span class="hr-state ' + statusClass(localDrillStatus) + '">' + statusLabel(localDrillStatus) + '</span></div><p>' + esc(localDrillText) + '</p><small><a class="hr-link" href="' + esc(localDrill?.html_url || 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/workflows/supabase-local-recovery-drill.yml') + '" target="_blank" rel="noopener noreferrer">Open local replay test in GitHub ↗</a></small></article>';
+      '<article class="hr-card"><div class="hr-card-head"><b>Local migration replay test</b><span class="hr-state ' + statusClass(localDrillStatus) + '">' + statusLabel(localDrillStatus) + '</span></div><p>' + esc(localDrillText) + '</p><small><a class="hr-link" href="' + esc(localDrill?.html_url || 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/workflows/supabase-local-recovery-drill.yml') + '" target="_blank" rel="noopener noreferrer">Open local replay test in GitHub ↗</a></small></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Automated recovery readiness</b><span class="hr-state ' + statusClass(recoveryStatus) + '">' + statusLabel(recoveryStatus) + '</span></div><p>' + esc(recoveryText) + '</p></article>' +
+      '<article class="hr-card"><div class="hr-card-head"><b>Backup failure email alert</b><span class="hr-state ' + statusClass(alertStatus) + '">' + statusLabel(alertStatus) + '</span></div><p>' + esc(alertText) + '</p></article>';
 
     addFinding('Backup & recovery','Latest backup run',backupStatus,'Run #' + (run.run_number || '—') + ' · ' + outcome + ' · ' + date + (backup.failedStep ? ' · Failed at ' + backup.failedStep : '') + (backup.live ? '' : ' · Live status not refreshed.'));
     addFinding('Backup & recovery','Package integrity and encryption',validationStatus,validationText);
+    addFinding('Backup & recovery','PostgreSQL password authentication',authenticationStatus,authenticationText);
     addFinding('Backup & recovery','PostgreSQL SQL export',databaseStatus,databaseText);
     addFinding('Backup & recovery','Backup freshness and retention',freshnessStatus,freshnessText);
-    addFinding('Backup & recovery','Isolated database and Storage recovery drill',restoreStatus,restoreText);
+    addFinding('Backup & recovery','Cross-project recovery drill',restoreStatus,restoreText);
     addFinding('Backup & recovery','Local schema migration replay',localDrillStatus,localDrillText);
+    addFinding('Backup & recovery','Automated recovery readiness',recoveryStatus,recoveryText);
+    addFinding('Backup & recovery','Backup failure email alert',alertStatus,alertText);
   }
   function countDuplicates(rows, field) {
     const values = new Map();
