@@ -194,7 +194,7 @@ grant execute on function public.apply_customer_loyalty_points(uuid,uuid,bigint,
 create or replace function public.award_customer_loyalty_points_from_sale()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -229,7 +229,9 @@ begin
   do nothing;
   return new;
 end;
-$$;
+$;
+
+revoke all on function public.award_customer_loyalty_points_from_sale() from public,anon,authenticated;
 
 drop trigger if exists trg_award_customer_loyalty_from_sale on public.sales;
 create trigger trg_award_customer_loyalty_from_sale
