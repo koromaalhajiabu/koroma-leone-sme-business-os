@@ -60,8 +60,15 @@ Deno.serve(async (req: Request) => {
   // The service-role credential is accepted only for the server-generated backup-failure event.
   const serviceRoleAuthorized = eventType === "platform_backup_failure"
     && await matchesSecret(bearerToken, serviceRoleKey);
-  if (!webhookAuthorized && !serviceRoleAuthorized) {
-    if (!expectedSecret && !(eventType === "platform_backup_failure" && serviceRoleKey)) {
+  // Backup alerts must use the server-only service-role credential, never the webhook secret.
+  const authorized = eventType === "platform_backup_failure"
+    ? serviceRoleAuthorized
+    : webhookAuthorized;
+  if (!authorized) {
+    if (eventType === "platform_backup_failure" && !serviceRoleKey) {
+      return new Response("Server alert credential is not configured", { status: 503 });
+    }
+    if (eventType !== "platform_backup_failure" && !expectedSecret) {
       return new Response("Webhook secret is not configured in function secrets", { status: 503 });
     }
     return new Response("Unauthorized", { status: 401 });
