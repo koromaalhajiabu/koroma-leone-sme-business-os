@@ -16,6 +16,70 @@ create table if not exists public.platform_business_applications (
   business_id uuid references public.businesses(id) on delete set null,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
+-- Reconcile the earlier customer-application schema with this provisioning RPC's
+-- newer field names. Keep all existing application data and legacy fields intact.
+alter table public.platform_business_applications
+  add column if not exists phone text not null default '',
+  add column if not exists industry_group text not null default 'General business',
+  add column if not exists address text not null default '',
+  add column if not exists tax_registration_number text not null default '',
+  add column if not exists notes text not null default '';
+
+-- The first application migration used submitted/in_review; this workflow uses pending.
+-- Remove the prior status CHECK before converting values, then install the current set.
+do $migration$
+declare v_constraint record;
+begin
+  for v_constraint in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.platform_business_applications'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%status%'
+  loop
+    execute format(
+      'alter table public.platform_business_applications drop constraint %I',
+      v_constraint.conname
+    );
+  end loop;
+end;
+$migration$;
+
+update public.platform_business_applications
+set
+  phone = case when btrim(coalesce(phone, '')) = ''
+    then coalesce(contact_phone, '') else phone end,
+  industry_group = coalesce(nullif(btrim(industry_group), ''), 'General business'),
+  address = case when btrim(coalesce(address, '')) = ''
+    then coalesce(
+      nullif(concat_ws(', ',
+        nullif(btrim(street_address), ''),
+        nullif(btrim(city), ''),
+        nullif(btrim(district), '')
+      ), ''),
+      ''
+    )
+    else address
+  end,
+  notes = case when btrim(coalesce(notes, '')) = ''
+    then coalesce(business_description, '') else notes end,
+  status = case
+    when status in ('approved', 'rejected', 'needs_information') then status
+    else 'pending'
+  end;
+
+alter table public.platform_business_applications
+  alter column status set default 'pending',
+  add constraint platform_business_applications_status_check
+    check (status in ('pending', 'needs_information', 'approved', 'rejected'));
+
+-- PostgreSQL does not allow CREATE OR REPLACE to rename input parameters on
+-- an existing function with the same argument types. Drop only this exact RPC
+-- signature; the grants are re-established below after the new definition.
+drop function if exists public.submit_platform_business_application(
+  text, text, text, text, text, text, text, text, text, text, text, text, text
+);
+
 alter table public.platform_business_applications enable row level security;
 revoke all on public.platform_business_applications from anon, authenticated;
 
