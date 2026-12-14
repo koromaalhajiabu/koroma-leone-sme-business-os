@@ -1537,17 +1537,27 @@ async function render(){
     const selectedCustomer=customers.find(x=>String(x.id)===String(customerEl.value))||null;
     const selectedReward=loyalty.selectedReward;
     const sale={receipt:'KLT-'+Date.now().toString().slice(-8),date:document.getElementById('retailDate').value,customer:selectedCustomer?.name||'Walk-in',customerLocalId:selectedCustomer?.id||null,customerClientRecordId:selectedCustomer?.cloudClientRecordId||null,payment:document.getElementById('retailPayment').value,branchId,localBusinessId:businessId,items:cart.map(x=>({productId:x.productId,name:x.name,quantity:x.quantity,unitPrice:x.unitPrice})),subtotal:t.sub,discount:t.discount,manualDiscount:t.manualDiscount,loyaltyDiscount:t.loyaltyDiscount,loyaltyRewardId:selectedReward?.id||null,loyaltyRewardName:selectedReward?.name||null,loyaltyPointsRedeemed:selectedReward?Number(selectedReward.points_required):0,tax:t.tax,total:t.total,createdAt:new Date().toISOString()};
+    let checkoutAttempt=null;
     if(selectedReward){
       const client=window.whiteLionCloud?.getClient?.();
       if(!navigator.onLine||!client||!businessId||!branchId||!selectedCustomer?.cloudClientRecordId||loyalty.customerId==null){toast('Reward redemption needs an online connection, a synced customer and an active cloud branch. Remove the reward to continue offline.');return}
-      const rpcItems=cart.map(item=>{const product=products.find(p=>String(p.id)===String(item.productId));if(!product?.cloudClientRecordId)throw new Error('A cart product has not synced to the cloud. Sync products before redeeming a reward.');return{product_client_record_id:product.cloudClientRecordId,product_name:item.name,quantity:Number(item.quantity),unit_price:Number(item.unitPrice),apply_stock:true}});
-      const transactionId=crypto.randomUUID();
-      const cloudResult=await client.rpc('sync_branch_transaction',{p_business_id:businessId,p_branch_id:branchId,p_event_id:'sales:'+transactionId,p_transaction_type:'sales',p_transaction:{client_transaction_id:transactionId,receipt:sale.receipt,transaction_date:sale.date,customer_name:sale.customer,customer_client_record_id:selectedCustomer.cloudClientRecordId,loyalty_reward_id:selectedReward.id,payment_method:sale.payment,subtotal:t.sub,discount:t.manualDiscount,tax:t.tax,total:t.total,items:rpcItems}});
-      if(cloudResult.error){toast('Reward checkout was not posted: '+cloudResult.error.message);return}
+      let rpcItems;
+      try{rpcItems=cart.map(item=>{const product=products.find(p=>String(p.id)===String(item.productId));if(!product?.cloudClientRecordId)throw new Error('A cart product has not synced to the cloud. Sync products before redeeming a reward.');return{product_client_record_id:product.cloudClientRecordId,product_name:item.name,quantity:Number(item.quantity),unit_price:Number(item.unitPrice),apply_stock:true}})}catch(error){toast(error.message);return}
+      const fingerprint=JSON.stringify({businessId,branchId,customer:selectedCustomer.cloudClientRecordId,reward:selectedReward.id,items:rpcItems,subtotal:t.sub,discount:t.manualDiscount,tax:t.tax,total:t.total});
+      const cacheKey='klt-pos-loyalty-attempt:'+businessId;
+      let attempt=window.__kltPosLoyaltyAttempts?.[businessId]||null;
+      try{const saved=JSON.parse(localStorage.getItem(cacheKey)||'null');if(saved?.fingerprint===fingerprint)attempt=saved}catch(_){}
+      if(!attempt||attempt.fingerprint!==fingerprint){attempt={fingerprint,id:crypto.randomUUID()};attempt.receipt='KLT-'+attempt.id.replaceAll('-','').slice(0,10).toUpperCase()}
+      window.__kltPosLoyaltyAttempts=window.__kltPosLoyaltyAttempts||{};window.__kltPosLoyaltyAttempts[businessId]=attempt;checkoutAttempt={key:cacheKey,fingerprint,id:attempt.id};sale.receipt=attempt.receipt;
+      try{localStorage.setItem(cacheKey,JSON.stringify(attempt))}catch(_){}
+      let cloudResult;
+      try{cloudResult=await client.rpc('sync_branch_transaction',{p_business_id:businessId,p_branch_id:branchId,p_event_id:'sales:'+attempt.id,p_transaction_type:'sales',p_transaction:{client_transaction_id:attempt.id,receipt:sale.receipt,transaction_date:sale.date,customer_name:sale.customer,customer_client_record_id:selectedCustomer.cloudClientRecordId,loyalty_reward_id:selectedReward.id,payment_method:sale.payment,subtotal:t.sub,discount:t.manualDiscount,tax:t.tax,total:t.total,items:rpcItems}})}catch(error){toast('Reward checkout could not be confirmed. Retry this same cart before changing it: '+String(error?.message||error));return}
+      if(cloudResult.error){toast('Reward checkout was not confirmed. Retry this same cart before changing it: '+cloudResult.error.message);return}
       if(!cloudResult.data||!['synced','already_synced'].includes(cloudResult.data.status)){toast('Cloud checkout did not confirm the transaction. No reward was deducted.');return}
-      sale.cloudTransactionId=transactionId;sale.cloudSyncedFor=businessId;sale.cloudSyncedAt=new Date().toISOString();sale.cloudSyncResult=cloudResult.data.status;
+      sale.cloudTransactionId=attempt.id;sale.cloudSyncedFor=businessId;sale.cloudSyncedAt=new Date().toISOString();sale.cloudSyncResult=cloudResult.data.status;
     }
     await new Promise((resolve,reject)=>{const tx=db.transaction(['branchInventory','products','sales'],'readwrite');for(const u of updates){tx.objectStore('branchInventory').put(u.row);const other=stockRows.filter(x=>String(x.productId)===String(u.product.id)&&String(x.id)!==String(u.row.id));u.product.stock=other.reduce((n,x)=>n+Number(x.quantity||0),u.row.quantity);u.product.localBusinessId=businessId||u.product.localBusinessId||null;tx.objectStore('products').put(u.product)}tx.objectStore('sales').put(sale);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Sale transaction failed'))});
+    if(checkoutAttempt){try{localStorage.removeItem(checkoutAttempt.key)}catch(_){}if(window.__kltPosLoyaltyAttempts?.[businessId]?.fingerprint===checkoutAttempt.fingerprint)delete window.__kltPosLoyaltyAttempts[businessId]}
     toast(selectedReward?'Sale posted. '+sale.loyaltyPointsRedeemed+' points redeemed and the wallet updated.':'Sale saved. Stock updated for '+updates.length+' product(s).');printReceipt(sale);render();
   };
   v.querySelectorAll('[data-retail-print]').forEach(b=>b.onclick=()=>printReceipt(sales[Number(b.dataset.retailPrint)]));
