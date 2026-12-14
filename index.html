@@ -1427,7 +1427,7 @@ async function render(){
   const available=(p,bid)=>{const key=String(bid||'local-main')+'|'+String(p.id),row=stockRows.find(x=>String(x.id)===key);if(row)return Number(row.quantity||0);const existsElsewhere=stockRows.some(x=>String(x.productId)===String(p.id));return existsElsewhere?0:Number(p.stock||0)};
   const roundMoney=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
   const subtotal=()=>roundMoney(cart.reduce((n,x)=>n+roundMoney(x.quantity*x.unitPrice),0));
-  const totals=()=>{const sub=subtotal(),discount=roundMoney(Math.max(0,Number(document.getElementById('retailDiscount')?.value||0))),taxRate=Math.max(0,Number(document.getElementById('retailTax')?.value||0)),tax=roundMoney(Math.max(0,sub-discount)*taxRate/100);return{sub,discount,tax,total:roundMoney(Math.max(0,sub-discount+tax))}};
+  const totals=()=>{const sub=subtotal(),manualDiscount=roundMoney(Math.max(0,Number(document.getElementById('retailDiscount')?.value||0))),loyaltyDiscount=loyalty.selectedReward?roundMoney(Number(loyalty.selectedReward.reward_value||0)):0,discount=roundMoney(manualDiscount+loyaltyDiscount),taxRate=Math.max(0,Number(document.getElementById('retailTax')?.value||0)),tax=roundMoney(Math.max(0,sub-discount)*taxRate/100);return{sub,manualDiscount,loyaltyDiscount,discount,tax,total:roundMoney(Math.max(0,sub-discount+tax))}};
   const printReceipt=sale=>{
     const tr=window.wlTranslateText||((value)=>value);
     const rows=(sale.items||[]).map(i=>'<tr><td>'+esc(i.name)+'</td><td>'+Number(i.quantity)+'</td><td>'+money(i.unitPrice)+'</td><td>'+money(Number(i.quantity)*Number(i.unitPrice))+'</td></tr>').join('');
@@ -1446,20 +1446,59 @@ async function render(){
   '<div class="field"><label>Select product</label><select id="retailProduct"><option value="">Choose a product…</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+money(p.price)+' · Stock '+available(p,currentBranch?.id)+'</option>').join('')+'</select></div><div class="field"><label>Quantity</label><input id="retailQty" type="number" min="0.001" step="0.001" value="1"></div></div>'+
   '<div class="toolbar" style="margin-top:12px"><button class="btn primary" id="retailAdd">＋ Add to cart</button><button class="btn" id="retailFind">Find barcode</button></div></div>'+
   '</div><div class="panel pos-checkout"><div class="panel-head"><div><h3>Current sale</h3><div class="panel-sub" id="retailCartCount">0 items</div></div><button class="btn small danger" id="retailClear">Clear cart</button></div><div id="retailCartTable"><div class="empty">Scan or select a product to begin.</div></div>'+
-  '<div class="form-grid" style="margin-top:16px"><div class="field"><label>Customer</label><select id="retailCustomer">'+['Walk-in',...customers.map(c=>c.name)].map(n=>'<option>'+esc(n)+'</option>').join('')+'</select></div><div class="field"><label>Payment method</label><select id="retailPayment">'+['Cash','Mobile Money','Bank transfer','Credit'].map(n=>'<option>'+n+'</option>').join('')+'</select></div><div class="field"><label>Discount amount ('+esc(state.business.currency||'SLE')+')</label><input id="retailDiscount" type="number" min="0" step="0.01" value="0"></div><div class="field"><label>Tax rate (%)</label><input id="retailTax" type="number" min="0" step="0.01" value="0"></div><div class="field"><label>Sale date</label><input id="retailDate" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div></div>'+
+  '<div class="form-grid" style="margin-top:16px"><div class="field"><label>Customer</label><select id="retailCustomer"><option value="">Walk-in</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('')+'</select></div><div class="field"><label>Payment method</label><select id="retailPayment">'+['Cash','Mobile Money','Bank transfer','Credit'].map(n=>'<option>'+n+'</option>').join('')+'</select></div><div class="field"><label>Discount amount ('+esc(state.business.currency||'SLE')+')</label><input id="retailDiscount" type="number" min="0" step="0.01" value="0"></div><div class="field"><label>Tax rate (%)</label><input id="retailTax" type="number" min="0" step="0.01" value="0"></div><div class="field"><label>Sale date</label><input id="retailDate" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div><div class="field"><label>Loyalty reward (online only)</label><select id="retailReward" disabled><option value="">Select a registered customer first</option></select><small id="retailLoyaltyBalance">Rewards are checked against the live customer wallet.</small></div></div>'+
   '<div id="retailTotals" class="pos-total-card"></div><div class="toolbar pos-checkout-actions"><button class="btn gold" id="retailComplete">Complete sale &amp; update stock</button></div></div></div></div>'+
   '<div class="panel pos-history"><div class="panel-head"><div><h3>Sales history</h3><div class="panel-sub">Local records are retained offline until synced to your selected workspace.</div></div><span class="pill neutral">'+sales.length+' sales</span></div>'+
   table(['Receipt','Date','Customer','Items','Payment','Total',''],sales.slice().reverse().map((s,i)=>'<tr><td><b>'+esc(s.receipt||'—')+'</b></td><td>'+esc(s.date||'')+'</td><td>'+esc(s.customer||'Walk-in')+'</td><td>'+((s.items||[]).reduce((n,x)=>n+Number(x.quantity||0),0))+'</td><td>'+esc(s.payment||'Cash')+'</td><td><b>'+money(s.total)+'</b></td><td><button class="btn small" data-retail-print="'+(sales.length-1-i)+'">Print</button></td></tr>').join(''))+'</div>';
-  const branchEl=document.getElementById('retailBranch'),productEl=document.getElementById('retailProduct'),qtyEl=document.getElementById('retailQty'),scanEl=document.getElementById('retailBarcode');
+  const branchEl=document.getElementById('retailBranch'),productEl=document.getElementById('retailProduct'),qtyEl=document.getElementById('retailQty'),scanEl=document.getElementById('retailBarcode'),customerEl=document.getElementById('retailCustomer'),rewardEl=document.getElementById('retailReward'),loyaltyBalanceEl=document.getElementById('retailLoyaltyBalance');
+  const loyalty={enabled:false,customerId:null,customerClientRecordId:null,balance:0,rewards:[],selectedReward:null};
   if(currentBranch)branchEl.value=currentBranch.id;
   const renderCart=()=>{
     const host=document.getElementById('retailCartTable');
     document.getElementById('retailCartCount').textContent=cart.reduce((n,x)=>n+x.quantity,0)+' units · '+cart.length+' product lines';
     host.innerHTML=cart.length?'<div class="pos-cart-lines">'+cart.map((x,i)=>'<div class="pos-cart-line"><div class="pos-cart-line-main"><b>'+esc(x.name)+'</b><small>'+esc(x.barcode||x.sku||'')+' · '+money(x.unitPrice)+' each · '+x.available+' available</small><div class="pos-cart-line-actions"><button class="btn small" data-cart-minus="'+i+'">−</button><span class="pos-cart-qty">'+x.quantity+'</span><button class="btn small" data-cart-plus="'+i+'">＋</button><button class="btn small danger" data-cart-remove="'+i+'">Remove</button></div></div><div class="pos-cart-line-side"><strong>'+money(x.quantity*x.unitPrice)+'</strong></div></div>').join('')+'</div>':'<div class="pos-empty"><span>🛒</span><b>Your cart is waiting</b><small>Scan or select products to add them to this sale.</small></div>';
-    const t=totals();document.getElementById('retailTotals').innerHTML='<div class="pos-total-row"><span>Subtotal</span><b>'+money(t.sub)+'</b></div><div class="pos-total-row"><span>Discount</span><b>− '+money(t.discount)+'</b></div><div class="pos-total-row"><span>Tax</span><b>'+money(t.tax)+'</b></div><div class="pos-grand-total"><span>Amount due</span><strong>'+money(t.total)+'</strong></div>';
+    const t=totals();document.getElementById('retailTotals').innerHTML='<div class="pos-total-row"><span>Subtotal</span><b>'+money(t.sub)+'</b></div><div class="pos-total-row"><span>Manual discount</span><b>− '+money(t.manualDiscount)+'</b></div>'+(t.loyaltyDiscount?'<div class="pos-total-row"><span>Loyalty reward</span><b>− '+money(t.loyaltyDiscount)+'</b></div>':'')+'<div class="pos-total-row"><span>Tax</span><b>'+money(t.tax)+'</b></div><div class="pos-grand-total"><span>Amount due</span><strong>'+money(t.total)+'</strong></div>';
     host.querySelectorAll('[data-cart-minus]').forEach(b=>b.onclick=()=>{const x=cart[Number(b.dataset.cartMinus)];if(x.quantity>1)x.quantity=Number((x.quantity-1).toFixed(3));else cart.splice(Number(b.dataset.cartMinus),1);renderCart()});
     host.querySelectorAll('[data-cart-plus]').forEach(b=>b.onclick=()=>{const x=cart[Number(b.dataset.cartPlus)];if(x.quantity+1>x.available){toast('Quantity exceeds branch stock');return}x.quantity=Number((x.quantity+1).toFixed(3));renderCart()});
     host.querySelectorAll('[data-cart-remove]').forEach(b=>b.onclick=()=>{cart.splice(Number(b.dataset.cartRemove),1);renderCart()});
+  };
+  const refreshPosLoyalty=async()=>{
+    loyalty.enabled=false;loyalty.customerId=null;loyalty.customerClientRecordId=null;loyalty.balance=0;loyalty.rewards=[];loyalty.selectedReward=null;
+    rewardEl.disabled=true;rewardEl.innerHTML='<option value="">Loading customer wallet…</option>';
+    const selected=customers.find(x=>String(x.id)===String(customerEl.value));
+    if(!selected){rewardEl.innerHTML='<option value="">Select a registered customer first</option>';loyaltyBalanceEl.textContent='Walk-in sales do not use loyalty rewards.';renderCart();return}
+    if(!navigator.onLine){rewardEl.innerHTML='<option value="">Connect to redeem rewards</option>';loyaltyBalanceEl.textContent='Offline checkout remains available. Reward redemption requires a live wallet check.';renderCart();return}
+    const client=window.whiteLionCloud?.getClient?.(),business=window.whiteLionCloud?.getActiveBusiness?.();
+    if(!client||!business?.id||!selected.cloudClientRecordId){rewardEl.innerHTML='<option value="">Customer sync required</option>';loyaltyBalanceEl.textContent='Sync this customer to the selected business before using rewards.';renderCart();return}
+    try{
+      const customerResult=await client.from('customers').select('id').eq('business_id',business.id).eq('client_record_id',selected.cloudClientRecordId).is('deleted_at',null).maybeSingle();
+      if(customerResult.error)throw customerResult.error;
+      if(!customerResult.data){rewardEl.innerHTML='<option value="">Customer not found in cloud</option>';loyaltyBalanceEl.textContent='Sync customer records and refresh the POS.';renderCart();return}
+      const customerId=customerResult.data.id;
+      const [settingsResult,accountResult,rewardsResult]=await Promise.all([
+        client.from('customer_loyalty_settings').select('is_enabled').eq('business_id',business.id).maybeSingle(),
+        client.from('customer_loyalty_accounts').select('points_balance').eq('business_id',business.id).eq('customer_id',customerId).maybeSingle(),
+        client.from('customer_loyalty_rewards').select('id,name,points_required,reward_value').eq('business_id',business.id).eq('is_active',true).order('points_required')
+      ]);
+      for(const result of [settingsResult,accountResult,rewardsResult])if(result.error)throw result.error;
+      loyalty.enabled=!!settingsResult.data?.is_enabled;loyalty.customerId=customerId;loyalty.customerClientRecordId=selected.cloudClientRecordId;
+      loyalty.balance=Number(accountResult.data?.points_balance||0);loyalty.rewards=rewardsResult.data||[];
+      if(!loyalty.enabled){rewardEl.innerHTML='<option value="">Loyalty programme is disabled</option>';loyaltyBalanceEl.textContent='The business has not enabled its loyalty programme.';}
+      else if(!loyalty.rewards.length){rewardEl.innerHTML='<option value="">No active POS rewards</option>';loyaltyBalanceEl.textContent='Available points: '+loyalty.balance.toLocaleString();}
+      else{
+        rewardEl.innerHTML='<option value="">No reward</option>'+loyalty.rewards.map(r=>'<option value="'+esc(r.id)+'" '+(loyalty.balance<Number(r.points_required)||Number(r.reward_value)<=0?'disabled':'')+'>'+esc(r.name)+' · '+Number(r.points_required)+' points · '+money(r.reward_value)+'</option>').join('');
+        rewardEl.disabled=false;loyaltyBalanceEl.textContent='Live wallet balance: '+loyalty.balance.toLocaleString()+' points. Reward redemption is posted with the sale.';
+      }
+    }catch(error){rewardEl.innerHTML='<option value="">Wallet unavailable</option>';loyaltyBalanceEl.textContent='Could not verify the live wallet: '+String(error?.message||error);}
+    renderCart();
+  };
+  customerEl.onchange=()=>refreshPosLoyalty();
+  rewardEl.onchange=()=>{
+    const next=loyalty.rewards.find(r=>r.id===rewardEl.value)||null;
+    if(next&&Number(next.reward_value)>Math.max(0,totals().sub-totals().manualDiscount)){
+      toast('This reward discount is greater than the remaining sale amount.');rewardEl.value='';loyalty.selectedReward=null;
+    }else loyalty.selectedReward=next;
+    renderCart();
   };
   const addProduct=(p,quantity)=>{
     if(!p){toast('Choose or scan a valid product');return}
@@ -1495,12 +1534,24 @@ async function render(){
       const next=qty-item.quantity;
       updates.push({product:p,row:{id:rowId,businessId,branchId:branchKey,productId:p.id,quantity:next}});
     }
-    const sale={receipt:'WL-'+Date.now().toString().slice(-8),date:document.getElementById('retailDate').value,customer:document.getElementById('retailCustomer').value,payment:document.getElementById('retailPayment').value,branchId,localBusinessId:businessId,items:cart.map(x=>({productId:x.productId,name:x.name,quantity:x.quantity,unitPrice:x.unitPrice})),subtotal:t.sub,discount:t.discount,tax:t.tax,total:t.total,createdAt:new Date().toISOString()};
+    const selectedCustomer=customers.find(x=>String(x.id)===String(customerEl.value))||null;
+    const selectedReward=loyalty.selectedReward;
+    const sale={receipt:'KLT-'+Date.now().toString().slice(-8),date:document.getElementById('retailDate').value,customer:selectedCustomer?.name||'Walk-in',customerLocalId:selectedCustomer?.id||null,customerClientRecordId:selectedCustomer?.cloudClientRecordId||null,payment:document.getElementById('retailPayment').value,branchId,localBusinessId:businessId,items:cart.map(x=>({productId:x.productId,name:x.name,quantity:x.quantity,unitPrice:x.unitPrice})),subtotal:t.sub,discount:t.discount,manualDiscount:t.manualDiscount,loyaltyDiscount:t.loyaltyDiscount,loyaltyRewardId:selectedReward?.id||null,loyaltyRewardName:selectedReward?.name||null,loyaltyPointsRedeemed:selectedReward?Number(selectedReward.points_required):0,tax:t.tax,total:t.total,createdAt:new Date().toISOString()};
+    if(selectedReward){
+      const client=window.whiteLionCloud?.getClient?.();
+      if(!navigator.onLine||!client||!businessId||!branchId||!selectedCustomer?.cloudClientRecordId||loyalty.customerId==null){toast('Reward redemption needs an online connection, a synced customer and an active cloud branch. Remove the reward to continue offline.');return}
+      const rpcItems=cart.map(item=>{const product=products.find(p=>String(p.id)===String(item.productId));if(!product?.cloudClientRecordId)throw new Error('A cart product has not synced to the cloud. Sync products before redeeming a reward.');return{product_client_record_id:product.cloudClientRecordId,product_name:item.name,quantity:Number(item.quantity),unit_price:Number(item.unitPrice),apply_stock:true}});
+      const transactionId=crypto.randomUUID();
+      const cloudResult=await client.rpc('sync_branch_transaction',{p_business_id:businessId,p_branch_id:branchId,p_event_id:'sales:'+transactionId,p_transaction_type:'sales',p_transaction:{client_transaction_id:transactionId,receipt:sale.receipt,transaction_date:sale.date,customer_name:sale.customer,customer_client_record_id:selectedCustomer.cloudClientRecordId,loyalty_reward_id:selectedReward.id,payment_method:sale.payment,subtotal:t.sub,discount:t.manualDiscount,tax:t.tax,total:t.total,items:rpcItems}});
+      if(cloudResult.error){toast('Reward checkout was not posted: '+cloudResult.error.message);return}
+      if(!cloudResult.data||!['synced','already_synced'].includes(cloudResult.data.status)){toast('Cloud checkout did not confirm the transaction. No reward was deducted.');return}
+      sale.cloudTransactionId=transactionId;sale.cloudSyncedFor=businessId;sale.cloudSyncedAt=new Date().toISOString();sale.cloudSyncResult=cloudResult.data.status;
+    }
     await new Promise((resolve,reject)=>{const tx=db.transaction(['branchInventory','products','sales'],'readwrite');for(const u of updates){tx.objectStore('branchInventory').put(u.row);const other=stockRows.filter(x=>String(x.productId)===String(u.product.id)&&String(x.id)!==String(u.row.id));u.product.stock=other.reduce((n,x)=>n+Number(x.quantity||0),u.row.quantity);u.product.localBusinessId=businessId||u.product.localBusinessId||null;tx.objectStore('products').put(u.product)}tx.objectStore('sales').put(sale);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Sale transaction failed'))});
-    toast('Sale saved. Stock updated for '+updates.length+' product(s).');printReceipt(sale);render();
+    toast(selectedReward?'Sale posted. '+sale.loyaltyPointsRedeemed+' points redeemed and the wallet updated.':'Sale saved. Stock updated for '+updates.length+' product(s).');printReceipt(sale);render();
   };
   v.querySelectorAll('[data-retail-print]').forEach(b=>b.onclick=()=>printReceipt(sales[Number(b.dataset.retailPrint)]));
-  renderCart();scanEl.focus();return
+  refreshPosLoyalty();renderCart();scanEl.focus();return
  }
  if(state.page==='returns'){
    const [sales,returns,products,stock]=await Promise.all([all('sales'),all('returns'),all('products'),all('branchInventory')]);
