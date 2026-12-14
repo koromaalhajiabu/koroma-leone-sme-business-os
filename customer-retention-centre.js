@@ -51,23 +51,25 @@ async function load(){
  const client=db(),business=biz();
  if(!client||!business?.id)throw Error('Sign in and select a business workspace first.');
  const id=business.id;
- const [cr,sr,osr,ar,lr,fr,rr,pr]=await Promise.all([
+ const [cr,sr,osr,orr,ar,lr,fr,rr,pr]=await Promise.all([
   client.from('customers').select('id,name,phone,email,created_at').eq('business_id',id).is('deleted_at',null).order('name').limit(2000),
   client.from('sales').select('id,customer_id,total,created_at,status').eq('business_id',id).eq('status','posted').not('customer_id','is',null).order('created_at',{ascending:false}).limit(10000),
   client.from('offline_sales').select('id,customer_id,total,created_at').eq('business_id',id).not('customer_id','is',null).order('created_at',{ascending:false}).limit(10000),
+  client.from('offline_sale_returns').select('sale_id,refund_total').eq('business_id',id).limit(10000),
   client.from('customer_loyalty_accounts').select('customer_id,points_balance,lifetime_points,tier').eq('business_id',id),
   client.from('customer_loyalty_ledger').select('customer_id,points_delta,entry_type,source_reference,note,created_at').eq('business_id',id).order('created_at',{ascending:false}).limit(40),
   client.from('customer_followups').select('id,customer_id,follow_up_on,reason,note,status,created_at').eq('business_id',id).eq('status','open').order('follow_up_on').limit(80),
   client.from('customer_loyalty_rewards').select('id,name,description,points_required,reward_value,is_active').eq('business_id',id).order('points_required'),
   client.from('customer_loyalty_settings').select('is_enabled,earn_amount,points_per_earn').eq('business_id',id).maybeSingle()
  ]);
- for(const r of [cr,sr,osr,ar,lr,fr,rr,pr])if(r.error)throw r.error;
+ for(const r of [cr,sr,osr,orr,ar,lr,fr,rr,pr])if(r.error)throw r.error;
  const customers=cr.data||[],sales=[...(sr.data||[]),...(osr.data||[])],accounts=ar.data||[],ledger=lr.data||[],followups=fr.data||[],rewards=rr.data||[],settings=pr.data||{is_enabled:false,earn_amount:100,points_per_earn:1};
+ const refundMap=new Map();(orr.data||[]).forEach(r=>refundMap.set(r.sale_id,(refundMap.get(r.sale_id)||0)+num(r.refund_total)));
  const saleMap=new Map();
  sales.forEach(s=>{
   if(!s.customer_id)return;
   const entry=saleMap.get(s.customer_id)||{count:0,spend:0,last:null};
-  entry.count++;entry.spend+=num(s.total);
+  entry.count++;entry.spend+=Math.max(0,num(s.total)-(refundMap.get(s.id)||0));
   const stamp=s.created_at?new Date(s.created_at).getTime():0;
   if(stamp&&(!entry.last||stamp>new Date(entry.last).getTime()))entry.last=s.created_at;
   saleMap.set(s.customer_id,entry);
@@ -92,7 +94,7 @@ function render(data){
  const points=accounts.reduce((n,a)=>n+num(a.points_balance),0);
  const body=
  '<div class="kr-grid">'+kpi('Customer records',rows.length,'Active customer profiles in this workspace')+kpi('Repeat customers',repeat,rows.length?Math.round(repeat/rows.length*100)+'% of customers':'No customers yet')+kpi('At risk / dormant',dormant,'No purchase in more than 60 days')+kpi('Follow-ups due',due,followups.length+' open follow-up tasks')+'</div>'+
- '<div class="kr-note">Customer purchase totals are calculated from posted sales linked to a customer. Sales without a customer link are excluded. This dashboard does not create or change sales records.</div>'+
+ '<div class="kr-note">Customer purchase totals include linked posted and POS sales, less recorded POS refunds. Sales without a customer link are excluded. This dashboard does not create or change sales records.</div>'+
  '<div class="kr-layout"><section class="kr-card"><h3>Customer segments</h3><div class="kr-muted">Segment definitions: Repeat = 2+ purchases; Loyal = 5+ purchases within 90 days; At risk = 61–90 days since last purchase; Dormant = more than 90 days; No purchase = no linked posted sales.</div><div class="kr-form" style="margin:12px 0"><div class="kr-field"><label for="krSegment">Filter by segment</label><select id="krSegment"><option value="all">All customers</option><option value="loyal">Loyal</option><option value="repeat">Repeat</option><option value="active">Active</option><option value="at_risk">At risk</option><option value="dormant">Dormant</option><option value="prospect">No purchase yet</option></select></div><div class="kr-field"><label for="krSearch">Search customers</label><input id="krSearch" type="search" placeholder="Name, phone or email"></div></div><div id="krCustomerRows" class="kr-table-wrap"></div></section>'+
  '<section class="kr-card"><h3>Loyalty programme</h3><div class="kr-muted">Automatic earning is available for new posted sales once a manager enables the programme. Points remain inside this business workspace.</div><form id="krSettingsForm" class="kr-form" style="margin-top:12px"><div class="kr-field kr-full"><label for="krLoyaltyEnabled">Programme status</label><select id="krLoyaltyEnabled" name="is_enabled"><option value="false">Disabled</option><option value="true">Enabled</option></select></div><div class="kr-field"><label for="krEarnAmount">Spend required for points</label><input id="krEarnAmount" name="earn_amount" type="number" min="1" step="0.01" required></div><div class="kr-field"><label for="krPointsPerEarn">Points awarded</label><input id="krPointsPerEarn" name="points_per_earn" type="number" min="1" step="1" required></div><div class="kr-full kr-muted">Example: award 1 point for every SLE 100 spent. Points are calculated from the posted sale total.</div><div class="kr-actions kr-full"><button class="kr-btn primary" type="submit">Save loyalty rules</button><button class="kr-btn" id="krBackfill" type="button">Award points for past sales</button></div></form><div class="kr-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="kr-kpi">'+accounts.length+'</div><div class="kr-kpi-label">Enrolled members</div></div><div><div class="kr-kpi">'+points.toLocaleString()+'</div><div class="kr-kpi-label">Available points</div></div></div><div class="kr-muted">Tier thresholds: Bronze 100+, Silver 500+, Gold 1,000+ lifetime points balance.</div><div class="kr-actions"><button id="krOpenLoyalty" class="kr-btn" type="button">Open detailed loyalty ledger</button></div></section></div>'+
  '<div class="kr-layout kr-section"><section class="kr-card"><h3>Create a customer follow-up</h3><div class="kr-muted">Create a reminder for your team. No email, SMS or WhatsApp message is sent.</div><form id="krFollowupForm" class="kr-form" style="margin-top:12px"><div class="kr-field kr-full"><label>Customer</label><select name="customer_id" required>'+customerOptions(rows)+'</select></div><div class="kr-field"><label>Follow-up date</label><input type="date" name="follow_up_on" value="'+new Date(Date.now()+3*86400000).toISOString().slice(0,10)+'" required></div><div class="kr-field"><label>Reason</label><select name="reason"><option>Reactivation check-in</option><option>Post-purchase satisfaction</option><option>Quote follow-up</option><option>Service renewal reminder</option><option>Resolve customer issue</option><option>Other</option></select></div><div class="kr-field kr-full"><label>Internal note</label><textarea name="note" maxlength="1000" placeholder="What should the team discuss?"></textarea></div><div class="kr-actions kr-full"><button class="kr-btn primary" type="submit">Save follow-up task</button></div></form></section>'+
