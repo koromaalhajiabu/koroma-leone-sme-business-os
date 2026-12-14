@@ -195,6 +195,23 @@
         }
       } catch (_) {}
 
+      let successfulComplete = null;
+      if (successful) {
+        try {
+          let successfulSteps = backupSteps;
+          if (successful.id !== latest.id) {
+            const successJobs = await fetchJson(API_BASE + '/actions/runs/' + successful.id + '/jobs?per_page=20');
+            successfulSteps = (successJobs.jobs || []).flatMap(job => (job.steps || []).map(step => ({name:step.name,conclusion:step.conclusion,status:step.status})));
+          }
+          const successStep = phrase => successfulSteps.find(step => step.name.toLowerCase().includes(phrase));
+          const fullSql = successStep('create postgresql logical database export')?.conclusion === 'success'
+            && successStep('verify postgresql password authentication')?.conclusion === 'success';
+          const validated = successStep('validate backup contents before encryption')?.conclusion === 'success';
+          const encrypted = successStep('encrypt, authenticate and re-open')?.conclusion === 'success';
+          if (fullSql && validated && encrypted) successfulComplete = successful;
+        } catch (_) {}
+      }
+
       const latestFailure = runs.find(run => run.conclusion === 'failure') || null;
       const dbPreflightStep = backupSteps.find(step => step.name.toLowerCase().includes('validate postgresql connection username and host')) || null;
       const dbPreflightFailureStep = backupSteps.find(step => step.name.toLowerCase().includes('record postgresql connection preflight failure')) || null;
@@ -206,9 +223,9 @@
       const packageValidationStep = backupSteps.find(step => step.name.toLowerCase().includes('validate backup contents before encryption')) || null;
       const encryptedRecheckStep = backupSteps.find(step => step.name.toLowerCase().includes('encrypt, authenticate and re-open')) || null;
       const alertStep = backupSteps.find(step => step.name.toLowerCase().includes('email owner when backup workflow fails')) || null;
-      return {live:true,latest,successful,latestFailure,failedStep,skippedSteps,backupSteps,dbPreflightStep,dbPreflightFailureStep,dbAuthStep,dbAuthFailureStep,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,alertStep,artifactCount,artifact,restoreDrill,localRecoveryDrill,historyCount:runs.length};
+      return {live:true,latest,successful,successfulComplete,latestFailure,failedStep,skippedSteps,backupSteps,dbPreflightStep,dbPreflightFailureStep,dbAuthStep,dbAuthFailureStep,dbDumpStep,dbDumpFailureStep,dbDumpNotConfiguredStep,packageValidationStep,encryptedRecheckStep,alertStep,artifactCount,artifact,restoreDrill,localRecoveryDrill,historyCount:runs.length};
     } catch (error) {
-      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbPreflightStep:null,dbPreflightFailureStep:null,dbAuthStep:null,dbAuthFailureStep:null,dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,alertStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,localRecoveryDrill:null,error:error.message,historyCount:0};
+      return {live:false,latest:LAST_CONFIRMED_BACKUP,successful:LAST_CONFIRMED_BACKUP,successfulComplete:null,latestFailure:LAST_CONFIRMED_BACKUP.previousFailure,failedStep:'',skippedSteps:[],backupSteps:[],dbPreflightStep:null,dbPreflightFailureStep:null,dbAuthStep:null,dbAuthFailureStep:null,dbDumpStep:null,dbDumpFailureStep:null,dbDumpNotConfiguredStep:null,packageValidationStep:null,encryptedRecheckStep:null,alertStep:null,artifactCount:1,artifact:LAST_CONFIRMED_BACKUP.artifact,restoreDrill:null,localRecoveryDrill:null,error:error.message,historyCount:0};
     }
   }
   async function refreshBackupCard() {
@@ -220,7 +237,11 @@
     const date = timeLabel(run.created_at);
     const outcome = run.conclusion || run.status || 'unknown';
     const link = run.html_url || 'https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions/workflows/supabase-backup.yml';
-    const lastSuccessText = backup.successful ? 'Most recent successful package run: ' + timeLabel(backup.successful.created_at) + '.' : 'No successful package run was found in the returned recent backup history.';
+    const lastSuccessText = backup.successfulComplete
+      ? 'Most recent fully verified SQL backup: run #' + (backup.successfulComplete.run_number || '—') + ' · ' + timeLabel(backup.successfulComplete.created_at) + '.'
+      : backup.successful
+        ? 'Latest workflow success was run #' + (backup.successful.run_number || '—') + ', but its PostgreSQL SQL export and encrypted validation were not both confirmed. Do not treat it as a complete database restore point.'
+        : 'No successful backup workflow run was found in the recent history.';
     let stepText = backup.failedStep ? 'Failed step: ' + backup.failedStep + '.' : '';
     if (backup.skippedSteps && backup.skippedSteps.length) stepText += ' Skipped: ' + backup.skippedSteps.join('; ') + '.';
     if (!backup.live) stepText += ' Live GitHub query unavailable; cached data is historical only.';
@@ -315,11 +336,14 @@
         ? 'Recovery readiness will be assessed after this backup run finishes.'
         : 'Recovery readiness is not established. A completed SQL export, package validation, encrypted re-open and successful local recovery drill are all required.';
 
-    const ageMs = run.created_at ? Date.now() - Date.parse(run.created_at) : NaN;
+    const freshnessBasis = run.conclusion === 'success' && databaseComplete && validationPassed ? run : backup.successfulComplete;
+    const ageMs = freshnessBasis?.created_at ? Date.now() - Date.parse(freshnessBasis.created_at) : NaN;
     const ageHours = Number.isFinite(ageMs) ? Math.max(0, Math.floor(ageMs / 3600000)) : null;
-    const freshnessStatus = !backup.live || ageHours == null ? 'neutral' : ageHours <= 36 ? 'pass' : ageHours <= 72 ? 'warn' : 'fail';
-    const freshnessText = ageHours == null ? 'Backup age could not be calculated.'
-      : 'Latest run is approximately ' + ageHours + ' hour(s) old. ' + (backup.artifact?.expires_at ? 'Artifact retention expiry: ' + timeLabel(backup.artifact.expires_at) + '.' : 'Artifact expiration is not currently available from GitHub.');
+    const freshnessStatus = !backup.live ? 'neutral' : !freshnessBasis ? 'fail' : ageHours == null ? 'neutral' : ageHours <= 36 ? 'pass' : ageHours <= 72 ? 'warn' : 'fail';
+    const freshnessText = !freshnessBasis
+      ? 'No recent backup with verified PostgreSQL roles, schema and data SQL plus package validation has been found. A recent workflow success without those checks is not counted as a complete recovery point.'
+      : ageHours == null ? 'Age of the last fully verified SQL backup could not be calculated.'
+        : 'Last fully verified SQL backup is approximately ' + ageHours + ' hour(s) old. ' + (backup.artifact?.expires_at ? 'Current run artifact retention expiry: ' + timeLabel(backup.artifact.expires_at) + '.' : 'Artifact retention expiry is not currently available.');
     const previousFailureText = backup.latestFailure
       ? 'Previous failed run #' + (backup.latestFailure.run_number || '—') + ' · ' + timeLabel(backup.latestFailure.created_at) + '.'
       : '';
