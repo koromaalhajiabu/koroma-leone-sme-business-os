@@ -21,7 +21,7 @@ let snapshot=null;
 function addNav(){
  const anchor=document.querySelector('#nav [data-page="customers"]');
  if(!anchor||$('klCustomerRetentionNav'))return;
- anchor.insertAdjacentHTML('afterend','<button id="klCustomerRetentionNav" type="button"><span class="ico">♧</span>Customer Retention</button>');
+ anchor.insertAdjacentHTML('afterend','<button id="klCustomerRetentionNav" data-page="customer-retention" type="button"><span class="ico">♧</span>Customer Retention</button>');
  $('klCustomerRetentionNav').addEventListener('click',open);
 }
 function styles(){
