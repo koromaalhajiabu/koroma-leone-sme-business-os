@@ -36,8 +36,21 @@ The backup workflow validates the connection URI's scheme, host and username wit
 
 5. Open [GitHub Actions](https://github.com/koromaalhajiabu/koroma-leone-sme-business-os/actions), select **Supabase off-site backup**, choose **Run workflow**, and start it on `main`. The new password-authentication step must pass before the three SQL export files are created. The recovery drill will then run automatically after a successful complete backup.
 
-The most recent run already confirms the expected Session Pooler username and host, so do not change those values blindly. Copy the full current URI from Supabase Connect and compare it with the format above. For Supabase's current connection and password guidance, see [Connect to your database](https://supabase.com/docs/guides/database/connecting-to-postgres) and [FATAL: Password authentication failed](https://supabase.com/kb/troubleshooting/fatal-password-authentication-failed).
+Run #195 (13 December 2026) was the historical failure that exposed the stale or incorrectly encoded database password: its Session Pooler username and hostname passed preflight, but password authentication failed. The protected SUPABASE_DB_URL secret was subsequently updated. A retry must still complete the SQL export and package checks before it can be classed as a complete backup. Do not infer success from the password test alone.
 
+For Supabase's current connection and password guidance, see [Connect to your database](https://supabase.com/docs/guides/database/connecting-to-postgres) and [FATAL: Password authentication failed](https://supabase.com/kb/troubleshooting/fatal-password-authentication-failed).
+
+## Monitoring, recovery checks and failure alerts
+
+Open the **Platform Assurance & Business Continuity Centre** inside the SME Business OS and run the checks. Its Backup & Recovery Monitor reads the recent public GitHub Actions history and displays the latest workflow result, PostgreSQL authentication, logical SQL export, encrypted artifact presence, package validation, local recovery-drill state and failure-email step.
+
+The monitor deliberately separates **artifact presence** from **backup completeness**. A failed workflow may still upload an encrypted diagnostic/partial artifact. That artifact is retained for investigation, but it is not a full database recovery point unless roles.sql, schema.sql and data.sql were exported and the package validation/encryption checks passed.
+
+The freshness indicator is based on the most recent successful run whose job steps confirm PostgreSQL authentication, all three SQL exports (created by the single logical-export step), package validation and encrypted archive verification. An older workflow run that merely showed a green success badge is not counted as a fully verified SQL backup.
+
+When the backup job fails, the workflow calls the protected website-enquiry-alert Edge Function using the server-side Supabase service-role credential. The function accepts this credential only for the platform_backup_failure event and sends the notification to the Koroma Leone Tech administrator Gmail address. The Actions step reports that Gmail SMTP accepted the message; this does not prove final inbox delivery. No database URL, password, SQL rows or artifact contents are included in the alert email.
+
+The local PostgreSQL recovery drill runs only after a successful backup workflow. A skipped drill means the backup did not qualify to trigger the test; it is not a successful recovery result. The local drill is not a production project clone and does not restore managed Auth passwords, MFA secrets, active sessions, provider configuration, project settings or all external integrations.
 
 Even when the PostgreSQL SQL export is included, a full project clone is not created. Auth users and login state, MFA/provider configuration, custom settings in managed auth and storage schemas, Storage access policies, Edge Functions and secrets, Realtime publications, webhooks, project settings, Vault encryption root keys and other external integrations need separate review or reconstruction. Review the current Supabase migration/restore documentation before a real recovery.
 
@@ -53,7 +66,7 @@ Required repository Actions secrets:
 
 Recommended optional secret for SQL-level database recovery:
 
-3. SUPABASE_DB_URL — the production PostgreSQL connection URI copied from Supabase Dashboard → Connect. For the Session Pooler on port 5432, use the exact username supplied in Connect (last verified as `postgres.nclncqlgnxnijlumznnt`). The current secret passed username/host preflight but failed actual password authentication. Verify or reset the database password, URL-encode reserved characters, and save the corrected URI as this secret. Do not paste the password into source files, browser code, screenshots or chat.
+3. SUPABASE_DB_URL — the production PostgreSQL connection URI copied from Supabase Dashboard → Connect. For the Session Pooler on port 5432, use the exact username supplied in Connect (last verified as `postgres.nclncqlgnxnijlumznnt`). The previous historical secret passed username/host preflight but failed actual password authentication; the protected secret has since been updated. Verify or reset the database password, URL-encode reserved characters, and save the corrected URI as this secret. Do not paste the password into source files, browser code, screenshots or chat.
 
 The source project URL is fixed in the workflow:
 https://nclncqlgnxnijlumznnt.supabase.co.
