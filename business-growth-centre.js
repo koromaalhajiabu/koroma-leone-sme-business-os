@@ -72,14 +72,15 @@
   async function loadSnapshot(b) {
     const sb = client();
     if (!sb || !b?.id) throw new Error('Workspace data is not ready.');
-    const [profileRes, subRes, branches, members, products, sales, customers] = await Promise.all([
+    const [profileRes, subRes, branches, members, products, sales, customers, modulesRes] = await Promise.all([
       sb.from('businesses').select('contact_email,contact_phone,address,website,logo_path').eq('id', b.id).maybeSingle(),
       sb.from('business_subscriptions').select('plan_code,status,current_period_end,trial_ends_at,grace_until,subscription_exempt').eq('business_id', b.id).maybeSingle(),
       countRows(sb,'branches',b.id,[['eq','is_active',true]]),
       countRows(sb,'business_members',b.id,[['eq','is_active',true]]),
       countRows(sb,'products',b.id,[['eq','is_active',true],['is','deleted_at',null]]),
       countRows(sb,'sales',b.id,[]),
-      countRows(sb,'customers',b.id,[['is','deleted_at',null]])
+      countRows(sb,'customers',b.id,[['is','deleted_at',null]]),
+      sb.from('business_industry_modules').select('module_key').eq('business_id',b.id).eq('is_enabled',true)
     ]);
     const sub = subRes.error ? null : subRes.data;
     let plan = null;
@@ -91,7 +92,8 @@
       profile: profileRes.error ? (b || {}) : (profileRes.data || b || {}),
       subscription: sub,
       plan: plan || { name:sub?.plan_code || 'Existing workspace', max_users:2, max_branches:1 },
-      branches, members, products, sales, customers
+      branches, members, products, sales, customers,
+      modules: modulesRes.error ? [] : (modulesRes.data || []).map(row => row.module_key)
     };
   }
 
@@ -117,15 +119,48 @@
     if (sub.status === 'trial') return 'Trial: '+Math.max(0,days)+' day(s) remain before renewal is required.';
     return 'Next renewal: '+Math.max(0,days)+' day(s) remaining.';
   }
+  function primaryToolFor(b, modules) {
+    const enabled = new Set(modules || []);
+    const industry = String(b?.industry || '').toLowerCase();
+    const options = [
+      {test:/municipal|council|local government/,key:'municipal_revenue',page:'municipal-revenue',label:'Municipal Revenue Collector',special:true},
+      {test:/school|primary|secondary education/,key:'school',page:'school',label:'School Management',special:true},
+      {test:/university|college|tertiary|campus/,key:'campus',page:'campus',label:'Campus Management',special:true},
+      {test:/healthcare|hospital|clinic|medical/,key:'hospital',page:'hospital',label:'Hospital Management',special:true},
+      {test:/football|sports|sport association/,key:'sports_league',page:'football-platform-hub',label:'Football & Player Platform',special:true},
+      {test:/travel|tourism|visa/,key:'travel_agency',page:'travel',label:'Travel Operations',special:true},
+      {test:/photo|video|media studio/,key:'photo_studio',page:'photo-studio',label:'Professional Photo Studio',special:true}
+    ];
+    const industryMatch = options.find(option => option.test.test(industry) && enabled.has(option.key));
+    if (industryMatch) return industryMatch;
+    const fallback = [
+      {key:'sales_pos',page:'sales',label:'Sales & POS'},
+      {key:'inventory',page:'inventory',label:'Inventory Management'},
+      {key:'school',page:'school',label:'School Management'},
+      {key:'campus',page:'campus',label:'Campus Management'},
+      {key:'hospital',page:'hospital',label:'Hospital Management'},
+      {key:'municipal_revenue',page:'municipal-revenue',label:'Municipal Revenue Collector'},
+      {key:'sports_league',page:'football-platform-hub',label:'Football & Player Platform'},
+      {key:'travel_agency',page:'travel',label:'Travel Operations'},
+      {key:'photo_studio',page:'photo-studio',label:'Professional Photo Studio'}
+    ].find(option => enabled.has(option.key));
+    return fallback ? {...fallback,special:!['sales_pos','inventory'].includes(fallback.key)} : {page:'documents',label:'Business Documents',special:false};
+  }
+
   function render(host, b, data) {
     const profile = data.profile || {};
     const profileDone = Boolean(profile.contact_email && profile.contact_phone && profile.address);
-    const steps = [
+    const mainTool = primaryToolFor(b,data.modules);
+    const commerceWorkspace = !mainTool.special && (data.modules || []).some(key => ['sales_pos','inventory','online_store'].includes(key));
+    const steps = commerceWorkspace ? [
       {done:profileDone,title:'Complete your business profile',desc:'Add a contact email, phone number and business address.',page:'settings',action:'Open profile'},
       {done:Number(data.products)>0,title:'Add your first products or services',desc:'Create a catalogue so your team can record stock and sales.',page:'products',action:'Open catalogue'},
       {done:Number(data.sales)>0,title:'Record your first sale',desc:'Use Sales & POS to start recording business activity.',page:'sales',action:'Open Sales & POS'},
       {done:Number(data.customers)>0,title:'Build your customer list',desc:'Save customer details and manage repeat business.',page:'customers',action:'Open customers'},
       {done:Number(data.members)>1,title:'Invite a team member',desc:'Give staff the role and branch access they need.',page:'settings',action:'Manage team',optional:true}
+    ] : [
+      {done:profileDone,title:'Complete your workspace profile',desc:'Confirm the official contact email, phone number and address.',page:'settings',action:'Open profile'},
+      {done:Number(data.members)>1,title:'Invite your authorised team',desc:'Add staff only when they need access, then assign the appropriate role and branch.',page:'settings',action:'Manage team',optional:true}
     ];
     const complete = steps.filter(s=>s.done).length;
     const pct = Math.round((complete / steps.length) * 100);
@@ -141,8 +176,9 @@
     const renewal = renewalText(sub);
     let next = 'Your workspace is ready for the next operating step.';
     if (!profileDone) next = 'Start by completing your business contact details.';
-    else if (!Number(data.products)) next = 'Add products or services before recording sales.';
-    else if (!Number(data.sales)) next = 'Your catalogue is ready. Record the first sale to activate the sales workflow.';
+    else if (commerceWorkspace && !Number(data.products)) next = 'Add your first products or services before recording sales.';
+    else if (commerceWorkspace && !Number(data.sales)) next = 'Your catalogue is ready. Record the first sale to activate the sales workflow.';
+    else if (!commerceWorkspace && Number(data.members)<=1) next = 'Your main workspace tool is ready. Add authorised colleagues when your operation needs more staff access.';
     else if (fullSeats || fullBranches) next = 'You are at a plan capacity limit. Review the next plan before adding more people or locations.';
 
     host.innerHTML = `
@@ -163,6 +199,7 @@
           <div class="klgc-status"><strong>Retention status</strong><br>${esc(renewal)}</div>
           <div class="klgc-actions">
             <button class="primary" type="button" data-growth-page="billing">Compare plans &amp; upgrade</button>
+            <button type="button" data-growth-page="${esc(mainTool.page)}">Open ${esc(mainTool.label)}</button>
             <button type="button" data-growth-action="notifications">View reminders</button>
             <button type="button" data-growth-page="reports-centre">Open analytics</button>
             <button type="button" data-growth-page="platform-referrals">Refer &amp; Earn</button>
