@@ -12,6 +12,7 @@ on:
       - "scripts/validate_supabase_backup.py"
       - "scripts/prepare_local_recovery.py"
       - "scripts/restore_local_api_backup.py"
+      - "supabase/functions/website-enquiry-alert/index.ts"
       - "supabase/migrations/**"
       - "BACKUP_GUIDE.md"
   schedule:
@@ -251,3 +252,64 @@ jobs:
         run: |
           echo "::error::The encrypted REST/Auth/Storage package was retained, but the PostgreSQL roles/schema/data SQL export did not complete. This run is not a full database recovery point. Update SUPABASE_DB_URL and rerun the backup."
           exit 1
+      
+      - name: Email owner when backup workflow fails
+        if: failure()
+        env:
+          SUPABASE_URL: https://nclncqlgnxnijlumznnt.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+          import urllib.error
+          from datetime import datetime, timezone
+
+          service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+          if not service_key:
+              raise SystemExit("Cannot send backup alert: SUPABASE_SERVICE_ROLE_KEY is unavailable.")
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          run_id = os.environ["GITHUB_RUN_ID"]
+          payload = {
+              "event_type": "platform_backup_failure",
+              "record": {
+                  "recipient": "koromaalhajiabu0@gmail.com",
+                  "run_number": os.environ["GITHUB_RUN_NUMBER"],
+                  "run_id": run_id,
+                  "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+                  "branch": os.environ["GITHUB_REF_NAME"],
+                  "conclusion": "failure",
+                  "created_at": datetime.now(timezone.utc).isoformat(),
+                  "run_url": f'{os.environ["GITHUB_SERVER_URL"]}/{repository}/actions/runs/{run_id}',
+              },
+          }
+          request = urllib.request.Request(
+              os.environ["SUPABASE_URL"] + "/functions/v1/website-enquiry-alert",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Authorization": "Bearer " + service_key,
+                  "apikey": service_key,
+                  "Content-Type": "application/json",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  body = response.read().decode("utf-8", "replace")
+                  if response.status != 200:
+                      raise SystemExit(f"Backup alert endpoint returned HTTP {response.status}.")
+                  print("Backup failure notification accepted by the email service.")
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f"Backup alert endpoint returned HTTP {error.code}; message was not confirmed.")
+          except urllib.error.URLError:
+              raise SystemExit("Backup alert endpoint could not be reached; email notification was not confirmed.")
+          PY
