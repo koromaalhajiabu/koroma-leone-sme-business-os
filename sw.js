@@ -1,9 +1,9 @@
 /* Koroma Leone SME OS — network-first application updates with offline fallback. */
-const CACHE_NAME='koroma-leone-sme-v567';
+const CACHE_NAME='koroma-leone-sme-v568';
 const APP_SHELL=[
   './',
   './index.html','./academy.html','./academy.js?v=7','./academy-admin.html','./academy-admin.js?v=8',
-  './wassce.html','./wassce.js?v=12','./wassce-admin.html','./wassce-admin.js?v=9', './wassce.webmanifest?v=1','./academy-instructor.html','./academy-certificate.html','./academy-certificate.js?v=1','./academy.webmanifest?v=1','./admission-letter.html','./verify-admission-letter.html','./travel-applicant-portal.html',
+  './wassce.html','./wassce.js?v=12','./wassce-admin.html','./wassce-admin.js?v=9', './wassce.webmanifest?v=2','./academy-instructor.html','./academy-certificate.html','./academy-certificate.js?v=1','./academy.webmanifest?v=2','./admission-letter.html','./verify-admission-letter.html','./travel-applicant-portal.html',
   './travel-assistance.html',
   './business-application.html',
   './business-industry-catalog.js?v=4',
@@ -42,7 +42,7 @@ const APP_SHELL=[
   './campus-student-portal.js?v=2',
   './campus-lecturer-portal.html',
   './campus-lecturer-portal.js?v=2',
-  './parent-portal.webmanifest?v=2',
+  './parent-portal.webmanifest?v=3',
   './parent-portal.js?v=6',
   './storefront-admin.js?v=7',
   './delivery-admin.js?v=4',
@@ -52,7 +52,7 @@ const APP_SHELL=[
   './device-services-public.js?v=1',
   './storefront-public.js?v=4',
   './storefront-customer-tools.js?v=3',
-  './manifest.webmanifest?v=52',
+  './manifest.webmanifest?v=53',
   './shared.js?v=2',
   './affiliate-marketing.js?v=4',
   './external-affiliate-networks.js?v=2',
@@ -66,6 +66,9 @@ const APP_SHELL=[
   './documents.js?v=3',
   './phone-unlocking.js?v=2',
   './icons/koroma-leone-tech-crest.svg?v=5',
+  './icons/koroma-leone-tech-192.png?v=1',
+  './icons/koroma-leone-tech-512.png?v=1',
+  './pwa-install.js?v=1',
   './league.js?v=6',
   './slfa-match-operations.js?v=4',
   './football-club-website.js?v=8',
@@ -93,7 +96,7 @@ const APP_SHELL=[
   './dynamic-login.js?v=3',
   './public-leagues.html',
   './public-league.html',
-  './public-leagues.webmanifest?v=3',
+  './public-leagues.webmanifest?v=4',
   './club-apply.html',
   './customer-support/index.html',
   './support-tickets.js?v=2',
