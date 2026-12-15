@@ -7,7 +7,7 @@
 
   if ("serviceWorker" in navigator && window.isSecureContext) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=569", {
+      navigator.serviceWorker.register("./sw.js?v=570", {
         scope: "./",
         updateViaCache: "none"
       }).then(registration => registration.update().catch(() => {}))
