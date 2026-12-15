@@ -1,0 +1,60 @@
+name: PWA Release Preflight
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-pwa-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate manifests, icons and update safety
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const errors = [];
+          const release = JSON.parse(fs.readFileSync('release.json', 'utf8'));
+          const sw = fs.readFileSync('sw.js', 'utf8');
+          const cache = (sw.match(/const CACHE_NAME\s*=\s*['"]([^'"]+)['"]/) || [])[1];
+          if (!cache) errors.push('Could not identify the service-worker cache version.');
+          if (cache !== release.service_worker) errors.push('release.json service_worker does not match sw.js.');
+          if (!sw.includes('KLT_SKIP_WAITING')) errors.push('Service worker is missing the explicit user-approval message handler.');
+          if (/await\s+self\.skipWaiting\s*\(/.test(sw)) errors.push('Automatic skipWaiting is not allowed; first-install activation must be handled by the page coordinator.');
+          const manifests = ['manifest.webmanifest','academy.webmanifest','wassce.webmanifest','parent-portal.webmanifest','public-leagues.webmanifest'];
+          for (const file of manifests) {
+            const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+            const base = new URL('https://example.test/koroma-leone-sme-business-os/');
+            const scope = new URL(manifest.scope || './', base);
+            const start = new URL(manifest.start_url || './', base);
+            if (start.origin !== scope.origin || !start.href.startsWith(scope.href)) errors.push(file + ': start_url is outside scope.');
+            for (const size of [192,512]) {
+              const icon = (manifest.icons || []).find(item => (item.sizes || '').split(/\s+/).includes(size + 'x' + size));
+              if (!icon) { errors.push(file + ': missing ' + size + 'x' + size + ' icon.'); continue; }
+              const iconPath = path.join('.', new URL(icon.src, base).pathname.replace(/^\/koroma-leone-sme-business-os\//, ''));
+              if (!fs.existsSync(iconPath)) { errors.push(file + ': icon file missing: ' + iconPath); continue; }
+              const bytes = fs.readFileSync(iconPath);
+              if (bytes.toString('hex',0,8) !== '89504e470d0a1a0a' || bytes.readUInt32BE(16) !== size || bytes.readUInt32BE(20) !== size) errors.push(iconPath + ': PNG dimensions/signature invalid.');
+            }
+          }
+          const coordinator = fs.readFileSync('pwa-update.js','utf8');
+          if (!coordinator.includes('KLT_SKIP_WAITING') || !coordinator.includes('Update now') || !coordinator.includes('Later')) errors.push('Safe update coordinator is incomplete.');
+          for (const file of ['index.html','academy.html','wassce.html','parent-portal.html','public-leagues.html','release-dashboard.html']) {
+            const html = fs.readFileSync(file,'utf8');
+            if (!html.includes('pwa-update.js?v=1')) errors.push(file + ': missing safe update coordinator.');
+          }
+          if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
+          console.log('PWA release preflight passed. Cache:', cache, '| manifests:', manifests.length);
+          NODE
