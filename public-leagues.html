@@ -99,9 +99,10 @@ load();
  });
  if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
-   navigator.serviceWorker.register('./sw.js?v=195',{scope:'./',updateViaCache:'none'}).catch(()=>showInstallHelp());
+   navigator.serviceWorker.register('./sw.js?v=569',{scope:'./',updateViaCache:'none'}).catch(()=>showInstallHelp());
   });
  }
 })();
 </script>  <script src="./motion-2026.js?v=2" defer></script>
+<script src="./pwa-update.js?v=1" defer></script>
 </body></html>
