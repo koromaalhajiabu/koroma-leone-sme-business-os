@@ -4,6 +4,7 @@
   if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
 
   let registration = null;
+  let registrationWatcherBound = false;
   let updatePrompt = null;
   let updateRequested = false;
   let dismissed = false;
