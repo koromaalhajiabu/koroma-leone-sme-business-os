@@ -53,7 +53,7 @@ jobs:
           if (!coordinator.includes('KLT_SKIP_WAITING') || !coordinator.includes('Update now') || !coordinator.includes('Later')) errors.push('Safe update coordinator is incomplete.');
           for (const file of ['index.html','academy.html','wassce.html','parent-portal.html','public-leagues.html','release-dashboard.html']) {
             const html = fs.readFileSync(file,'utf8');
-            if (!html.includes('pwa-update.js?v=1')) errors.push(file + ': missing safe update coordinator.');
+            if (!html.includes('pwa-update.js?v=2')) errors.push(file + ': missing safe update coordinator.');
           }
           if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
           console.log('PWA release preflight passed. Cache:', cache, '| manifests:', manifests.length);
