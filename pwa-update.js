@@ -120,7 +120,8 @@
           if (navigator.serviceWorker.controller) showUpdate(registration.waiting || installing);
           else skipFirstInstall(registration.waiting || installing);
         });
-      });
+        });
+      }
       if (registration.waiting) {
         if (navigator.serviceWorker.controller) showUpdate(registration.waiting);
         else skipFirstInstall(registration.waiting);
