@@ -136,7 +136,17 @@
     }
   }
 
-  window.addEventListener("load", inspectRegistration, {once:true});
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js?v=570", {
+      scope: "./",
+      updateViaCache: "none"
+    }).then(activeRegistration => {
+      registration = activeRegistration;
+      inspectRegistration();
+    }).catch(error => {
+      console.warn("KLT update registration failed:", error);
+    });
+  }, {once:true});
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") inspectRegistration();
   });
