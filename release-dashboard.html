@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#075b35">
+<meta name="robots" content="noindex,nofollow">
+<title>Developer Release Management | Koroma Leone Tech</title>
+<link rel="icon" type="image/svg+xml" href="./icons/koroma-leone-tech-crest.svg">
+<style>
+:root{color-scheme:light;--bg:#f2f6f3;--ink:#182a20;--muted:#6b7c71;--line:#dce7df;--green:#075b35;--blue:#0872b9;--panel:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.shell{width:min(1120px,calc(100% - 32px));margin:auto}
+header{background:#092d20;color:#fff;padding:17px 0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:15px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:.08em;font-size:12px}
+.brand img{width:39px;height:39px;object-fit:contain}
+a{color:var(--blue);text-decoration:none}
+.back{color:#d8eee2;font-weight:750;font-size:12px}
+main{padding:35px 0 60px}
+.kicker{color:var(--green);font-size:10px;font-weight:950;letter-spacing:.16em;text-transform:uppercase}
+h1{font-size:clamp(26px,5vw,42px);line-height:1.1;letter-spacing:-.045em;margin:9px 0 10px}
+.lead{max-width:740px;color:var(--muted);margin:0}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:22px 0 18px}
+button,.btn{border:0;border-radius:10px;padding:11px 15px;font:800 12px system-ui;cursor:pointer}
+.primary{background:var(--green);color:#fff}.secondary{background:#e5eee8;color:#21432e;border:1px solid var(--line)}
+.notice{padding:15px;border-radius:12px;background:#fff8e9;border:1px solid #efdfba;color:#6f5522;font-size:12px;margin:18px 0}
+.notice[hidden],#dashboard[hidden],#denied[hidden],#loading[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:17px;box-shadow:0 7px 25px rgba(25,65,42,.045);min-width:0}
+.card h2{font-size:15px;margin:0 0 6px}.muted{color:var(--muted);font-size:11px;margin:0 0 14px}
+.status{display:inline-flex;align-items:center;gap:7px;border-radius:99px;background:#edf1ee;padding:5px 9px;font-size:10px;font-weight:900}
+.status:before{content:"";width:7px;height:7px;border-radius:50%;background:#98a69c}
+.status[data-state="pass"]{background:#e8f6ed;color:#12663b}.status[data-state="pass"]:before{background:#1caa64}
+.status[data-state="warn"]{background:#fff5df;color:#805d15}.status[data-state="warn"]:before{background:#d8a638}
+.status[data-state="fail"]{background:#ffeded;color:#a13333}.status[data-state="fail"]:before{background:#d44f4f}
+.rows{display:grid;gap:8px;margin-top:15px}
+.row{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #edf1ee;padding-top:8px;font-size:11px}
+.row span{color:var(--muted)}.row strong{text-align:right;overflow-wrap:anywhere}
+.card-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;font-size:11px}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:#31533e;font-weight:800}
+.activity{margin-top:19px;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.activity h2{font-size:14px;margin:0 0 10px}
+.log{display:grid;gap:7px;font-size:11px;color:var(--muted)}
+.log div{padding:7px 0;border-top:1px solid #edf1ee}
+.gate{margin:12vh auto;max-width:460px;padding:26px;background:#fff;border:1px solid var(--line);border-radius:17px;text-align:center}
+.gate h1{font-size:25px}.gate p{color:var(--muted);font-size:13px}
+footer{padding:19px 0;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
+@media(max-width:850px){.grid{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.head{align-items:flex-start}.back{padding-top:10px}}
+</style>
+</head>
+<body>
+<header><div class="shell head"><div class="brand"><img src="./icons/koroma-leone-tech-192.png" alt=""> KOROMA LEONE TECH · DEVELOPER</div><a class="back" href="./">Back to SME Business OS ↗</a></div></header>
+<main class="shell">
+ <section id="loading" class="gate"><h1>Verifying developer access</h1><p>Checking the signed-in account and release permissions.</p></section>
+ <section id="denied" class="gate" hidden><h1>Developer access required</h1><p>This release dashboard is restricted to the platform developer. Sign in to the SME Business OS with the authorised developer account, then reopen this page.</p><p><a href="./">Open SME Business OS and sign in ↗</a></p></section>
+ <section id="dashboard" hidden>
+  <span class="kicker">Platform governance · Production releases</span>
+  <h1>Release Management</h1>
+  <p class="lead">Monitor published release records, service-worker versions and release rollback references across the Koroma Leone Tech ecosystem. This dashboard is read-only: deployment and rollback require an explicit GitHub action.</p>
+  <div class="toolbar"><button class="primary" id="runChecks">Run release checks</button><button class="secondary" id="refreshPage">Refresh dashboard</button></div>
+  <div class="notice">Safe update policy: service-worker updates are staged. Existing users are asked to save work and choose “Update now”; the app must not silently reload during an active session. First-time installation activates normally.</div>
+  <div id="releaseGrid" class="grid" aria-live="polite"></div>
+  <section class="activity"><h2>Release protection and recovery</h2><div class="log" id="recoveryNotes">
+   <div>Each repository has a <strong>known-good/pre-release-2026-12-15</strong> branch containing its pre-upgrade state.</div>
+   <div>Release checks compare the published release record with the cache version in the deployed service-worker file.</div>
+   <div>This monitor does not deploy or roll back code. Use the listed GitHub repository and known-good branch for a controlled recovery.</div>
+  </div></section>
+  <section class="activity"><h2>Check history</h2><div class="log" id="checkLog">No release checks have run yet.</div></section>
+ </section>
+</main>
+<footer><div class="shell">Koroma Leone Tech · Developer-only release monitoring · No customer or business records are displayed here.</div></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+"use strict";
+(() => {
+ const SUPABASE_URL="https://nclncqlgnxnijlumznnt.supabase.co";
+ const SUPABASE_KEY="sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX";
+ const loading=document.getElementById("loading");
+ const denied=document.getElementById("denied");
+ const dashboard=document.getElementById("dashboard");
+ const grid=document.getElementById("releaseGrid");
+ const log=document.getElementById("checkLog");
+ const apps=[
+  {name:"Koroma Leone Tech Website",release:"https://koromaalhajiabu.github.io/release.json",worker:"https://koromaalhajiabu.github.io/service-worker.js",repo:"https://github.com/koromaalhajiabu/koromaalhajiabu.github.io",rollback:"known-good/pre-release-2026-12-15"},
+  {name:"SME Business OS + public portals",release:"./release.json",worker:"./sw.js",repo:"https://github.com/koromaalhajiabu/koroma-leone-sme-business-os",rollback:"known-good/pre-release-2026-12-15"},
+  {name:"SLFA League App",release:"https://koromaalhajiabu.github.io/slfa_league_app/release.json",worker:"https://koromaalhajiabu.github.io/slfa_league_app/sw.js",repo:"https://github.com/koromaalhajiabu/slfa_league_app",rollback:"known-good/pre-release-2026-12-15"}
+ ];
+ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+ async function json(url){const r=await fetch(url,{cache:"no-store",credentials:"omit"});if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}
+ async function check(app){
+  const release=await json(app.release);
+  const response=await fetch(app.worker+"?release_check="+Date.now(),{cache:"no-store",credentials:"omit"});
+  if(!response.ok)throw new Error("Service worker HTTP "+response.status);
+  const script=await response.text();
+  const worker=(script.match(/(?:const CACHE_NAME|const CACHE)\s*=\s*['"]([^'"]+)['"]/)||[])[1]||"not detected";
+  const expected=release.service_worker||"not declared";
+  return {app,release,worker,healthy:worker===expected};
+ }
+ function renderCard(result){
+  const {app,release,worker,healthy}=result;
+  const entries=release.entry_points||[];
+  return `<article class="card">
+   <h2>${esc(app.name)}</h2>
+   <p class="muted">${esc(release.release_notes||"Release notes not provided.")}</p>
+   <span class="status" data-state="${healthy?"pass":"warn"}">${healthy?"VERSION MATCH":"VERSION REVIEW"}</span>
+   <div class="rows">
+    <div class="row"><span>Release</span><strong>${esc(release.release_version||"Not set")}</strong></div>
+    <div class="row"><span>Channel</span><strong>${esc(release.release_channel||"Not set")}</strong></div>
+    <div class="row"><span>Release date</span><strong>${esc(release.release_date||"Not set")}</strong></div>
+    <div class="row"><span>Worker cache</span><strong>${esc(worker)}</strong></div>
+    <div class="row"><span>Expected worker</span><strong>${esc(expected=release.service_worker||"Not set")}</strong></div>
+    <div class="row"><span>Entrypoints</span><strong>${entries.length||"Main app"}</strong></div>
+   </div>
+   <div class="card-actions"><a class="pill" href="${esc(app.repo)}" target="_blank" rel="noopener noreferrer">GitHub repository ↗</a><a class="pill" href="${esc(app.repo+"/tree/"+app.rollback)}" target="_blank" rel="noopener noreferrer">Known-good branch ↗</a></div>
+  </article>`;
+ }
+ async function runChecks(){
+  const button=document.getElementById("runChecks");
+  button.disabled=true;button.textContent="Checking releases…";
+  const results=await Promise.all(apps.map(async app=>{try{return await check(app)}catch(error){return {app,error:error.message,healthy:false}}}));
+  grid.innerHTML=results.map(result=>result.error
+   ?`<article class="card"><h2>${esc(result.app.name)}</h2><span class="status" data-state="fail">CHECK FAILED</span><p class="muted">${esc(result.error)}</p><div class="card-actions"><a class="pill" href="${esc(result.app.repo)}" target="_blank" rel="noopener noreferrer">GitHub repository ↗</a></div></article>`
+   :renderCard(result)).join("");
+  const when=new Date().toLocaleString();
+  log.innerHTML="<div>Checked "+esc(when)+" · "+results.filter(x=>x.healthy).length+" of "+apps.length+" release records match their service-worker versions.</div>";
+  button.disabled=false;button.textContent="Run release checks";
+ }
+ document.getElementById("refreshPage").addEventListener("click",()=>location.reload());
+ document.getElementById("runChecks").addEventListener("click",runChecks);
+
+ async function gate(){
+  try{
+   if(!window.supabase?.createClient)throw new Error("Authentication library unavailable");
+   const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+   const {data:sessionData,error:sessionError}=await client.auth.getSession();
+   if(sessionError||!sessionData?.session){loading.hidden=true;denied.hidden=false;return;}
+   const {data:access,error:accessError}=await client.rpc("get_my_platform_access_status");
+   if(accessError||!access?.is_developer){loading.hidden=true;denied.hidden=false;return;}
+   loading.hidden=true;dashboard.hidden=false;
+   await runChecks();
+  }catch(error){
+   loading.hidden=true;denied.hidden=false;
+   console.warn("Release dashboard access check failed:",error);
+  }
+ }
+ gate();
+})();
+</script>
+<script src="./pwa-update.js?v=1" defer></script>
+</body>
+</html>
