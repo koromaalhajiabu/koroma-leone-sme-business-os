@@ -188,7 +188,7 @@
       </div>
       <div class="klgc-grid">
         <section class="klgc-panel">
-          <h3>Workspace launch checklist</h3><div class="klgc-muted">Progress is calculated from your existing workspace records. It updates as your team uses the system.</div>
+          <h3>Workspace launch checklist</h3><div class="klgc-muted">Progress is calculated from your workspace records. Day 1, Day 3 and Day 7 setup check-ins appear in Alerts only; this checklist does not send email, SMS or WhatsApp.</div>
           <div class="klgc-progress-head"><span>Setup progress</span><b>${complete} of ${steps.length} complete · ${pct}%</b></div>
           <div class="klgc-progress"><span style="width:${pct}%"></span></div>
           <div class="klgc-steps">${steps.map(s=>'<div class="klgc-step '+(s.done?'done':'')+'"><span class="klgc-check">'+(s.done?'✓':'·')+'</span><div><b>'+esc(s.title)+(s.optional?' · Optional':'')+'</b><small>'+esc(s.desc)+'</small></div><button type="button" data-growth-page="'+esc(s.page)+'">'+esc(s.done?'Review':s.action)+'</button></div>').join('')}</div>
@@ -258,6 +258,8 @@
   });
   window.addEventListener('whiteLionCloudReady',scheduleMount);
   window.addEventListener('whiteLionActiveBusinessChanged',scheduleMount);
+  window.addEventListener('whiteLionWorkspaceChanged',scheduleMount);
+  window.addEventListener('whiteLionBusinessChanged',scheduleMount);
   const view = document.getElementById('view');
   if (view && typeof MutationObserver !== 'undefined') {
     observer = new MutationObserver(scheduleMount);
