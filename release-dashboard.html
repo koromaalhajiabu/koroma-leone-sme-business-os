@@ -110,7 +110,7 @@ footer{padding:19px 0;border-top:1px solid var(--line);color:var(--muted);font-s
     <div class="row"><span>Channel</span><strong>${esc(release.release_channel||"Not set")}</strong></div>
     <div class="row"><span>Release date</span><strong>${esc(release.release_date||"Not set")}</strong></div>
     <div class="row"><span>Worker cache</span><strong>${esc(worker)}</strong></div>
-    <div class="row"><span>Expected worker</span><strong>${esc(expected=release.service_worker||"Not set")}</strong></div>
+    <div class="row"><span>Expected worker</span><strong>${esc(release.service_worker||"Not set")}</strong></div>
     <div class="row"><span>Entrypoints</span><strong>${entries.length||"Main app"}</strong></div>
    </div>
    <div class="card-actions"><a class="pill" href="${esc(app.repo)}" target="_blank" rel="noopener noreferrer">GitHub repository ↗</a><a class="pill" href="${esc(app.repo+"/tree/"+app.rollback)}" target="_blank" rel="noopener noreferrer">Known-good branch ↗</a></div>
