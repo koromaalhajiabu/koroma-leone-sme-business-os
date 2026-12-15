@@ -146,7 +146,7 @@ if(isStandalone){
 if('serviceWorker' in navigator&&window.isSecureContext){
  window.addEventListener('load',async()=>{
   try{
-   await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
+   await navigator.serviceWorker.register('./sw.js?v=195',{scope:'./',updateViaCache:'none'});
    await navigator.serviceWorker.ready;
    if(!isStandalone&&!deferredPrompt)status.textContent='App support is ready. When your browser permits installation, use the button above or the browser menu.';
   }catch(error){
