@@ -48,7 +48,7 @@ These results are recorded as supplied test evidence, not as a fresh live databa
 | OWASP ASVS 5.0.0 | Verifiable web application security requirements | A read-only Supabase SQL audit exists for RLS coverage, RLS tables without policies, anon/PUBLIC table grants and SECURITY DEFINER functions without pinned search_path | Complete a versioned ASVS control-by-control review. The current SQL audit is useful but does not cover every application, authentication, session, API, upload, browser, storage and deployment control. Record pass/fail/not-applicable with evidence. |
 | ISO/IEC 27001:2022 + Amd 1:2024 | Organisation-wide information security management system | Technical security controls are represented in the application and database architecture; repository alone cannot establish an organisation-wide ISMS | Establish and retain scope, asset/risk register, risk-treatment plan, information-security policy, roles, supplier controls, incident response, access reviews, backup policy, internal audit and management review. Prepare a Statement of Applicability. Certification is optional and requires an accredited independent certification body. |
 | IFRS for SMEs Accounting Standard, Third Edition (2025) | Recognition, measurement, presentation and disclosures in SME financial statements | Ledger, chart of accounts, balanced journals, inventory costing, financial report foundations, backfill, opening balances, reversals and period close are implemented in migrations | A qualified accountant must map every applicable Standard section to system behaviour and validate reports/disclosures using representative cases. The third edition is effective for periods beginning on or after 1 January 2027, with early application permitted. Confirm Sierra Leone adoption and applicable local tax/statutory rules. |
-| Backup and operational resilience | Recoverability, continuity and data integrity | Encrypted scheduled logical JSON/Auth metadata/Storage/migrations backup workflow is present; retention is 30 days | Preserve successful run/artifact evidence and a signed restore-test report from a separate Supabase recovery project. Document recovery time and recovery point objectives. The workflow is not a full physical/custom-format PostgreSQL backup and omits some project-level settings and secrets. |
+| Backup and operational resilience | Recoverability, continuity and data integrity | Scheduled encrypted package includes REST data, Auth user metadata, Storage objects, migrations and a PostgreSQL logical roles/schema/data export; GitHub Actions artifacts have 90-day retention | Retain encrypted copies off-site for longer-term recovery. Complete and retain a successful restore drill. Record recovery time and recovery point objectives. The package is not a complete Supabase project clone and excludes some Auth credentials, project settings and secrets. |
 
 ## 4. Specific findings and boundaries
 
@@ -106,13 +106,13 @@ The current workflow:
 - Runs on a schedule and can be manually triggered.
 - Exports PostgREST-readable table data, Auth user metadata, private business-document objects and repository migrations.
 - Encrypts the archive before artifact upload.
-- Retains GitHub Actions artifacts for 30 days.
+- Retains GitHub Actions artifacts for 90 days.
 
 Documented limitations:
-- It is a logical JSON backup, not a full physical/custom-format PostgreSQL dump.
+- It includes REST JSON data and, when the database connection is verified, a PostgreSQL logical roles/schema/data export. It is not a physical/custom-format point-in-time backup.
 - It does not export passwords, MFA secrets, active sessions, provider secrets or all Supabase project settings.
 - Objects not represented in the repository migrations may need separate recreation.
-- A successful backup job does not prove that restoration works.
+- A successful backup job does not prove that restoration works. The local recovery workflow now restores the SQL roles/schema/data export into a disposable PostgreSQL container; the corrected run must pass before recovery is marked PASS.
 
 The acceptance evidence required is a successful restore into a separate recovery project, followed by verification of login, business membership, RLS, accounting, inventory, branch records and private document downloads. If the developer has already completed this test, retain its date, recovery-project identifier (without publishing secrets), run ID and outcome in the evidence register.
 
@@ -166,3 +166,43 @@ Do not use ISO logos or claim certification without a valid certificate and perm
 ---
 
 **Assessment status:** Internal gap assessment completed from repository evidence and developer-attested testing. Not a certification, statutory audit, penetration-test report or independent accounting opinion.
+
+
+## 9. Updated production evidence checkpoint — 17 December 2026
+
+This dated update supersedes older backup-retention and migration-replay notes above where they conflict.
+
+### Security and tenant isolation
+
+- A live authenticated two-account test passed for business and product reads. Each temporary identity saw exactly its own test business and product; neither could read the other identity's rows. All temporary users, approvals, workspaces and products were removed. This is retained as EV-013 in STANDARDS_EVIDENCE_REGISTER.md. Scope is business and product read isolation; it does not prove every table's write-path isolation.
+- Row Level Security is enabled on all audited public tables. Other Security Advisor findings remain open for item-by-item review: 13 SECURITY DEFINER functions callable by anon, 187 callable by authenticated users, 23 RLS-enabled tables with no client policy, and the pg_net extension in public. These counts are not proof that every listed object is vulnerable; some are intentionally service-role-only or publicly callable with application-level validation.
+- Leaked/breached-password protection remains unavailable on the current Supabase Free plan. Do not claim that this feature is enabled.
+- The public delivery-tracking database function no longer returns delivery addresses, rider identity/contact fields or event notes. Anonymous access to obsolete storefront-order RPC v1/v2 has been revoked; public v3 remains callable. The public tracking page and privacy regression test are being updated separately; do not mark the whole tracking flow PASS until its browser test passes.
+- A browser persistent-storage status/request control has been merged to main. It can reduce automatic browser eviction risk where supported, but does not protect against clearing site data, device loss or replace cloud sync and independent backups.
+
+### Billing and operational controls
+
+- Migration 20261217194456_core_sme_subscription_write_enforcement is applied in production.
+- A database write gate covers 18 core SME operational tables: products, customers, suppliers, expenses, cashbook, sales/purchases and line items, offline transactions, branch inventory, journals, online-store orders and stock adjustments.
+- Thirteen controlled tests passed for active subscriptions, valid grace, permanent exemptions, pending payment, expired subscriptions, elapsed period/trial/grace, customer-owned missing subscription, developer-owned legacy exception, and blocked updates/deletes. Payment submission and developer verification remain available. Reads and exports of existing records remain available.
+- This first-stage gate does not apply to school, hospital, municipal revenue or other specialised module tables. Those need separate service-continuity, legal and contractual review before any lockout policy is added.
+- Koroma Leone Tech is subscription-exempt. Freetown City Council is a developer-owned legacy workspace without a subscription row and remains operational.
+
+### Backup and recovery
+
+- Backup run #219 on 17 December 2026 completed PostgreSQL authentication, roles/schema/data export, package validation, encryption/re-open verification and encrypted artifact upload. It produced an encrypted artifact of approximately 8.25 MB with 90-day retention.
+- The former local recovery drill #168 failed because migration replay depended on a historical travel-applicant base table that was not created by the archived repository migration sequence. The drill was changed to restore the actual PostgreSQL logical export instead.
+- The next SQL-dump restore attempt, run #169 using backup #220, successfully authenticated/decrypted/validated the package and seeded temporary Auth/Storage metadata, but data import failed because the disposable Supabase PostgreSQL image had an older pre-created auth.users table missing email_change_token_new.
+- The disposable Auth bootstrap was then updated to add the current Auth metadata columns via ADD COLUMN IF NOT EXISTS and merged to main. A new full backup and automatic recovery drill are required to verify that fix. EV-010 remains OPEN until the restored schema, business rows, RLS, policies, indexes and foreign-key checks all pass.
+
+### Module-specific release status
+
+Use MODULE_READINESS_ACCEPTANCE_MATRIX.md as the operational module test plan. Current evidence is uneven: core business/product read isolation and core subscription write controls have retained results; School Management remains developer-attested without a full evidence pack; the Digital Academy Playwright test checks its shell/mobile layout while stubbing the Academy JavaScript; FCC municipal workflows need end-to-end taxpayer/collector/payment acceptance; Hospital Management is not approved for real patient data; Photo Studio editing and private-image persistence need end-to-end validation; and storefront delivery privacy still requires its new browser test to pass.
+
+### Independent assurance still open
+
+- No independent penetration-test report or completed OWASP ASVS 5.0.0 verification is recorded.
+- No qualified accountant's sign-off of IFRS for SMEs mappings and financial statements is recorded.
+- No formal ISO/IEC 27001 certification or organisation-wide ISMS audit is claimed.
+- Do not apply one production-readiness label to every module. Use the module-specific readiness levels and acceptance gates in MODULE_READINESS_ACCEPTANCE_MATRIX.md.
+
