@@ -27,6 +27,15 @@ jobs:
           const path = require('node:path');
           const errors = [];
           const release = JSON.parse(fs.readFileSync('release.json', 'utf8'));
+          const bookkeeping = fs.readFileSync('bookkeeping.js','utf8');
+          const bookkeepingCss = fs.readFileSync('bookkeeping.css','utf8');
+          const mainHtml = fs.readFileSync('index.html','utf8');
+          if (!mainHtml.includes('data-page="bookkeeping"') || !mainHtml.includes('bookkeeping.js?v=1') || !mainHtml.includes('bookkeeping.css?v=1')) errors.push('Bookkeeping navigation or assets are not linked from the SME workspace.');
+          if (!bookkeeping.includes('record_obligation_payment') || !bookkeeping.includes('post_general_journal') || !bookkeeping.includes('accounting_trial_balance')) errors.push('Bookkeeping module is missing secured payment, journal or ledger report wiring.');
+          if (!bookkeeping.includes('business_tax_profiles') || !bookkeeping.includes('business_tax_periods') || !bookkeeping.includes('GST registration')) errors.push('Bookkeeping tax workspace is incomplete.');
+          if (!bookkeepingCss.includes('.klt-bk') || !bookkeepingCss.includes('@media')) errors.push('Bookkeeping responsive styles are missing.');
+          if (!fs.existsSync('supabase/migrations/20261217160000_professional_bookkeeping_tax_workspace.sql') || !fs.existsSync('supabase/migrations/20261217161000_fix_business_tax_audit_trigger.sql')) errors.push('Bookkeeping tax schema migrations are missing.');
+
           const sw = fs.readFileSync('sw.js', 'utf8');
           const cache = (sw.match(/const CACHE_NAME\s*=\s*['"]([^'"]+)['"]/) || [])[1];
           if (!cache) errors.push('Could not identify the service-worker cache version.');
