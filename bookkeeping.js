@@ -218,6 +218,153 @@ async function updateTaxStatus(ctx,id,current){
  try{const result=await ctx.client.from("business_tax_periods").update(update).eq("business_id",ctx.businessId).eq("id",id);if(result.error)throw result.error;toast("GST worksheet status updated.");await render();}
  catch(error){toast(error.message||"Tax worksheet status could not be updated.");}
 }
+function renderDocuments(ctx,data){
+ const salesRows=(data.sales||[]).map(x=>'<tr><td><b>'+esc(x.reference)+'</b></td><td>'+esc(dateText(String(x.created_at||"").slice(0,10)))+'</td><td>'+esc(x.status)+'</td><td>'+money(x.total,ctx.currency)+'</td><td>'+money(x.amount_paid,ctx.currency)+'</td><td>'+money(number(x.total)-number(x.amount_paid),ctx.currency)+'</td><td><button type="button" class="btn small" data-bk-print-sale="'+esc(x.id)+'">Print invoice / receipt</button></td></tr>').join("");
+ const purchaseRows=(data.purchases||[]).map(x=>'<tr><td><b>'+esc(x.reference)+'</b></td><td>'+esc(dateText(String(x.created_at||"").slice(0,10)))+'</td><td>'+esc(x.status)+'</td><td>'+money(x.total,ctx.currency)+'</td><td>'+money(x.amount_paid,ctx.currency)+'</td><td>'+money(number(x.total)-number(x.amount_paid),ctx.currency)+'</td><td><button type="button" class="btn small" data-bk-print-purchase="'+esc(x.id)+'">Print purchase record</button></td></tr>').join("");
+ $("bkBody").innerHTML='<div class="bk-grid">'+kpi("Sales invoices",data.sales.length,"Existing business sales records")+kpi("Sales value",money(data.sales.reduce((n,x)=>n+number(x.total),0),ctx.currency),"Recorded transaction totals")+kpi("Purchase records",data.purchases.length,"Existing supplier purchases")+kpi("Purchase value",money(data.purchases.reduce((n,x)=>n+number(x.total),0),ctx.currency),"Recorded purchase totals")+'</div><section class="bk-panel"><div class="bk-panel-head"><div><h2>Sales invoices and receipts</h2><div class="bk-sub">Print a customer document from the original sale header and line items. No duplicate invoice table is created.</div></div></div>'+table(["Reference","Date","Status","Total","Paid","Balance","Document"],salesRows,"No sales documents found for this business.")+'</section><section class="bk-panel"><div class="bk-panel-head"><div><h2>Supplier purchase records</h2><div class="bk-sub">Print a purchase record from the existing supplier purchase and line items.</div></div></div>'+table(["Reference","Date","Status","Total","Paid","Balance","Document"],purchaseRows,"No purchase records found for this business.")+'</section><div class="bk-note info">Printed documents reproduce the fields currently stored in the sales/purchase source records. Tax breakdowns, customer/supplier legal identifiers and statutory invoice fields are shown only where the source data contains them; do not treat this as a tax-compliant invoice until those fields are configured and independently accepted.</div>';
+ $("bkBody").querySelectorAll("[data-bk-print-sale]").forEach(button=>button.onclick=()=>printSourceDocument(ctx,data,"sale",button.dataset.bkPrintSale));
+ $("bkBody").querySelectorAll("[data-bk-print-purchase]").forEach(button=>button.onclick=()=>printSourceDocument(ctx,data,"purchase",button.dataset.bkPrintPurchase));
+}
+async function printSourceDocument(ctx,data,type,id){
+ const sale=type==="sale",record=(sale?data.sales:data.purchases).find(x=>x.id===id);if(!record)return;
+ try{
+  const tableName=sale?"sale_items":"purchase_items",foreignKey=sale?"sale_id":"purchase_id";
+  const lineSelect=sale?"id,product_id,quantity,unit_price,line_total":"id,product_id,quantity,unit_cost,line_total";
+  const lineResult=await ctx.client.from(tableName).select(lineSelect).eq("business_id",ctx.businessId).eq(foreignKey,id);
+  if(lineResult.error)throw lineResult.error;
+  const productNames=new Map((data.products||[]).map(p=>[p.id,p.name]));
+  const partyId=sale?record.customer_id:record.supplier_id;
+  let partyName=sale?"Walk-in customer":"Supplier not recorded";
+  if(partyId){
+   const result=await ctx.client.from(sale?"customers":"suppliers").select("name").eq("business_id",ctx.businessId).eq("id",partyId).maybeSingle();
+   if(!result.error&&result.data?.name)partyName=result.data.name;
+  }
+  const rows=(lineResult.data||[]).map(line=>'<tr><td>'+esc(productNames.get(line.product_id)||("Product "+String(line.product_id||"").slice(0,8)))+'</td><td>'+number(line.quantity).toLocaleString("en-SL")+'</td><td>'+money(sale?line.unit_price:line.unit_cost,ctx.currency)+'</td><td>'+money(line.line_total,ctx.currency)+'</td></tr>').join("");
+  const subtotal=sale?number(record.subtotal):number(record.total);
+  const discount=sale?number(record.discount):0;
+  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc((sale?"Sales invoice ":"Purchase record ")+record.reference)+'</title><style>body{font:14px/1.5 Arial,sans-serif;color:#17243a;margin:30px auto;max-width:850px;padding:0 18px}header{border-bottom:3px solid #172a45;padding-bottom:15px;margin-bottom:20px}h1{font-size:25px;margin:0}small,.muted{color:#6e7b90}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e6eaf1;font-size:12px}th{background:#f5f7fa;text-transform:uppercase;font-size:10px}.totals{margin:24px 0 0 auto;width:min(340px,100%)}.totals div{display:flex;justify-content:space-between;padding:6px;border-bottom:1px solid #e6eaf1}.strong{font-size:17px;font-weight:800}.note{margin-top:30px;color:#6e7b90;font-size:10px}@media print{body{margin:0;max-width:none}.no-print{display:none}}</style></head><body><header><small>KOROMA LEONE TECH · BUSINESS RECORD</small><h1>'+esc(sale?"Sales invoice / receipt":"Supplier purchase record")+'</h1><div class="muted">'+esc(ctx.business.name||"Business")+'</div></header><div><b>Reference:</b> '+esc(record.reference)+'<br><b>Date:</b> '+esc(String(record.created_at||"").slice(0,10))+'<br><b>'+esc(sale?"Customer":"Supplier")+':</b> '+esc(partyName)+'<br><b>Status:</b> '+esc(record.status)+'</div><table><thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="totals"><div><span>Subtotal / purchase total</span><b>'+money(subtotal,ctx.currency)+'</b></div>'+(sale?'<div><span>Discount</span><b>'+money(discount,ctx.currency)+'</b></div>':"")+'<div class="strong"><span>Total</span><b>'+money(record.total,ctx.currency)+'</b></div><div><span>Paid</span><b>'+money(record.amount_paid,ctx.currency)+'</b></div><div><span>Outstanding</span><b>'+money(number(record.total)-number(record.amount_paid),ctx.currency)+'</b></div></div><p class="note">This document is generated from the current source transaction. Tax details and statutory invoice fields are not added or inferred. Confirm any legal invoice requirements with the relevant tax authority before issuing externally.</p><button class="no-print" onclick="window.print()">Print / Save as PDF</button></body></html>';
+  const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
+  const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch(error){toast(error.message||"The source document could not be prepared.");}
+}
+function parseCsvRows(text){
+ const rows=[];let row=[],field="",quoted=false;
+ for(let i=0;i<text.length;i++){
+  const ch=text[i],next=text[i+1];
+  if(quoted){if(ch==='"'&&next==='"'){field+='"';i++;}else if(ch==='"'){quoted=false;}else field+=ch;}
+  else if(ch==='"'){quoted=true;}
+  else if(ch===","){row.push(field);field="";}
+  else if(ch==="\n"){row.push(field);if(row.some(x=>String(x).trim()!==""))rows.push(row);row=[];field="";}
+  else if(ch!=="\r"){field+=ch;}
+ }
+ if(quoted)throw new Error("The CSV file has an unclosed quotation mark.");
+ row.push(field);if(row.some(x=>String(x).trim()!==""))rows.push(row);
+ return rows;
+}
+function parseBankCsv(text){
+ const rows=parseCsvRows(text);if(rows.length<2)throw new Error("The CSV must contain a header and at least one statement row.");
+ const normalize=value=>String(value||"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
+ const header=rows[0].map(normalize);
+ const find=names=>header.findIndex(x=>names.includes(x));
+ const ix={date:find(["date","transactiondate","valuedate","postingdate"]),description:find(["description","details","narration","memo","particulars"]),reference:find(["reference","ref","transactionreference","externalreference"]),amount:find(["amount","value","transactionamount"]),direction:find(["direction","drcr","debitcredit","type","transactiontype"])};
+ if(ix.date<0||ix.description<0||ix.amount<0)throw new Error("CSV needs Date, Description and Amount columns. Direction may be a separate column or indicated by a signed amount.");
+ const dateISO=value=>{
+  const raw=String(value||"").trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+  const m=raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if(m){const a=Number(m[1]),b=Number(m[2]),y=m[3];const day=a>12?a:b>12?b:a,month=a>12?b:b>12?a:b;return y+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");}
+  const parsed=new Date(raw);if(Number.isNaN(parsed.getTime()))throw new Error("Invalid statement date: "+raw);
+  return parsed.toISOString().slice(0,10);
+ };
+ const result=rows.slice(1).map((row,index)=>{
+  const rawAmount=String(row[ix.amount]||"").trim().replace(/[,\s]/g,"").replace(/[£$€]/g,"");
+  const signed=Number(rawAmount);
+  if(!Number.isFinite(signed)||signed===0)throw new Error("Invalid non-zero amount on CSV row "+(index+2)+".");
+  const rawDirection=ix.direction>=0?normalize(row[ix.direction]):"";
+  let direction="";
+  if(["debit","dr","withdrawal","withdraw","payment","out"].includes(rawDirection))direction="debit";
+  if(["credit","cr","deposit","receipt","in"].includes(rawDirection))direction="credit";
+  if(!direction&&ix.direction<0)direction=signed<0?"debit":"credit";
+  if(!direction)throw new Error("Use debit/credit direction (or signed amounts) on CSV row "+(index+2)+".");
+  const description=String(row[ix.description]||"").trim();
+  if(!description)throw new Error("Description is missing on CSV row "+(index+2)+".");
+  return {transaction_date:dateISO(row[ix.date]),description,reference:ix.reference>=0?String(row[ix.reference]||"").trim()||null:null,amount:Math.abs(signed),direction};
+ });
+ if(result.length>5000)throw new Error("A statement import is limited to 5,000 rows.");
+ return result;
+}
+function renderBank(ctx,data){
+ const accounts=data.bankAccounts||[],lines=data.bankLines||[];
+ const unmatched=lines.filter(x=>x.status==="unmatched"),matched=lines.filter(x=>x.status==="matched");
+ const accountOptions=accounts.map(a=>({value:a.id,label:a.account_name+" · "+a.institution_name+" · "+a.currency}));
+ const activeAccount=accounts[0]||null;
+ const rows=lines.map(line=>{
+  const account=accounts.find(a=>a.id===line.bank_account_id);
+  const candidates=data.cashbook.filter(c=>c.bank_account_id===line.bank_account_id&&Math.abs(number(c.amount)-number(line.amount))<0.01&&c.entry_type===(line.direction==="credit"?"income":"expense"));
+  const chooser=candidates.length?'<select data-bk-candidate="'+esc(line.id)+'"><option value="">Choose matching cashbook entry</option>'+candidates.map(c=>'<option value="'+esc(c.id)+'">'+esc(dateText(c.entry_date))+' · '+esc(c.description)+' · '+money(c.amount,ctx.currency)+'</option>').join("")+'</select>':'<span class="bk-sub">'+(line.status==="matched"?"Already matched":"No exact same-account amount/direction candidate in the loaded cashbook rows")+'</span>';
+  const action=line.status==="unmatched"&&canPost(ctx.role)&&candidates.length?'<button class="btn small" type="button" data-bk-match="'+esc(line.id)+'">Match</button>':"—";
+  return '<tr><td>'+esc(dateText(line.transaction_date))+'</td><td>'+esc(account?.account_name||"Bank account")+'</td><td>'+esc(line.description)+'</td><td>'+esc(line.reference||"—")+'</td><td>'+esc(line.direction)+'</td><td>'+money(line.amount,ctx.currency)+'</td><td>'+pill(line.status)+'</td><td>'+chooser+'<div style="margin-top:5px">'+action+'</div></td></tr>';
+ }).join("");
+ $("bkBody").innerHTML='<div class="bk-grid">'+kpi("Bank / mobile-money accounts",accounts.length,"Active business accounts")+kpi("Unmatched statement lines",unmatched.length,"Based on latest 250 imported lines")+kpi("Matched statement lines",matched.length,"Matched to recorded cashbook entries")+kpi("Loaded statement lines",lines.length,"Business-scoped register")+'</div>'+
+ '<section class="bk-panel"><div class="bk-panel-head"><div><h2>Bank and mobile-money accounts</h2><div class="bk-sub">Only store the account label, institution and last four digits. Do not enter full account numbers or credentials.</div></div></div>'+table(["Account","Institution","Type","Last four","Currency","Opening balance"],accounts.map(a=>'<tr><td>'+esc(a.account_name)+'</td><td>'+esc(a.institution_name)+'</td><td>'+esc(a.account_type)+'</td><td>'+esc(a.account_last4||"—")+'</td><td>'+esc(a.currency)+'</td><td>'+money(a.opening_balance,a.currency)+'</td></tr>').join(""),"No active bank or mobile-money accounts configured.")+(canPost(ctx.role)?'<form id="bkBankAccountForm" class="bk-form" style="margin-top:14px">'+input("bankAccountName","Account label","text","","required maxlength=100")+input("institutionName","Institution / provider","text","","required maxlength=120")+select("accountType","Account type",[{value:"bank",label:"Bank account"},{value:"mobile_money",label:"Mobile money"},{value:"cash_clearing",label:"Cash clearing"},{value:"other",label:"Other"}],"bank")+input("last4","Last four digits (optional)","text","","maxlength=4 pattern=[0-9]{4}")+input("bankCurrency","Currency code","text",ctx.currency,"required maxlength=3 pattern=[A-Za-z]{3}")+input("openingBalance","Opening balance","number","0","min=0 step=0.01")+select("branchId","Branch",[{value:"",label:"Business-wide / no branch"},...(ctx.branch?[{value:ctx.branch.id,label:ctx.branch.name}]:[])],"")+'<div class="bk-field full"><button class="btn primary" type="submit">Add account reference</button></div></form>':"")+'</section>'+
+ '<section class="bk-panel"><div class="bk-panel-head"><div><h2>Import bank or mobile-money statement</h2><div class="bk-sub">CSV import uses the secured RPC, duplicate-reference protection and audit logging. This does not connect directly to the bank.</div></div></div>'+(canPost(ctx.role)?'<form id="bkBankImportForm" class="bk-form">'+select("bankAccount","Account",accountOptions,activeAccount?.id||"")+ '<div class="bk-field"><label for="bkBankFile">Statement CSV</label><input id="bkBankFile" type="file" accept=".csv,text/csv" required></div><div class="bk-field full"><div id="bkBankPreview" class="bk-status">Expected columns: Date, Description, Reference (optional), Amount, Direction (debit/credit).</div><button type="submit" class="btn primary">Import statement rows</button></div></form>':'<div class="bk-note info">Your role has read-only access to bank reconciliation. An owner, administrator or accountant can import and match statements.</div>')+'<div class="bk-note info">Direction mapping: credit = money received / cashbook income; debit = money paid / cashbook expense. CSV amounts may be signed if no Direction column is supplied. Verify the bank statement before importing.</div></section>'+
+ '<section class="bk-panel"><div class="bk-panel-head"><div><h2>Statement reconciliation</h2><div class="bk-sub">Only exact account, amount and direction matches are offered. The database also validates the statement and cashbook record.</div></div></div>'+table(["Date","Account","Description","Reference","Direction","Amount","Status","Cashbook match"],rows,"No statement lines imported for this business.")+'</section>';
+ if(canPost(ctx.role)){
+  $("bkBankAccountForm")?.addEventListener("submit",async event=>{
+   event.preventDefault();const f=new FormData(event.currentTarget),name=String(f.get("bankAccountName")||"").trim(),institution=String(f.get("institutionName")||"").trim(),last4=String(f.get("last4")||"").trim(),currency=String(f.get("bankCurrency")||"").trim().toUpperCase();
+   if(last4&&!/^\d{4}$/.test(last4))return toast("Enter exactly four digits or leave last four blank.");
+   if(!/^[A-Z]{3}$/.test(currency))return toast("Enter a valid three-letter currency code.");
+   const payload={business_id:ctx.businessId,branch_id:f.get("branchId")||null,account_name:name,institution_name:institution,account_type:f.get("accountType"),account_last4:last4||null,currency,opening_balance:number(f.get("openingBalance")),is_active:true,created_by:ctx.userId};
+   try{const result=await ctx.client.from("bank_accounts").insert(payload);if(result.error)throw result.error;toast("Bank account reference added.");await render();}
+   catch(error){toast(error.message||"Bank account could not be added.");}
+  });
+  let pendingLines=[];
+  $("bkBankFile")?.addEventListener("change",async event=>{
+   const file=event.target.files?.[0];pendingLines=[];
+   if(!file){$("bkBankPreview").textContent="Choose a CSV file.";return;}
+   if(file.size>2*1024*1024){$("bkBankPreview").textContent="File exceeds the 2 MB import limit.";return;}
+   try{pendingLines=parseBankCsv(await file.text());$("bkBankPreview").textContent=pendingLines.length+" rows ready for import. First row: "+pendingLines[0].transaction_date+" · "+pendingLines[0].direction+" · "+money(pendingLines[0].amount,ctx.currency);}
+   catch(error){$("bkBankPreview").textContent=error.message||"CSV could not be read.";}
+  });
+  $("bkBankImportForm")?.addEventListener("submit",async event=>{
+   event.preventDefault();const f=new FormData(event.currentTarget),accountId=String(f.get("bankAccount")||"");
+   if(!accountId||!pendingLines.length)return toast("Choose an account and a valid statement CSV first.");
+   if(!confirm("Import "+pendingLines.length+" statement rows? Duplicate references will be skipped. This will not create new cashbook transactions."))return;
+   try{const result=await rpc(ctx,"import_bank_statement_lines",{p_bank_account_id:accountId,p_lines:pendingLines});toast("Statement import complete. "+number(result?.inserted_rows)+" new rows added.");await render();}
+   catch(error){toast(error.message||"Statement import failed.");}
+  });
+  $("bkBody").querySelectorAll("[data-bk-match]").forEach(button=>button.onclick=async()=>{
+   const lineId=button.dataset.bkMatch,select=$("bkBody").querySelector('[data-bk-candidate="'+lineId+'"]'),cashbookId=select?.value;
+   if(!cashbookId)return toast("Choose a matching cashbook entry first.");
+   if(!confirm("Match this statement line to the selected cashbook record? This adds a reconciliation link and audit event; it does not change the cashbook amount."))return;
+   try{await rpc(ctx,"match_bank_statement_line",{p_statement_line_id:lineId,p_cashbook_entry_id:cashbookId});toast("Statement line matched.");await render();}
+   catch(error){toast(error.message||"Statement match failed. The database rejected the match.");}
+  });
+ }
+}
+async function renderPayroll(ctx,data){
+ if(!data.payrollAccess){$("bkBody").innerHTML='<section class="bk-panel"><h2>Payroll records are restricted</h2><p class="bk-sub">Only owners, administrators and accountants can view payroll details.</p></section>';return;}
+ const runs=data.payrollRuns||[],items=data.payrollItems||[];
+ const itemFor=run=>items.filter(x=>x.payroll_run_id===run.id);
+ const rows=runs.map(run=>{
+  const runItems=itemFor(run),paid=runItems.filter(x=>x.payment_status==="paid"),posted=data.journals.filter(j=>j.source_id===run.id&&["payroll_accrual","payroll_payment"].includes(j.source_type));
+  const ready=["approved","paid"].includes(run.status);
+  return '<tr><td>'+esc(dateText(run.pay_date))+'</td><td>'+esc(dateText(run.period_start))+' – '+esc(dateText(run.period_end))+'</td><td>'+money(run.gross_total,ctx.currency)+'</td><td>'+money(run.deduction_total,ctx.currency)+'</td><td>'+money(run.net_total,ctx.currency)+'</td><td>'+pill(run.status)+'</td><td>'+paid.length+'/'+runItems.length+' paid</td><td>'+posted.length+' journals</td><td>'+(ready?'<button type="button" class="btn small" data-bk-payroll-post="'+esc(run.id)+'">Post / verify journals</button>':"Approve payroll in HR &amp; Payroll first")+'</td></tr>';
+ }).join("");
+ $("bkBody").innerHTML='<div class="bk-grid">'+kpi("Payroll runs",runs.length,"Latest 50 records")+kpi("Approved / paid runs",runs.filter(x=>["approved","paid"].includes(x.status)).length,"Eligible for journal preparation")+kpi("Gross payroll",money(runs.reduce((n,x)=>n+number(x.gross_total),0),ctx.currency),"Latest loaded runs")+kpi("Net payroll",money(runs.reduce((n,x)=>n+number(x.net_total),0),ctx.currency),"Latest loaded runs")+'</div><section class="bk-panel"><div class="bk-panel-head"><div><h2>Payroll accounting journal control</h2><div class="bk-sub">Only approved payroll runs are eligible. Paid runs must have all employee payment references recorded.</div></div></div>'+table(["Pay date","Period","Gross","Deductions","Net","Run status","Items paid","Journal status","Action"],rows,"No payroll runs found for this business.")+'</section><div class="bk-note info">Posting uses separate accounts: 6200 salaries and wages, 2110 payroll tax deductions payable, 2120 other payroll deductions payable, 2130 net wages payable, and 1000 cash and bank. Approved runs post an accrual journal; fully paid runs also post the net-pay settlement. Existing payroll amounts and payment records are not changed by this action.</div>';
+ $("bkBody").querySelectorAll("[data-bk-payroll-post]").forEach(button=>button.onclick=async()=>{
+  const run=runs.find(x=>x.id===button.dataset.bkPayrollPost);if(!run)return;
+  const runItems=itemFor(run);
+  if(run.status==="paid"&&runItems.some(x=>x.payment_status!=="paid"||!String(x.payment_reference||"").trim()))return toast("This run is marked paid, but one or more employee payment references are missing.");
+  if(!confirm("Prepare accounting journals for payroll run ending "+dateText(run.period_end)+"? "+(run.status==="paid"?"This will post the payroll accrual and the net-wage settlement.":"This will post the payroll accrual only; settlement waits until the run is marked paid.")+" Posted journals are immutable."))return;
+  try{
+   const result=await rpc(ctx,"post_payroll_run_journals",{p_business_id:ctx.businessId,p_payroll_run_id:run.id});
+   toast("Payroll journals verified / posted. Accrual: "+String(result?.accrual_journal_id||"existing")+".");
+   state.cache=null;await render();
+  }catch(error){toast(error.message||"Payroll journal could not be posted. Check the run, deductions and accounting period.");}
+ });
+}
 function exportCurrent(ctx,data){
  let rows=[];
  if(state.tab==="cashbook")rows=data.cashbook.map(x=>({date:x.entry_date,type:x.entry_type,category:x.category,description:x.description,amount:x.amount,method:x.payment_method,reference:x.reference}));
