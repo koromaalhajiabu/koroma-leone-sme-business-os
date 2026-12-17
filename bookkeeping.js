@@ -41,17 +41,17 @@ function shell(ctx){
  return '<div class="klt-bk"><section class="bk-hero"><div><div class="bk-kicker">KOROMA LEONE TECH · FINANCE SUITE</div><h1>Bookkeeping &amp; Accounting</h1><p>'+esc(ctx.business.name||"Active business")+' · '+esc(ctx.role)+' access · '+esc(ctx.currency)+' reporting currency. One business-scoped finance workspace.</p></div><div class="bk-actions"><button type="button" class="btn small" id="bkRefresh">Refresh</button><button type="button" class="btn small" id="bkExport">Export current view</button></div></section><nav class="bk-tabs" aria-label="Bookkeeping sections">'+tabs.map(([id,label])=>'<button type="button" data-bk-tab="'+id+'" class="'+(state.tab===id?"active":"")+'">'+label+'</button>').join("")+'</nav><div id="bkBody"></div></div>';
 }
 async function loadAll(ctx){
- const branchId=ctx.branch?.id;
- const [obligations,cashbook,accounts,journals,profile,periods]=await Promise.all([
+ const branchId=ctx.branch?.id,taxAccess=canTax(ctx.role);
+ const [obligations,cashbook,accounts,journals,profileResult,periods]=await Promise.all([
   query(ctx,"financial_obligations","id,obligation_type,party_name,description,reference,amount,amount_paid,due_date,status,branch_id,created_at",q=>q.order("due_date",{ascending:true}).limit(250)),
   query(ctx,"cashbook_entries","id,entry_type,category,description,amount,payment_method,entry_date,reference,branch_id,created_at",q=>(branchId?q.eq("branch_id",branchId):q).order("entry_date",{ascending:false}).limit(100)),
   query(ctx,"chart_of_accounts","id,account_code,account_name,account_type,normal_balance,is_active",q=>q.order("account_code")),
   query(ctx,"journal_entries","id,entry_number,journal_date,memo,source_type,status,posted_at",q=>q.order("journal_date",{ascending:false}).limit(100)),
-  ctx.client.from("business_tax_profiles").select("*").eq("business_id",ctx.businessId).maybeSingle(),
-  query(ctx,"business_tax_periods","id,period_start,period_end,gst_rate_percent,standard_rated_sales,zero_rated_sales,exempt_sales,outside_scope_sales,eligible_input_gst,adjustments,output_gst,net_gst_due,return_status,filing_reference,payment_reference,filed_at,paid_at,notes",q=>q.order("period_start",{ascending:false}).limit(24))
+  taxAccess?ctx.client.from("business_tax_profiles").select("*").eq("business_id",ctx.businessId).maybeSingle():Promise.resolve({data:null,error:null}),
+  taxAccess?query(ctx,"business_tax_periods","id,period_start,period_end,gst_rate_percent,standard_rated_sales,zero_rated_sales,exempt_sales,outside_scope_sales,eligible_input_gst,adjustments,output_gst,net_gst_due,return_status,filing_reference,payment_reference,filed_at,paid_at,notes",q=>q.order("period_start",{ascending:false}).limit(24)):Promise.resolve([])
  ]);
- if(profile.error)throw profile.error;
- state.cache={obligations,cashbook,accounts,journals,profile:profile.data,periods};return state.cache;
+ if(profileResult.error)throw profileResult.error;
+ state.cache={obligations,cashbook,accounts,journals,profile:profileResult.data,periods,taxAccess};return state.cache;
 }
 function renderOverview(ctx,data){
  const ar=data.obligations.filter(x=>x.obligation_type==="receivable"&&["open","part_paid"].includes(x.status));
