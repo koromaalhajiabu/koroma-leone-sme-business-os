@@ -1988,8 +1988,20 @@
         if (!confirm('PERMANENTLY DELETE this account from Supabase Auth? The 30-day recovery period has ended. This cannot be undone. Business-owner accounts are blocked.')) return;
         button.disabled = true; button.textContent = 'Processing…';
         const {data,error} = await client.functions.invoke('process-account-deletions',{body:{request_id:requestId}});
-        if (error) { say('Secure deletion function error: ' + error.message + '. Confirm the Edge Function is deployed.'); button.disabled = false; button.textContent = 'Permanently delete'; return; }
-        say(data?.message || 'Deletion function completed.');
+        if (error || data?.ok !== true) {
+          let detail = data?.error || error?.message || 'The deletion service did not confirm completion.';
+          if (error?.context && typeof error.context.clone === 'function') {
+            try {
+              const responseBody = await error.context.clone().json();
+              detail = responseBody?.error || responseBody?.message || detail;
+            } catch (_) {}
+          }
+          say('Permanent deletion failed: ' + detail);
+          button.disabled = false;
+          button.textContent = 'Permanently delete';
+          return;
+        }
+        say(data.message || 'The account was permanently deleted from Supabase Auth.');
         await loadDeveloperAccounts(); await loadDeveloperDeletionRequests()
       };
     });
