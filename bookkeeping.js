@@ -19,7 +19,7 @@ function context(){
  if(!business?.id)throw new Error("Select or create a cloud business workspace first.");
  const role=String(business.role||"").toLowerCase();
  if(!allowedRoles.includes(role))throw new Error("This workspace role does not have finance access.");
- return {client,business,businessId:business.id,role,branch:cloud.getSelectedBranch?.()||null,userId:cloud.getSession?.()?.user?.id||null,currency:business.currency_code||business.currency||"SLE"};
+ return {client,business,businessId:business.id,role,branch:cloud.getSelectedBranch?.()||null,userId:cloud.getSession?.()?.user?.id||null,approvalSettings:cloud.getApprovalSettings?.()||{},currency:business.currency_code||business.currency||"SLE"};
 }
 async function query(ctx,table,select,configure){
  let q=ctx.client.from(table).select(select).eq("business_id",ctx.businessId);
@@ -146,10 +146,22 @@ async function openPayment(ctx,id){
  const value=Number(amount);if(!Number.isFinite(value)||value<=0||value>remaining)return toast("Enter a valid amount no greater than the outstanding balance.");
  const method=prompt("Payment method (cash, mobile money, bank transfer or card):","cash");if(method===null)return;
  const allowed=["cash","mobile money","bank transfer","card"];if(!allowed.includes(method.trim().toLowerCase()))return toast("Choose cash, mobile money, bank transfer or card.");
- const reference=prompt("Payment reference (optional):","");if(reference===null)return;
  const date=prompt("Payment date (YYYY-MM-DD):",today());if(date===null)return;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return toast("Use a valid YYYY-MM-DD payment date.");
+ const paymentMethod=method.trim().toLowerCase();
+ const payableApproval=obligation.obligation_type==="payable"&&Boolean(ctx.approvalSettings?.require_expense_approvals);
+ if(payableApproval){
+  if(!confirm("Submit a payment request for "+money(value,ctx.currency)+" against "+obligation.party_name+"? The payable will remain outstanding until an authorised approver approves and executes the request."))return;
+  try{
+   const requestId=crypto.randomUUID();
+   await rpc(ctx,"create_business_payable_payment_approval",{p_business_id:ctx.businessId,p_client_request_id:requestId,p_obligation_id:id,p_amount:value,p_payment_method:paymentMethod,p_payment_date:date});
+   toast("Payable payment request submitted. It is not yet recorded as paid; an authorised approver must approve it.");
+   await render();
+  }catch(error){toast(error.message||"Payable payment request could not be submitted.");}
+  return;
+ }
+ const reference=prompt("Payment reference (optional):","");if(reference===null)return;
  if(!confirm("Record "+money(value,ctx.currency)+" against "+obligation.party_name+"? The payment will update the balance, cashbook, journal and audit record."))return;
- try{await rpc(ctx,"record_obligation_payment",{p_obligation_id:id,p_amount:value,p_payment_method:method.trim().toLowerCase(),p_payment_date:date,p_reference:reference.trim()||null});toast("Payment recorded and posted.");await render();}
+ try{await rpc(ctx,"record_obligation_payment",{p_obligation_id:id,p_amount:value,p_payment_method:paymentMethod,p_payment_date:date,p_reference:reference.trim()||null});toast("Payment recorded and posted.");await render();}
  catch(error){toast(error.message||"Payment could not be posted. Check approval and period controls.");}
 }
 async function renderTax(ctx,data){
