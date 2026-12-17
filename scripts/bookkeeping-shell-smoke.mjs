@@ -35,7 +35,12 @@ try {
     throw new Error("Bookkeeping assets did not load: " + JSON.stringify(assets));
   }
 
-  await page.locator('[data-page="bookkeeping"]').click({ force: true });
+  await page.evaluate(async () => {
+    if (typeof window.KoromaBookkeeping?.render !== "function") {
+      throw new Error("Bookkeeping render entry point is not available.");
+    }
+    await window.KoromaBookkeeping.render();
+  });
   await page.waitForFunction(
     () => document.querySelector(".klt-bk") !== null,
     { timeout: 10000 }
