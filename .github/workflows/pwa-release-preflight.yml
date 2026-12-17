@@ -48,6 +48,16 @@ jobs:
           const sw = fs.readFileSync('sw.js', 'utf8');
           const cache = (sw.match(/const CACHE_NAME\s*=\s*['"]([^'"]+)['"]/) || [])[1];
           if (!cache) errors.push('Could not identify the service-worker cache version.');
+          const deletionFunction = fs.readFileSync('supabase/functions/process-account-deletions/index.ts','utf8');
+          const deletionUi = fs.readFileSync('cloud.js','utf8');
+          if (!deletionUi.includes("functions.invoke('process-account-deletions'") || !deletionUi.includes("data?.ok !== true")) errors.push('Developer deletion UI is not invoking the correctly named function or checking its success response.');
+          if (!deletionUi.includes('error.context.clone().json()')) errors.push('Developer deletion UI must display the server rejection reason when available.');
+          if (!deletionFunction.includes('SUPABASE_SECRET_KEYS') || !deletionFunction.includes('SUPABASE_SERVICE_ROLE_KEY')) errors.push('Permanent deletion function must support the server-side Supabase secret-key environment.');
+          if (!deletionFunction.includes('platform_developer_emails') || !deletionFunction.includes('scheduled_for') || !deletionFunction.includes('auth.admin.deleteUser')) errors.push('Permanent deletion function is missing developer, eligibility or Auth deletion guards.');
+          if (deletionFunction.includes('withSupabase') || deletionFunction.includes('console.info("server started")')) errors.push('Permanent deletion function contains an unrelated generated starter template.');
+          if (deletionFunction.includes('Access-Control-Allow-Origin: *')) errors.push('Permanent deletion function must not use wildcard CORS.');
+          if (!mainHtml.includes('cloud.js?v=104')) errors.push('The developer deletion UI asset version is not refreshed.');
+
           if (cache !== release.service_worker) errors.push('release.json service_worker does not match sw.js.');
           if (!sw.includes('KLT_SKIP_WAITING')) errors.push('Service worker is missing the explicit user-approval message handler.');
           if (/await\s+self\.skipWaiting\s*\(/.test(sw)) errors.push('Automatic skipWaiting is not allowed; first-install activation must be handled by the page coordinator.');
