@@ -12,6 +12,7 @@ on:
       - 'scripts/business-application-catalog-smoke.mjs'
       - 'scripts/delivery-tracking-security-smoke.mjs'
       - 'scripts/digital-academy-smoke.mjs'
+      - 'scripts/bookkeeping-shell-smoke.mjs'
       - '.github/workflows/browser-smoke.yml'
   workflow_dispatch:
 
@@ -47,6 +48,10 @@ jobs:
           WHITE_LION_TEST_EMAIL: ${{ secrets.WHITE_LION_TEST_EMAIL }}
           WHITE_LION_TEST_PASSWORD: ${{ secrets.WHITE_LION_TEST_PASSWORD }}
         run: node scripts/browser-smoke.mjs
+      - name: Verify Bookkeeping workspace assets and mobile shell
+        env:
+          WHITE_LION_SMOKE_URL: http://127.0.0.1:4173/
+        run: node scripts/bookkeeping-shell-smoke.mjs
       - name: Verify all business application categories and search
         env:
           WHITE_LION_SMOKE_URL: http://127.0.0.1:4173/

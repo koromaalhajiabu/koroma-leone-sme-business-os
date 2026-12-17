@@ -18,6 +18,7 @@ A multi-industry SME operations platform by Koroma Leone Tech. The frontend is d
 - IndexedDB local persistence and offline transaction synchronisation.
 - Multi-branch operations, branch access and stock transfers.
 - Returns/refunds, cashbook, receivables/payables and financial payment records.
+- Professional Bookkeeping & Accounting workspace: business-scoped cashbook, receivables/payables, printable sales/purchase documents, CSV bank/mobile-money statement import and reconciliation, payroll accrual/settlement journals, chart of accounts, balanced manual journals, Profit & Loss, trial balance, balance sheet, cash-flow reports, GST profile and guarded GST worksheets.
 - Barcode, batch/expiry and controlled stock adjustment features.
 - Private business document storage.
 - Optional tenant-scoped Hospital Management for hospital and clinic workspaces: patient registration, appointments, clinical encounters, observations and diagnoses, admissions and bed occupancy, medicine stock and prescription dispensing, laboratory requests, invoices/payments, and staff/departments. Patient and clinical data is cloud-only and role-scoped; it is not stored in the offline cache. Hospital staff accounts can be linked by verified email to existing platform accounts; linked users receive a viewer workspace role unless they already hold another role, while their hospital staff role controls clinical module permissions.
@@ -26,6 +27,14 @@ A multi-industry SME operations platform by Koroma Leone Tech. The frontend is d
 - English, French, Arabic (RTL), Spanish, Hindi and Simplified Chinese language options.
 - Responsive PWA shell, install support, service-worker caching and light/dark appearance.
 
+
+## Professional Bookkeeping & Accounting Workspace
+
+The main SME workspace includes a dedicated Bookkeeping & Accounting section. It reuses the existing business-scoped general ledger, journal entries, cashbook, receivables/payables and secured obligation-payment RPC. It provides ledger reports, chart-of-accounts visibility, manual balanced journal posting for owners/administrators/accountants, cashbook review, obligation tracking, CSV exports and a GST profile/worksheet centre.
+
+The GST centre stores the business's registration status and identifiers under owner/administrator/accountant access. It keeps standard-rated, zero-rated, exempt and outside-scope sales separate, calculates an editable worksheet output-tax amount, records eligible input GST and adjustments, and tracks draft/reviewed/filed/paid references with private change events. The 15% GST rate is an editable starting reference, not an automatic classification of all sales. The workspace does not file returns with the National Revenue Authority, calculate corporate income tax, connect to banks or prove input-tax eligibility. Confirm the current law, registration status and each supply's tax treatment with the NRA or a qualified Sierra Leone tax professional.
+
+The workspace deliberately does not write directly to the cashbook or edit posted journals. Receivable/payable settlements use the existing secured payment/approval functions so the outstanding balance, cashbook, journal and audit entry stay linked. Bank statements are imported by CSV through the existing protected RPC; reconciliation matches require the same account, exact amount and debit/credit direction. Payroll posting creates an accrual journal only after approval and a settlement journal only after the payroll run is marked paid and all employee payment references are present. Posted journals remain immutable. Historical transactions are not automatically backfilled; an authorised finance user must reconcile source coverage and opening balances before relying on the ledger for statutory accounts.
 
 ## Standalone SLFA Match Operations product
 
