@@ -196,8 +196,10 @@ $fn$;""",
         "GRANT SELECT ON auth.users, storage.buckets, storage.objects TO PUBLIC;",
     ]
 
-    valid_users = []
-    seen = set()
+    # Validate the Auth and Storage manifests, but do not pre-seed their rows here.
+    # The PostgreSQL logical data.sql export is the single source of truth for Auth
+    # user records. Pre-seeding user IDs creates duplicate primary keys during COPY.
+    valid_user_ids = set()
     for user in users:
         if not isinstance(user, dict) or not user.get("id"):
             raise SystemExit("Auth export contains a user without an ID.")
@@ -205,42 +207,25 @@ $fn$;""",
             user_id = str(uuid.UUID(str(user["id"])))
         except ValueError as exc:
             raise SystemExit(f"Auth export contains an invalid user UUID: {user.get('id')!r}") from exc
-        if user_id in seen:
-            continue
-        seen.add(user_id)
-        valid_users.append((user_id, user))
+        valid_user_ids.add(user_id)
 
-    statements.append("-- Seed only Auth user identifiers and non-secret profile metadata needed by foreign keys.")
-    for user_id, user in valid_users:
-        statements.append(
-            "INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) "
-            f"VALUES ({literal(user_id)}::uuid, {literal(user.get('email'))}, "
-            f"{jsonb_literal(user.get('app_metadata'))}, {jsonb_literal(user.get('user_metadata'))}, "
-            f"{literal(user.get('created_at'))}::timestamptz, {literal(user.get('updated_at'))}::timestamptz) "
-            "ON CONFLICT (id) DO NOTHING;"
-        )
-
-    statements.append("-- Seed Storage bucket metadata only; object bytes remain in the encrypted backup.")
+    # Storage bucket rows are reconciled after the SQL data restore with an
+    # idempotent upsert, so a bucket already present in data.sql is not duplicated.
     seen_buckets = set()
     for bucket in buckets:
         if not isinstance(bucket, dict) or not bucket.get("id"):
             raise SystemExit("Storage manifest contains a bucket without an ID.")
         bucket_id = str(bucket["id"])
-        if bucket_id in seen_buckets:
-            continue
+        if "/" in bucket_id or "\\" in bucket_id or bucket_id in (".",".."):
+            raise SystemExit(f"Unsafe Storage bucket ID: {bucket_id!r}")
         seen_buckets.add(bucket_id)
-        public_value = "TRUE" if bucket.get("public") is True else "FALSE"
-        name = bucket.get("name") or bucket_id
-        statements.append(
-            "INSERT INTO storage.buckets (id, name, public) "
-            f"VALUES ({literal(bucket_id)}, {literal(name)}, {public_value}) "
-            "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, public = EXCLUDED.public;"
-        )
 
+    statements.append("-- Auth user rows are restored from the PostgreSQL logical data.sql export.")
+    statements.append("-- Storage bucket rows are reconciled after the SQL import from the encrypted manifest.")
     output = Path(args.output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("\n\n".join(statements) + "\n", encoding="utf-8")
-    print(f"Prepared temporary Supabase compatibility schema; Auth IDs: {len(valid_users)}, Storage buckets: {len(seen_buckets)}.")
+    print(f"Prepared temporary Supabase compatibility schema; validated Auth users: {len(valid_user_ids)}, Storage buckets: {len(seen_buckets)}. No Auth or Storage rows were pre-seeded.")
 
 
 if __name__ == "__main__":
