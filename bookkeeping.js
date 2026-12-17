@@ -42,17 +42,25 @@ function shell(ctx){
  return '<div class="klt-bk"><section class="bk-hero"><div><div class="bk-kicker">KOROMA LEONE TECH · FINANCE SUITE</div><h1>Bookkeeping &amp; Accounting</h1><p>'+esc(ctx.business.name||"Active business")+' · '+esc(ctx.role)+' access · '+esc(ctx.currency)+' reporting currency. One business-scoped finance workspace.</p></div><div class="bk-actions"><button type="button" class="btn small" id="bkRefresh">Refresh</button><button type="button" class="btn small" id="bkExport">Export current view</button></div></section><nav class="bk-tabs" aria-label="Bookkeeping sections">'+tabs.map(([id,label])=>'<button type="button" data-bk-tab="'+id+'" class="'+(state.tab===id?"active":"")+'">'+label+'</button>').join("")+'</nav><div id="bkBody"></div></div>';
 }
 async function loadAll(ctx){
- const branchId=ctx.branch?.id,taxAccess=canTax(ctx.role);
- const [obligations,cashbook,accounts,journals,profileResult,periods]=await Promise.all([
+ const branchId=ctx.branch?.id,taxAccess=canTax(ctx.role),payrollAccess=canPost(ctx.role);
+ const [obligations,cashbook,accounts,journals,profileResult,periods,sales,purchases,bankAccounts,bankLines,payrollRuns,payrollItems,products]=await Promise.all([
   query(ctx,"financial_obligations","id,obligation_type,party_name,description,reference,amount,amount_paid,due_date,status,branch_id,created_at",q=>q.order("due_date",{ascending:true}).limit(250)),
-  query(ctx,"cashbook_entries","id,entry_type,category,description,amount,payment_method,entry_date,reference,branch_id,created_at",q=>(branchId?q.eq("branch_id",branchId):q).order("entry_date",{ascending:false}).limit(100)),
+  query(ctx,"cashbook_entries","id,entry_type,category,description,amount,payment_method,entry_date,reference,branch_id,bank_account_id,created_at",q=>(branchId?q.eq("branch_id",branchId):q).order("entry_date",{ascending:false}).limit(250)),
   query(ctx,"chart_of_accounts","id,account_code,account_name,account_type,normal_balance,is_active",q=>q.order("account_code")),
-  query(ctx,"journal_entries","id,entry_number,journal_date,memo,source_type,status,posted_at",q=>q.order("journal_date",{ascending:false}).limit(100)),
+  query(ctx,"journal_entries","id,entry_number,journal_date,memo,source_type,source_id,status,posted_at",q=>q.order("journal_date",{ascending:false}).limit(150)),
   taxAccess?ctx.client.from("business_tax_profiles").select("*").eq("business_id",ctx.businessId).maybeSingle():Promise.resolve({data:null,error:null}),
-  taxAccess?query(ctx,"business_tax_periods","id,period_start,period_end,gst_rate_percent,standard_rated_sales,zero_rated_sales,exempt_sales,outside_scope_sales,eligible_input_gst,adjustments,output_gst,net_gst_due,return_status,filing_reference,payment_reference,filed_at,paid_at,notes",q=>q.order("period_start",{ascending:false}).limit(24)):Promise.resolve([])
+  taxAccess?query(ctx,"business_tax_periods","id,period_start,period_end,gst_rate_percent,standard_rated_sales,zero_rated_sales,exempt_sales,outside_scope_sales,eligible_input_gst,adjustments,output_gst,net_gst_due,return_status,filing_reference,payment_reference,filed_at,paid_at,notes",q=>q.order("period_start",{ascending:false}).limit(24)):Promise.resolve([]),
+  query(ctx,"sales","id,reference,status,subtotal,discount,total,amount_paid,payment_method,created_at,customer_id,branch_id",q=>(branchId?q.eq("branch_id",branchId):q).order("created_at",{ascending:false}).limit(100)),
+  query(ctx,"purchases","id,reference,status,total,amount_paid,created_at,supplier_id,branch_id",q=>(branchId?q.eq("branch_id",branchId):q).order("created_at",{ascending:false}).limit(100)),
+  query(ctx,"bank_accounts","id,account_name,institution_name,account_type,account_last4,currency,opening_balance,is_active,branch_id",q=>q.eq("is_active",true).order("account_name")),
+  query(ctx,"bank_statement_lines","id,bank_account_id,transaction_date,description,reference,amount,direction,status,matched_cashbook_entry_id,matched_by,matched_at",q=>q.order("transaction_date",{ascending:false}).limit(250)),
+  payrollAccess?query(ctx,"payroll_runs","id,period_start,period_end,pay_date,status,gross_total,deduction_total,net_total,approved_by,approved_at,paid_at,created_at",q=>q.order("pay_date",{ascending:false}).limit(50)):Promise.resolve([]),
+  payrollAccess?query(ctx,"payroll_items","id,payroll_run_id,employee_id,gross_pay,tax_deduction,other_deductions,net_pay,payment_reference,payment_status",q=>q.order("created_at",{ascending:false}).limit(1000)):Promise.resolve([]),
+  query(ctx,"products","id,name",q=>q.order("name").limit(1000))
  ]);
  if(profileResult.error)throw profileResult.error;
- state.cache={obligations,cashbook,accounts,journals,profile:profileResult.data,periods,taxAccess};return state.cache;
+ state.cache={obligations,cashbook,accounts,journals,profile:profileResult.data,periods,taxAccess,sales,purchases,bankAccounts,bankLines,payrollRuns,payrollItems,products,payrollAccess};
+ return state.cache;
 }
 function renderOverview(ctx,data){
  const ar=data.obligations.filter(x=>x.obligation_type==="receivable"&&["open","part_paid"].includes(x.status));
