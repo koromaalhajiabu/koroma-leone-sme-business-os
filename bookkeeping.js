@@ -20,7 +20,7 @@ function context(){
  if(!business?.id)throw new Error("Select or create a cloud business workspace first.");
  const role=String(business.role||"").toLowerCase();
  if(!allowedRoles.includes(role))throw new Error("This workspace role does not have finance access.");
- return {client,business,businessId:business.id,role,branch:cloud.getSelectedBranch?.()||null,userId:cloud.getSession?.()?.user?.id||null,approvalSettings:cloud.getApprovalSettings?.()||{},currency:business.currency_code||business.currency||"SLE"};
+ return {client,business,businessId:business.id,role,branch:cloud.getSelectedBranch?.()||null,userId:cloud.getSession?.()?.user?.id||null,approvalSettings:cloud.getApprovalSettings?.()||{},refreshApprovalSettings:cloud.refreshApprovalSettings,currency:business.currency_code||business.currency||"SLE"};
 }
 async function query(ctx,table,select,configure){
  let q=ctx.client.from(table).select(select).eq("business_id",ctx.businessId);
@@ -149,7 +149,11 @@ async function openPayment(ctx,id){
  const allowed=["cash","mobile money","bank transfer","card"];if(!allowed.includes(method.trim().toLowerCase()))return toast("Choose cash, mobile money, bank transfer or card.");
  const date=prompt("Payment date (YYYY-MM-DD):",today());if(date===null)return;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return toast("Use a valid YYYY-MM-DD payment date.");
  const paymentMethod=method.trim().toLowerCase();
- const payableApproval=obligation.obligation_type==="payable"&&Boolean(ctx.approvalSettings?.require_expense_approvals);
+ let approvalSettings=ctx.approvalSettings||{};
+ if(typeof ctx.refreshApprovalSettings==="function"){
+  try{approvalSettings=await ctx.refreshApprovalSettings();}catch(error){return toast(error.message||"Could not refresh the expense approval rules. Payment was not recorded.");}
+ }
+ const payableApproval=obligation.obligation_type==="payable"&&Boolean(approvalSettings?.require_expense_approvals);
  if(payableApproval){
   if(!confirm("Submit a payment request for "+money(value,ctx.currency)+" against "+obligation.party_name+"? The payable will remain outstanding until an authorised approver approves and executes the request."))return;
   try{
