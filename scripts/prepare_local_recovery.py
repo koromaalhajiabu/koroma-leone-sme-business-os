@@ -124,8 +124,47 @@ ALTER TABLE auth.users
   ADD COLUMN IF NOT EXISTS is_anonymous boolean NOT NULL DEFAULT false;
 """,
         """
-ALTER TABLE IF EXISTS auth.audit_log_entries
-  ADD COLUMN IF NOT EXISTS ip_address varchar(255) NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS auth.custom_oauth_providers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  provider_type text NOT NULL CHECK (provider_type IN ('oauth2','oidc')),
+  identifier text NOT NULL UNIQUE,
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+  client_id text NOT NULL CHECK (char_length(client_id) BETWEEN 1 AND 512),
+  client_secret text NOT NULL,
+  acceptable_client_ids text[] NOT NULL DEFAULT '{}'::text[],
+  scopes text[] NOT NULL DEFAULT '{}'::text[],
+  pkce_enabled boolean NOT NULL DEFAULT true,
+  attribute_mapping jsonb NOT NULL DEFAULT '{}'::jsonb,
+  authorization_params jsonb NOT NULL DEFAULT '{}'::jsonb,
+  enabled boolean NOT NULL DEFAULT true,
+  email_optional boolean NOT NULL DEFAULT false,
+  issuer text,
+  discovery_url text,
+  skip_nonce_check boolean NOT NULL DEFAULT false,
+  cached_discovery jsonb,
+  discovery_cached_at timestamptz,
+  authorization_url text,
+  token_url text,
+  userinfo_url text,
+  jwks_uri text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  custom_claims_allowlist text[] NOT NULL DEFAULT '{}'::text[],
+  client_auth_method text NOT NULL DEFAULT 'client_secret',
+  client_assertion_audience text,
+  CHECK (provider_type <> 'oauth2' OR (authorization_url IS NOT NULL AND token_url IS NOT NULL AND userinfo_url IS NOT NULL)),
+  CHECK (provider_type <> 'oidc' OR issuer IS NOT NULL),
+  CHECK (issuer IS NULL OR issuer LIKE 'https://%'),
+  CHECK (discovery_url IS NULL OR discovery_url LIKE 'https://%'),
+  CHECK (authorization_url IS NULL OR authorization_url LIKE 'https://%'),
+  CHECK (token_url IS NULL OR token_url LIKE 'https://%'),
+  CHECK (userinfo_url IS NULL OR userinfo_url LIKE 'https://%'),
+  CHECK (jwks_uri IS NULL OR jwks_uri LIKE 'https://%')
+);
+CREATE INDEX IF NOT EXISTS custom_oauth_providers_created_at_idx ON auth.custom_oauth_providers(created_at);
+CREATE INDEX IF NOT EXISTS custom_oauth_providers_enabled_idx ON auth.custom_oauth_providers(enabled);
+CREATE INDEX IF NOT EXISTS custom_oauth_providers_identifier_idx ON auth.custom_oauth_providers(identifier);
+CREATE INDEX IF NOT EXISTS custom_oauth_providers_provider_type_idx ON auth.custom_oauth_providers(provider_type);
 """,
         """
 CREATE OR REPLACE FUNCTION auth.uid()
