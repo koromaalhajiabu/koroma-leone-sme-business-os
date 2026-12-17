@@ -1,13 +1,13 @@
 {
   "platform": "koroma-leone-sme-business-os",
   "display_name": "Koroma Leone Tech SME Business OS",
-  "release_version": "2026.12.15.2",
-  "release_date": "2026-12-15",
+  "release_version": "2026.12.17.1",
+  "release_date": "2026-12-17",
   "release_channel": "main",
   "release_status": "tracked",
-  "service_worker": "koroma-leone-sme-v570",
+  "service_worker": "koroma-leone-sme-v571",
   "update_policy": "user-approved",
-  "release_notes": "Refreshes the safe update coordinator cache and keeps user-approved service-worker activation, developer release monitoring and rollback references.",
+  "release_notes": "Adds a dedicated Bookkeeping & Accounting workspace using the existing business-scoped ledger, cashbook and receivables/payables. Introduces role-protected GST profiles and manual worksheets with private change events. No tax returns are filed automatically; no historical records are backfilled and no existing balances are changed.",
   "known_good_branch": "known-good/pre-release-2026-12-15",
   "known_good_commit": "549130ce6566ae2da1e5069a7b306108224522ec",
   "entry_points": [
@@ -30,6 +30,10 @@
     {
       "name": "Public Leagues Directory",
       "path": "/koroma-leone-sme-business-os/public-leagues.html"
+    },
+    {
+      "name": "Bookkeeping & Accounting Workspace",
+      "path": "/koroma-leone-sme-business-os/"
     }
   ],
   "verification": {
@@ -46,4 +50,4 @@
     ],
     "update_prompt": "Save work, then apply update or postpone."
   }
-}
+}\n
