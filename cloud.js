@@ -8,7 +8,15 @@
   // Use document-level delegation so authentication remains clickable even if
   // optional workspace/developer UI mounting fails or replaces button elements.
   document.addEventListener('click', (event) => {
-    const button = event.target && event.target.closest ? event.target.closest('#wlSignIn, #wlSignUp') : null;
+    const storageButton = event.target && event.target.closest
+      ? event.target.closest('#wlProtectLocalStorage') : null;
+    if (storageButton) {
+      event.preventDefault();
+      requestPersistentLocalStorage(storageButton);
+      return;
+    }
+    const button = event.target && event.target.closest
+      ? event.target.closest('#wlSignIn, #wlSignUp') : null;
     if (!button) return;
     event.preventDefault();
     authenticate(button.id === 'wlSignUp');
@@ -145,6 +153,65 @@
     if (el) el.textContent = message;
     if (typeof window.toast === 'function') window.toast(message);
   }
+  async function refreshLocalStorageProtection() {
+    const status = $('wlStorageProtectionStatus');
+    const button = $('wlProtectLocalStorage');
+    if (!status) return;
+
+    const storage = navigator.storage;
+    if (!storage || typeof storage.persisted !== 'function') {
+      status.textContent = 'This browser does not report persistent-storage status. Keep records synced to the cloud and maintain separate backups.';
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Persistent storage unavailable';
+      }
+      return;
+    }
+
+    try {
+      const granted = await storage.persisted();
+      status.textContent = granted
+        ? 'Persistent storage is enabled. The browser is less likely to evict this site’s IndexedDB data automatically. This is not a backup.'
+        : 'Persistent storage is not enabled. The browser may evict local IndexedDB data under storage pressure. Sync pending records and maintain separate backups.';
+      if (button) {
+        button.disabled = granted || typeof storage.persist !== 'function';
+        button.textContent = granted
+          ? 'Persistent storage enabled'
+          : typeof storage.persist === 'function'
+            ? 'Request persistent storage'
+            : 'Persistent storage request unavailable';
+      }
+    } catch (error) {
+      status.textContent = 'The browser could not report storage protection status. Cloud sync and separate backups are still required.';
+      if (button) {
+        button.disabled = typeof storage.persist !== 'function';
+        button.textContent = 'Request persistent storage';
+      }
+    }
+  }
+
+  async function requestPersistentLocalStorage(button) {
+    const status = $('wlStorageProtectionStatus');
+    if (button) button.disabled = true;
+    if (status) status.textContent = 'Requesting persistent browser storage…';
+
+    try {
+      const storage = navigator.storage;
+      if (!storage || typeof storage.persist !== 'function') {
+        throw new Error('This browser does not support persistent storage requests.');
+      }
+      const granted = await storage.persist();
+      await refreshLocalStorageProtection();
+      say(granted
+        ? 'Persistent storage enabled. This reduces automatic eviction but does not replace cloud sync or backups.'
+        : 'The browser did not grant persistent storage. Keep offline records synced and maintain independent backups.');
+    } catch (error) {
+      if (status) status.textContent = 'Persistent storage request unavailable: ' + (error?.message || String(error)) + '. Cloud sync and separate backups remain necessary.';
+      say('Could not enable persistent browser storage: ' + (error?.message || String(error)));
+      if (button) button.disabled = false;
+    }
+  }
+
   function addPanel() {
     const host = document.querySelector('.main');
     const anchor = document.querySelector('.topbar');
@@ -172,6 +239,12 @@
           <p class="wl-sync-note">Automatic sync runs only while the app is open, signed in and connected. It uploads records already assigned to this business. Unassigned records are excluded. Purchase, expense and refund approvals remain in force.</p>
           <div id="wlSyncStatus" class="cloud-status" role="status" aria-live="polite">Local records are not yet synced.</div>
           <div class="wl-sync-actions"><button id="wlSyncQueueRefresh" type="button">Refresh sync status</button></div>
+          <details id="wlStorageProtectionDetails" class="wl-sync-details">
+            <summary>Protect offline records on this device</summary>
+            <p id="wlStorageProtectionStatus" class="wl-sync-empty" role="status" aria-live="polite">Checking browser storage protection…</p>
+            <p class="wl-sync-note">Persistent storage can reduce automatic browser eviction. It does not protect against clearing site data, uninstalling the app or device failure. Sync records to the cloud and keep independent backups.</p>
+            <div class="wl-sync-actions"><button id="wlProtectLocalStorage" type="button">Request persistent storage</button></div>
+          </details>
           <details id="wlSyncHistoryDetails" class="wl-sync-details"><summary>Sync history</summary><ol id="wlSyncHistory" class="wl-sync-history"><li class="wl-sync-empty">No sync activity recorded on this device yet.</li></ol></details>
           <details id="wlSyncConflictDetails" class="wl-sync-details"><summary>Remote changes and conflicts</summary><div id="wlSyncConflicts"><p class="wl-sync-empty">No conflicts loaded. Use Download cloud records to check for remote changes.</p></div></details>
         </section>
@@ -239,6 +312,12 @@
           <p class="wl-sync-note">Automatic sync runs only while the app is open, signed in and connected. It uploads records already assigned to this business. Unassigned records are excluded. Purchase, expense and refund approvals remain in force.</p>
           <div id="wlSyncStatus" class="cloud-status" role="status" aria-live="polite">Local records are not yet synced.</div>
           <div class="wl-sync-actions"><button id="wlSyncQueueRefresh" type="button">Refresh sync status</button></div>
+          <details id="wlStorageProtectionDetails" class="wl-sync-details">
+            <summary>Protect offline records on this device</summary>
+            <p id="wlStorageProtectionStatus" class="wl-sync-empty" role="status" aria-live="polite">Checking browser storage protection…</p>
+            <p class="wl-sync-note">Persistent storage can reduce automatic browser eviction. It does not protect against clearing site data, uninstalling the app or device failure. Sync records to the cloud and keep independent backups.</p>
+            <div class="wl-sync-actions"><button id="wlProtectLocalStorage" type="button">Request persistent storage</button></div>
+          </details>
           <details id="wlSyncHistoryDetails" class="wl-sync-details"><summary>Sync history</summary><ol id="wlSyncHistory" class="wl-sync-history"><li class="wl-sync-empty">No sync activity recorded on this device yet.</li></ol></details>
           <details id="wlSyncConflictDetails" class="wl-sync-details"><summary>Remote changes and conflicts</summary><div id="wlSyncConflicts"><p class="wl-sync-empty">No conflicts loaded. Use Download cloud records to check for remote changes.</p></div></details>
         </section>
@@ -2977,6 +3056,7 @@
   async function init() {
     try {
       addPanel();
+      await refreshLocalStorageProtection();
       await loadSdk();
       client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
