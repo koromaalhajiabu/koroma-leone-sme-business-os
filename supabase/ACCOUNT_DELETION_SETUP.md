@@ -1,44 +1,44 @@
-# Secure account deletion — deployment checklist
+# Secure account deletion — deployment and recovery
 
-This feature uses a 30-day recovery period. A request immediately suspends the target account's workspace access. It does not immediately remove the Supabase Auth identity.
+The developer panel uses a 30-day recovery period. A deletion request immediately suspends the target account's platform access. The Supabase Auth identity remains available for recovery until an authorised developer explicitly processes an eligible request.
 
-## 1. Apply the database migration
+## Required database migration
 
-Open the [Koroma Leone Supabase SQL Editor](https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/sql/new), paste the complete contents of `supabase/migrations/008_account_deletion_recovery.sql`, and run it once.
+The database must have migration `008_account_deletion_recovery.sql` applied. It creates the private deletion-request table and developer-only request, list and cancel RPCs. It protects platform developers, blocks business-owner deletion, restores the prior access state when a request is cancelled and preserves operational/audit records when a non-owner Auth user is deleted.
 
-The migration:
-- Creates private deletion-request records and developer-only request/cancel/list RPCs.
-- Requires the exact target email as confirmation.
-- Protects the signed-in developer and all allowlisted developer emails.
-- Blocks requests for accounts that own a business workspace.
-- Starts a 30-day recovery window and suspends access immediately.
-- Restores the account's previous active/suspended state when a request is cancelled.
-- Changes user-reference foreign keys to preserve business records and audit history when a non-owner account is removed.
-- Snapshots actor email in platform audit records so history remains readable.
+## Required Edge Function
 
-## 2. Deploy the Edge Function
+The production project must have an Edge Function named exactly:
 
-Open [Supabase Edge Functions](https://supabase.com/dashboard/project/nclncqlgnxnijlumznnt/functions).
+`process-account-deletions`
 
-Create a function named `process-account-deletions` and copy the source from `supabase/functions/process-account-deletions/index.ts`. Deploy it.
+The developer panel invokes that exact function name. A previously-created function with a trailing hyphen (`process-account-deletions-`) is a different route and is not used.
 
-In the function's secrets, configure `SUPABASE_SERVICE_ROLE_KEY` with the project's service-role secret. Keep this secret only in Supabase Edge Function secrets. Never paste it into GitHub Pages, `index.html`, `cloud.js`, a public repository, or a chat.
+Source of truth: `supabase/functions/process-account-deletions/index.ts`.
 
-Supabase supplies `SUPABASE_URL` and `SUPABASE_ANON_KEY` to Edge Functions. The function checks the caller's signed-in developer identity, the pending request, the elapsed 30-day period, the exact target email, developer protection, and business ownership again before removing the Auth identity.
+Deploy with JWT verification enabled. The function independently validates the signed-in user and checks that the caller's email is present in `platform_developer_emails`. It then verifies the pending request, the elapsed 30-day period, the unchanged target email, developer protection and business ownership before deleting the Auth identity.
 
-## 3. How to use it
+The function reads the default server-side secret API key from Supabase's built-in `SUPABASE_SECRET_KEYS` environment variable, with legacy `SUPABASE_SERVICE_ROLE_KEY` as a fallback. It also reads `SUPABASE_URL`. These are backend-only values. Do not put API secrets in GitHub Pages, the repository, browser storage or chat. Do not paste them into the developer panel.
 
-1. Open the live app and sign in using the private developer account.
-2. In **Registered accounts**, select **Request deletion** for a non-owner account.
-3. Type the account's exact email. The account is suspended immediately.
-4. During the 30-day recovery period, use **Cancel & restore** to cancel the request. Its previous access state is restored.
-5. After 30 days, **Permanently delete** becomes available. This is a separate, explicit action and invokes the Edge Function.
+## How to use it
+
+1. Open the SME Business OS and sign in using the authorised platform developer account.
+2. In **Registered accounts**, choose **Request deletion** for a non-owner account and enter its exact email address.
+3. The account is suspended immediately and enters the 30-day recovery period.
+4. During the recovery period, use **Cancel & restore** to restore the account's previous active/suspended state.
+5. After the full 30 days, **Permanently delete** becomes available. This action removes the Auth identity and cannot be undone.
 
 No automatic scheduled deletion is enabled. A developer must explicitly process each eligible request.
 
-## Safety notes
+## Troubleshooting
 
-- Accounts that own businesses cannot be requested for deletion. Transfer business ownership first; this workflow never deletes a business workspace.
-- Membership rows for the deleted account are removed by their existing Auth foreign-key cascade. Business records remain, and creator/actor references are set to null where needed.
-- A deletion request is not complete until the Edge Function succeeds.
-- Test first with a disposable, non-owner test account. Do not test with a production owner or developer account.
+- If the panel reports that the function cannot be found, confirm the function slug is exactly `process-account-deletions` (no trailing hyphen).
+- If it reports that the secure deletion service is not configured, inspect the Edge Function environment variables in Supabase. Do not expose the secret values while troubleshooting.
+- If it reports developer access required, confirm that the signed-in developer email is listed in `platform_developer_emails`.
+- If it reports that the request is not eligible, check its status and `scheduled_for` timestamp.
+- Business-owner and developer accounts remain protected. Transfer business ownership before requesting deletion.
+- Test permanent deletion only with a disposable non-owner test account. Do not use a real customer account as a test.
+
+## Audit and retention
+
+The successful operation writes a platform audit event with the actor snapshot, target email and request ID. If an audit insert fails after the Auth deletion, the function logs the audit failure; the Auth deletion itself is not reversed.
