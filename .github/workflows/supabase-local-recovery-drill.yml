@@ -159,7 +159,7 @@ jobs:
           echo "Disposable PostgreSQL service did not become ready."
           exit 1
 
-      - name: Seed temporary Auth and Storage metadata
+      - name: Prepare temporary Supabase schema compatibility objects
         run: |
           set -euo pipefail
           DB_URL="postgresql://supabase_admin:local-recovery-test@127.0.0.1:5432/postgres"
@@ -182,6 +182,9 @@ jobs:
             --file "$DB_DIR/schema.sql" \
             --command 'SET session_replication_role = replica' \
             --file "$DB_DIR/data.sql"
+          python3 scripts/seed_local_recovery_storage.py \
+            --root /tmp/recovery-package/backup \
+            --database-url "$DB_URL"
           public_tables="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';")"
           business_rows="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.businesses;")"
           test "$public_tables" -gt 0
@@ -263,14 +266,14 @@ jobs:
             echo "- Public RLS policies recreated: $policies"
             echo "- Public foreign-key constraints checked for orphan rows: $foreign_keys"
             echo "- Public indexes recreated: $indexes"
-            echo "- Auth user IDs seeded from metadata export: $auth_users"
+            echo "- Auth user rows restored from PostgreSQL data.sql: $auth_users"
             echo "- Storage bucket metadata seeded from manifest: $storage_buckets"
             echo "- PostgreSQL roles, schema and data SQL exports: restored in one transaction"
             echo ""
-            echo "This test restored the complete PostgreSQL logical roles/schema/data export into a disposable Supabase PostgreSQL container. Auth user IDs and Storage bucket metadata were seeded from the encrypted metadata manifests. It did not restore Auth passwords/MFA/sessions, Storage object bytes, Edge Functions, secrets, Realtime settings or other Supabase project configuration."
+            echo "This test restored the complete PostgreSQL logical roles/schema/data export into a disposable Supabase PostgreSQL container. Auth rows come from data.sql; Storage bucket metadata is reconciled idempotently from the encrypted manifest. Storage object bytes, provider settings, external secrets and some managed project configuration still require separate restoration and acceptance checks."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove decrypted recovery material
         if: always()
         run: |
-          rm -rf /tmp/recovery-package /tmp/recovery-backup.tar.gz /tmp/local-recovery-bootstrap.sql recovery-artifact
+          rm -rf /tmp/recovery-package /tmp/recovery-backup.tar.gz /tmp/local-recovery-bootstrap.sql /tmp/local-recovery-storage-buckets.sql recovery-artifact
