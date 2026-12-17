@@ -93,6 +93,7 @@ ALTER TABLE auth.users
   ADD COLUMN IF NOT EXISTS role varchar(255),
   ADD COLUMN IF NOT EXISTS email varchar(255),
   ADD COLUMN IF NOT EXISTS encrypted_password varchar(255),
+  ADD COLUMN IF NOT EXISTS email_confirmed_at timestamptz,
   ADD COLUMN IF NOT EXISTS invited_at timestamptz,
   ADD COLUMN IF NOT EXISTS confirmation_token varchar(255),
   ADD COLUMN IF NOT EXISTS confirmation_sent_at timestamptz,
