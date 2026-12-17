@@ -1,0 +1,229 @@
+/* Koroma Leone Tech · Professional Bookkeeping & Accounting Workspace */
+(function(){
+"use strict";
+if(window.KoromaBookkeeping)return;
+const state={tab:"overview",context:null,cache:null,report:null,loading:false};
+const $=id=>document.getElementById(id);
+const today=()=>new Date().toISOString().slice(0,10);
+const monthStart=()=>today().slice(0,8)+"01";
+const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const number=value=>Number(value||0);
+const money=(value,currency)=>{try{return new Intl.NumberFormat("en-SL",{style:"currency",currency:currency||"SLE",maximumFractionDigits:2}).format(number(value));}catch{return (currency||"SLE")+" "+number(value).toFixed(2);}};
+const dateText=value=>value?new Date(value+"T00:00:00").toLocaleDateString():"—";
+const allowedRoles=["owner","admin","manager","accountant"];
+const canPost=role=>["owner","admin","accountant"].includes(String(role||"").toLowerCase());
+const canTax=canPost;
+function context(){
+ const cloud=window.whiteLionCloud,client=cloud?.getClient?.(),business=cloud?.getActiveBusiness?.();
+ if(!client)throw new Error("The cloud service is not ready. Refresh after signing in.");
+ if(!business?.id)throw new Error("Select or create a cloud business workspace first.");
+ const role=String(business.role||"").toLowerCase();
+ if(!allowedRoles.includes(role))throw new Error("This workspace role does not have finance access.");
+ return {client,business,businessId:business.id,role,branch:cloud.getSelectedBranch?.()||null,userId:cloud.getSession?.()?.user?.id||null,currency:business.currency_code||business.currency||"SLE"};
+}
+async function query(ctx,table,select,configure){
+ let q=ctx.client.from(table).select(select).eq("business_id",ctx.businessId);
+ if(configure)q=configure(q);
+ const result=await q;if(result.error)throw result.error;return result.data||[];
+}
+async function rpc(ctx,name,args){const result=await ctx.client.rpc(name,args);if(result.error)throw result.error;return result.data;}
+function toast(message){if(typeof window.toast==="function")window.toast(message);else if($("toast")){$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2500);}}
+function pill(value){
+ const v=String(value||"").toLowerCase(),tone=["paid","filed","settled","posted","reviewed"].includes(v)?"good":["overdue","failed","void"].includes(v)?"warn":"";
+ return '<span class="bk-pill '+tone+'">'+esc(value||"—")+'</span>';
+}
+function kpi(label,value,note){return '<article class="bk-kpi"><small>'+esc(label)+'</small><b>'+value+'</b><span>'+esc(note)+'</span></article>';}
+function table(headers,rows,empty){return '<div class="bk-table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+headers.length+'" class="bk-empty">'+esc(empty||"No records found.")+'</td></tr>')+'</tbody></table></div>';}
+function input(name,label,type,value,attrs){return '<div class="bk-field"><label for="bk-'+name+'">'+esc(label)+'</label><input id="bk-'+name+'" name="'+esc(name)+'" type="'+(type||"text")+'" value="'+esc(value??"")+'" '+(attrs||"")+'></div>';}
+function select(name,label,options,value){return '<div class="bk-field"><label for="bk-'+name+'">'+esc(label)+'</label><select id="bk-'+name+'" name="'+esc(name)+'">'+options.map(x=>'<option value="'+esc(x.value)+'" '+(String(x.value)===String(value)?"selected":"")+'>'+esc(x.label)+'</option>').join("")+'</select></div>';}
+function shell(ctx){
+ const tabs=[["overview","Overview"],["ledger","General Ledger"],["cashbook","Cashbook"],["credit","Receivables & Payables"],["tax","GST & Tax Centre"]];
+ return '<div class="klt-bk"><section class="bk-hero"><div><div class="bk-kicker">KOROMA LEONE TECH · FINANCE SUITE</div><h1>Bookkeeping &amp; Accounting</h1><p>'+esc(ctx.business.name||"Active business")+' · '+esc(ctx.role)+' access · '+esc(ctx.currency)+' reporting currency. One business-scoped finance workspace.</p></div><div class="bk-actions"><button type="button" class="btn small" id="bkRefresh">Refresh</button><button type="button" class="btn small" id="bkExport">Export current view</button></div></section><nav class="bk-tabs" aria-label="Bookkeeping sections">'+tabs.map(([id,label])=>'<button type="button" data-bk-tab="'+id+'" class="'+(state.tab===id?"active":"")+'">'+label+'</button>').join("")+'</nav><div id="bkBody"></div></div>';
+}
+async function loadAll(ctx){
+ const branchId=ctx.branch?.id;
+ const [obligations,cashbook,accounts,journals,profile,periods]=await Promise.all([
+  query(ctx,"financial_obligations","id,obligation_type,party_name,description,reference,amount,amount_paid,due_date,status,branch_id,created_at",q=>q.order("due_date",{ascending:true}).limit(250)),
+  query(ctx,"cashbook_entries","id,entry_type,category,description,amount,payment_method,entry_date,reference,branch_id,created_at",q=>(branchId?q.eq("branch_id",branchId):q).order("entry_date",{ascending:false}).limit(100)),
+  query(ctx,"chart_of_accounts","id,account_code,account_name,account_type,normal_balance,is_active",q=>q.order("account_code")),
+  query(ctx,"journal_entries","id,entry_number,journal_date,memo,source_type,status,posted_at",q=>q.order("journal_date",{ascending:false}).limit(100)),
+  ctx.client.from("business_tax_profiles").select("*").eq("business_id",ctx.businessId).maybeSingle(),
+  query(ctx,"business_tax_periods","id,period_start,period_end,gst_rate_percent,standard_rated_sales,zero_rated_sales,exempt_sales,outside_scope_sales,eligible_input_gst,adjustments,output_gst,net_gst_due,return_status,filing_reference,payment_reference,filed_at,paid_at,notes",q=>q.order("period_start",{ascending:false}).limit(24))
+ ]);
+ if(profile.error)throw profile.error;
+ state.cache={obligations,cashbook,accounts,journals,profile:profile.data,periods};return state.cache;
+}
+function renderOverview(ctx,data){
+ const ar=data.obligations.filter(x=>x.obligation_type==="receivable"&&["open","part_paid"].includes(x.status));
+ const ap=data.obligations.filter(x=>x.obligation_type==="payable"&&["open","part_paid"].includes(x.status));
+ const sum=rows=>rows.reduce((n,x)=>n+Math.max(0,number(x.amount)-number(x.amount_paid)),0);
+ const incoming=data.cashbook.filter(x=>x.entry_type==="income").reduce((n,x)=>n+number(x.amount),0);
+ const outgoing=data.cashbook.filter(x=>x.entry_type==="expense").reduce((n,x)=>n+number(x.amount),0);
+ const overdue=rows=>rows.filter(x=>x.due_date&&x.due_date<today());
+ const issues=[];
+ if(overdue(ar).length)issues.push('<div class="bk-alert"><b>Customer balances need follow-up</b>'+overdue(ar).length+' receivable records are past their entered due dates.</div>');
+ if(overdue(ap).length)issues.push('<div class="bk-alert"><b>Supplier commitments need review</b>'+overdue(ap).length+' payable records are past their entered due dates.</div>');
+ if(!issues.length)issues.push('<div class="bk-alert"><b>No date-based exceptions in the loaded records</b>Only recorded due dates are assessed; this is not a bank or fraud check.</div>');
+ const rows=data.obligations.slice(0,8).map(x=>'<tr><td>'+esc(x.party_name)+'</td><td>'+esc(x.obligation_type)+'</td><td>'+money(number(x.amount)-number(x.amount_paid),ctx.currency)+'</td><td>'+esc(dateText(x.due_date))+'</td><td>'+pill(x.status)+'</td></tr>').join("");
+ $("bkBody").innerHTML='<div class="bk-grid">'+kpi("Outstanding receivables",money(sum(ar),ctx.currency),ar.length+" open / part-paid customer balances")+kpi("Outstanding payables",money(sum(ap),ctx.currency),ap.length+" open / part-paid supplier balances")+kpi("Cashbook income",money(incoming,ctx.currency),"Loaded entries · "+data.cashbook.length+" records")+kpi("Cashbook expenses",money(outgoing,ctx.currency),"Read-only view · selected branch scope")+'</div><div class="bk-two"><section class="bk-panel"><div class="bk-panel-head"><div><h2>Financial follow-up</h2><div class="bk-sub">Based on recorded open obligations and due dates.</div></div></div>'+issues.join("")+'</section><section class="bk-panel"><div class="bk-panel-head"><div><h2>Accounting coverage</h2><div class="bk-sub">Existing cloud records used by this workspace.</div></div></div><div class="bk-alert"><b>'+data.accounts.length+' chart-of-account rows available</b>Chart data is business-scoped. Reports use posted journal entries only.</div><div class="bk-alert"><b>'+data.journals.filter(x=>x.status==="posted").length+' posted journals in the latest 100</b>Drafts and posted entries are shown separately in the ledger.</div><div class="bk-alert"><b>GST setup: '+esc(data.profile?.gst_registration_status||"not configured")+'</b>Tax worksheets require an owner, administrator or accountant to confirm registration and rates.</div></section></div><section class="bk-panel"><div class="bk-panel-head"><div><h2>Recent obligations</h2><div class="bk-sub">Customer receivables and supplier payables · this business only.</div></div><button type="button" class="btn small" data-bk-tab="credit">Open credit control</button></div>'+table(["Party","Type","Outstanding","Due date","Status"],rows,"No receivables or payables have been recorded for this workspace.")+'</section><p class="bk-footer">The dashboard uses recorded cashbook and obligation entries. Cashbook totals are not the same as bank-confirmed cash. General-ledger reports and statutory balances depend on complete, reconciled posting and opening balances.</p>';
+ $("bkBody").querySelector("[data-bk-tab=credit]").onclick=()=>{state.tab="credit";render();};
+}
+async function renderLedger(ctx,data){
+ const from=monthStart(),to=today();
+ $("bkBody").innerHTML='<section class="bk-panel"><div class="bk-panel-head"><div><h2>Posted ledger and financial reports</h2><div class="bk-sub">Use the existing double-entry ledger. Posted journals are immutable; corrections require reversal entries.</div></div><span class="bk-pill">Cloud ledger</span></div><form class="bk-form" id="bkReportFilter">'+input("from","From date","date",from,"required")+input("to","To date","date",to,"required")+'<div class="bk-field full"><button class="btn primary" type="submit">Load ledger reports</button></div></form><div id="bkLedgerReports" class="bk-status">Loading posted-ledger reports…</div></section><div class="bk-two"><section class="bk-panel"><div class="bk-panel-head"><div><h2>Chart of accounts</h2><div class="bk-sub">Account code, type and normal balance.</div></div></div>'+table(["Code","Account","Type","Normal balance"],data.accounts.map(a=>'<tr><td>'+esc(a.account_code)+'</td><td>'+esc(a.account_name)+'</td><td>'+esc(a.account_type)+'</td><td>'+esc(a.normal_balance)+'</td></tr>').join(""),"No chart of accounts found. Initialize accounting through the secured workspace controls.")+'</section><section class="bk-panel"><div class="bk-panel-head"><div><h2>Recent journal entries</h2><div class="bk-sub">Latest 100 entries; posted records are immutable.</div></div></div>'+table(["Entry","Date","Memo","Source","Status"],data.journals.map(j=>'<tr><td>'+esc(j.entry_number||j.id.slice(0,8))+'</td><td>'+esc(dateText(j.journal_date))+'</td><td>'+esc(j.memo)+'</td><td>'+esc(j.source_type)+'</td><td>'+pill(j.status)+'</td></tr>').join(""),"No journal entries found.")+'</section></div>';
+ const loadReports=async(start,end)=>{
+  const host=$("bkLedgerReports");host.textContent="Loading reports…";
+  try{
+   if(end<start)throw new Error("The end date must not be before the start date.");
+   const [income,trial,balance,cash]=await Promise.all([
+    rpc(ctx,"accounting_income_statement",{p_business_id:ctx.businessId,p_from:start,p_to:end}),
+    rpc(ctx,"accounting_trial_balance",{p_business_id:ctx.businessId,p_from:start,p_to:end}),
+    rpc(ctx,"accounting_balance_sheet",{p_business_id:ctx.businessId,p_as_of:end}),
+    rpc(ctx,"accounting_cash_flow",{p_business_id:ctx.businessId,p_from:start,p_to:end})
+   ]);
+   const incomes=(income||[]).map(x=>'<tr><td>'+esc(x.account_code)+'</td><td>'+esc(x.account_name)+'</td><td>'+esc(x.account_type)+'</td><td>'+money(x.amount,ctx.currency)+'</td></tr>').join("");
+   const trials=(trial||[]).map(x=>'<tr><td>'+esc(x.account_code)+'</td><td>'+esc(x.account_name)+'</td><td>'+money(x.total_debit,ctx.currency)+'</td><td>'+money(x.total_credit,ctx.currency)+'</td><td>'+money(x.net_balance,ctx.currency)+'</td></tr>').join("");
+   const balances=(balance||[]).map(x=>'<tr><td>'+esc(x.account_code)+'</td><td>'+esc(x.account_name)+'</td><td>'+esc(x.account_type)+'</td><td>'+money(x.amount,ctx.currency)+'</td></tr>').join("");
+   const cashRows=(cash||[]).map(x=>'<tr><td>'+esc(x.account_name)+'</td><td>'+money(x.cash_in,ctx.currency)+'</td><td>'+money(x.cash_out,ctx.currency)+'</td><td>'+money(x.net_cash_flow,ctx.currency)+'</td></tr>').join("");
+   const debit=(trial||[]).reduce((n,x)=>n+number(x.total_debit),0),credit=(trial||[]).reduce((n,x)=>n+number(x.total_credit),0);
+   host.innerHTML='<div class="bk-grid">'+kpi("Income accounts",money((income||[]).filter(x=>x.account_type==="income").reduce((n,x)=>n+number(x.amount),0),ctx.currency),"Posted journal entries only")+kpi("Expense accounts",money((income||[]).filter(x=>x.account_type==="expense").reduce((n,x)=>n+number(x.amount),0),ctx.currency),"Posted journal entries only")+kpi("Trial balance difference",money(debit-credit,ctx.currency),Math.abs(debit-credit)<0.01?"Debits and credits match":"Review the posted journal balance")+kpi("Cash movement",money((cash||[]).reduce((n,x)=>n+number(x.net_cash_flow),0),ctx.currency),"Posted cash-account movements")+'</div><div class="bk-panel"><h2>Income statement</h2><div class="bk-sub">'+esc(start)+' to '+esc(end)+'</div>'+table(["Code","Account","Type","Amount"],incomes,"No posted income or expense lines in this period.")+'</div><div class="bk-panel"><h2>Trial balance</h2>'+table(["Code","Account","Debits","Credits","Net balance"],trials,"No trial balance rows.")+'</div><div class="bk-panel"><h2>Balance sheet</h2><div class="bk-sub">As of '+esc(end)+'</div>'+table(["Code","Account","Type","Balance"],balances,"No balance sheet rows.")+'</div><div class="bk-panel"><h2>Cash-flow report</h2>'+table(["Cash account","Cash in","Cash out","Net movement"],cashRows,"No posted cash-account movements.")+'</div><p class="bk-footer">These reports contain posted ledger transactions only. They are not an audit opinion, verified bank statement or statutory filing. Check ledger coverage and opening balances before relying on the reports.</p>';
+   state.report={income,trial,balance,cash,from:start,to:end};
+  }catch(error){host.innerHTML='<div class="bk-note">'+esc(error.message||"Accounting reports could not be loaded. Check finance access and migrations.")+'</div>';}
+ };
+ $("bkReportFilter").addEventListener("submit",event=>{event.preventDefault();const form=new FormData(event.currentTarget);loadReports(form.get("from"),form.get("to"));});
+ loadReports(from,to);
+ if(canPost(ctx.role))addJournalComposer(ctx,data);
+}
+function addJournalComposer(ctx,data){
+ const panel=document.createElement("section");panel.className="bk-panel";
+ panel.innerHTML='<div class="bk-panel-head"><div><h2>Post a manual journal</h2><div class="bk-sub">Owner, administrator or accountant only. Journals post permanently after validation and confirmation.</div></div></div><form id="bkJournalForm" class="bk-form">'+input("journalDate","Journal date","date",today(),"required")+input("journalMemo","Journal memo","text","","required maxlength=500")+'<div class="bk-field full"><label>Journal lines</label><div class="bk-sub">Select active accounts and enter a debit or credit per line. Total debits must equal total credits.</div><div id="bkJournalLines"></div><button class="btn small" type="button" id="bkAddJournalLine">＋ Add line</button></div><div class="bk-field full"><div id="bkJournalTotals" class="bk-status" aria-live="polite">Debits 0.00 · Credits 0.00</div><button class="btn primary" type="submit">Review and post journal</button></div></form>';
+ $("bkBody").appendChild(panel);
+ const host=$("bkJournalLines"),accounts=data.accounts.filter(a=>a.is_active);
+ function totals(){let debit=0,credit=0;host.querySelectorAll(".bk-line-row").forEach(row=>{debit+=number(row.children[1].value);credit+=number(row.children[2].value);});$("bkJournalTotals").textContent="Debits "+money(debit,ctx.currency)+" · Credits "+money(credit,ctx.currency)+" · Difference "+money(debit-credit,ctx.currency);}
+ function addLine(){
+  const row=document.createElement("div");row.className="bk-line-row";
+  row.innerHTML='<select aria-label="Account code"><option value="">Choose account</option>'+accounts.map(a=>'<option value="'+esc(a.account_code)+'">'+esc(a.account_code+" · "+a.account_name)+'</option>').join("")+'</select><input type="number" min="0" step="0.01" placeholder="Debit" aria-label="Debit"><input type="number" min="0" step="0.01" placeholder="Credit" aria-label="Credit"><input type="text" maxlength="180" placeholder="Line description" aria-label="Line description"><button type="button" class="btn small" aria-label="Remove journal line">×</button>';
+  host.appendChild(row);row.addEventListener("input",totals);row.querySelector("button").onclick=()=>{row.remove();totals();};
+ }
+ addLine();addLine();$("bkAddJournalLine").onclick=addLine;
+ $("bkJournalForm").onsubmit=async event=>{
+  event.preventDefault();const form=new FormData(event.currentTarget),lines=[];
+  host.querySelectorAll(".bk-line-row").forEach(row=>lines.push({code:row.children[0].value,debit:number(row.children[1].value),credit:number(row.children[2].value),description:row.children[3].value.trim()}));
+  const debit=lines.reduce((n,x)=>n+x.debit,0),credit=lines.reduce((n,x)=>n+x.credit,0);
+  if(lines.length<2||lines.some(x=>!x.code||((x.debit>0)===(x.credit>0))))return toast("Each journal line needs an account and exactly one positive debit or credit.");
+  if(Math.abs(debit-credit)>0.009||debit<=0)return toast("Journal is not balanced. Debits and credits must match.");
+  if(!confirm("Post this balanced journal permanently? Posted journals cannot be edited or deleted; corrections require a reversal."))return;
+  try{await rpc(ctx,"post_general_journal",{p_business_id:ctx.businessId,p_journal_date:form.get("journalDate"),p_memo:String(form.get("journalMemo")||"").trim(),p_lines:lines});toast("Manual journal posted.");await render();}
+  catch(error){toast(error.message||"Manual journal could not be posted.");}
+ };
+}
+function renderCashbook(ctx,data){
+ const total=type=>data.cashbook.filter(x=>x.entry_type===type).reduce((n,x)=>n+number(x.amount),0);
+ $("bkBody").innerHTML='<div class="bk-grid">'+kpi("Income",money(total("income"),ctx.currency),"Loaded cashbook entries")+kpi("Expenses",money(total("expense"),ctx.currency),"Loaded cashbook entries")+kpi("Net cashbook movement",money(total("income")-total("expense"),ctx.currency),"Not a verified bank balance")+kpi("Visible entries",data.cashbook.length,"Latest 100 · selected branch scope")+'</div><section class="bk-panel"><div class="bk-panel-head"><div><h2>Cashbook register</h2><div class="bk-sub">Read-only register. New expense entries must go through the approved Expenses workflow; payable/receivable settlements post through the secured payment RPC.</div></div></div>'+table(["Date","Type","Category","Description","Payment method","Reference","Amount"],data.cashbook.map(x=>'<tr><td>'+esc(dateText(x.entry_date))+'</td><td>'+pill(x.entry_type)+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.description)+'</td><td>'+esc(x.payment_method)+'</td><td>'+esc(x.reference||"—")+'</td><td><b>'+money(x.amount,ctx.currency)+'</b></td></tr>').join(""),"No cashbook entries are available for the current branch.")+'</section><p class="bk-footer">Cashbook entries are protected by business-role RLS and existing approval/daily-close triggers. This workspace does not bypass those controls.</p>';
+}
+function renderCredit(ctx,data){
+ const obligations=data.obligations;
+ const rows=obligations.map(x=>{
+  const outstanding=Math.max(0,number(x.amount)-number(x.amount_paid));
+  return '<tr><td><b>'+esc(x.party_name)+'</b><div class="bk-sub">'+esc(x.description)+'</div></td><td>'+esc(x.obligation_type)+'</td><td>'+money(x.amount,ctx.currency)+'</td><td>'+money(x.amount_paid,ctx.currency)+'</td><td><b>'+money(outstanding,ctx.currency)+'</b></td><td>'+esc(dateText(x.due_date))+'</td><td>'+pill(x.status)+'</td><td>'+(canPost(ctx.role)&&outstanding>0?'<button type="button" class="btn small" data-bk-pay="'+esc(x.id)+'">Record payment</button>':'—')+'</td></tr>';
+ }).join("");
+ $("bkBody").innerHTML='<section class="bk-panel"><div class="bk-panel-head"><div><h2>Receivables and payables register</h2><div class="bk-sub">Record customer debt or supplier commitments. Data remains scoped to the active business.</div></div><span class="bk-pill">'+obligations.length+' records</span></div>'+(canPost(ctx.role)?'<form id="bkObligationForm" class="bk-form">'+select("obligationType","Record type",[{value:"receivable",label:"Customer receivable"},{value:"payable",label:"Supplier payable"}],"receivable")+input("partyName","Customer or supplier name","text","","required maxlength=180")+input("description","Invoice / obligation description","text","","required maxlength=500")+input("reference","Invoice or reference number","text","","maxlength=120")+input("amount","Total amount","number","","required min=0.01 step=0.01")+input("dueDate","Due date","date",today())+'<div class="bk-field full"><button class="btn primary" type="submit">Save obligation</button></div></form>':'<div class="bk-note info">This role has read-only access. An owner, administrator or accountant can create or settle obligations.</div>')+'<div style="margin-top:16px">'+table(["Party / description","Type","Total","Paid","Outstanding","Due date","Status","Action"],rows,"No receivables or payables have been recorded.")+'</div></section>';
+ if(canPost(ctx.role)){
+  $("bkObligationForm").onsubmit=async event=>{
+   event.preventDefault();const f=new FormData(event.currentTarget),amount=number(f.get("amount"));
+   if(amount<=0)return toast("Enter an amount greater than zero.");
+   const payload={business_id:ctx.businessId,branch_id:ctx.branch?.id||null,obligation_type:f.get("obligationType"),party_name:String(f.get("partyName")||"").trim(),description:String(f.get("description")||"").trim(),reference:String(f.get("reference")||"").trim()||null,amount,amount_paid:0,due_date:f.get("dueDate")||null,status:"open"};
+   try{const result=await ctx.client.from("financial_obligations").insert(payload);if(result.error)throw result.error;toast("Financial obligation saved.");await render();}
+   catch(error){toast(error.message||"Obligation could not be saved. Check finance access.");}
+  };
+  $("bkBody").querySelectorAll("[data-bk-pay]").forEach(button=>button.onclick=()=>openPayment(ctx,button.dataset.bkPay));
+ }
+}
+async function openPayment(ctx,id){
+ const obligation=state.cache?.obligations.find(x=>x.id===id);if(!obligation)return;
+ const remaining=Math.max(0,number(obligation.amount)-number(obligation.amount_paid));
+ const amount=prompt("Outstanding balance: "+money(remaining,ctx.currency)+". Enter the payment amount:");if(amount===null)return;
+ const value=Number(amount);if(!Number.isFinite(value)||value<=0||value>remaining)return toast("Enter a valid amount no greater than the outstanding balance.");
+ const method=prompt("Payment method (cash, mobile money, bank transfer or card):","cash");if(method===null)return;
+ const allowed=["cash","mobile money","bank transfer","card"];if(!allowed.includes(method.trim().toLowerCase()))return toast("Choose cash, mobile money, bank transfer or card.");
+ const reference=prompt("Payment reference (optional):","");if(reference===null)return;
+ const date=prompt("Payment date (YYYY-MM-DD):",today());if(date===null)return;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return toast("Use a valid YYYY-MM-DD payment date.");
+ if(!confirm("Record "+money(value,ctx.currency)+" against "+obligation.party_name+"? The payment will update the balance, cashbook, journal and audit record."))return;
+ try{await rpc(ctx,"record_obligation_payment",{p_obligation_id:id,p_amount:value,p_payment_method:method.trim().toLowerCase(),p_payment_date:date,p_reference:reference.trim()||null});toast("Payment recorded and posted.");await render();}
+ catch(error){toast(error.message||"Payment could not be posted. Check approval and period controls.");}
+}
+async function renderTax(ctx,data){
+ const profile=data.profile||{gst_registration_status:"not_configured",gst_rate_percent:15,accounting_year_start_month:1};
+ const periods=data.periods||[];
+ $("bkBody").innerHTML='<section class="bk-panel"><div class="bk-panel-head"><div><h2>Business tax profile</h2><div class="bk-sub">Owner, administrator or accountant access. Align this profile with current NRA registration documents.</div></div>'+pill(profile.gst_registration_status)+'</div>'+(canTax(ctx.role)?'<form id="bkTaxProfileForm" class="bk-form">'+select("gstStatus","GST registration status",[{value:"not_configured",label:"Not configured"},{value:"not_registered",label:"Not GST registered"},{value:"registered",label:"GST registered"},{value:"review_required",label:"Needs professional review"}],profile.gst_registration_status)+input("gstRate","GST rate (%)","number",profile.gst_rate_percent??15,"min=0 max=100 step=0.01")+input("taxId","Taxpayer identification number","text",profile.taxpayer_identification_number||"","maxlength=100")+input("gstNumber","GST registration number","text",profile.gst_registration_number||"","maxlength=100")+input("gstDate","GST effective date","date",profile.gst_effective_date||"")+select("yearStart","Accounting year begins",Array.from({length:12},(_,i)=>({value:i+1,label:new Date(2026,i,1).toLocaleDateString(undefined,{month:"long"})})),profile.accounting_year_start_month||1)+'<div class="bk-field full"><label for="bk-taxNotes">Internal tax notes</label><textarea id="bk-taxNotes" name="notes" maxlength="1200">'+esc(profile.notes||"")+'</textarea></div><div class="bk-field full"><button class="btn primary" type="submit">Save tax profile</button></div></form>':'<div class="bk-note info">Your role can view tax periods but cannot change the tax profile.</div>')+'<div class="bk-note">The 15% GST rate is an editable starting reference, not a decision that every sale is taxable. Confirm registration, supply classifications, exemptions and input-tax eligibility against current NRA guidance before using a return worksheet.</div><p class="bk-sub"><a href="https://www.nra.gov.sl/" target="_blank" rel="noopener noreferrer">National Revenue Authority of Sierra Leone ↗</a> · <a href="https://www.nra.gov.sl/tax-laws/" target="_blank" rel="noopener noreferrer">NRA tax laws ↗</a> · <a href="https://www.nra.gov.sl/tax-calculators/" target="_blank" rel="noopener noreferrer">NRA tax calculators ↗</a></p></section>'+
+ '<section class="bk-panel"><div class="bk-panel-head"><div><h2>GST period worksheet</h2><div class="bk-sub">Enter verified sales classifications and eligible input tax manually. This is not an automatic tax filing.</div></div></div>'+(canTax(ctx.role)?'<form id="bkTaxPeriodForm" class="bk-form">'+input("periodStart","Period start","date",monthStart(),"required")+input("periodEnd","Period end","date",today(),"required")+input("standardSales","Standard-rated sales (before GST)","number","0","min=0 step=0.01")+input("zeroSales","Zero-rated sales","number","0","min=0 step=0.01")+input("exemptSales","Exempt sales","number","0","min=0 step=0.01")+input("outsideSales","Outside-scope sales","number","0","min=0 step=0.01")+input("inputGst","Eligible input GST","number","0","min=0 step=0.01")+input("adjustments","Adjustments (+/-)","number","0","step=0.01")+'<div class="bk-field full"><label for="bk-periodNotes">Evidence and reconciliation notes</label><textarea id="bk-periodNotes" name="notes" maxlength="2000"></textarea></div><div class="bk-field full"><button class="btn primary" type="submit">Save draft GST worksheet</button></div></form>':'<div class="bk-note info">Only an owner, administrator or accountant can prepare GST period worksheets.</div>')+'<div class="bk-note info">Output GST is calculated only on the standard-rated sales amount you enter. Zero-rated, exempt and outside-scope values are kept separate. Input tax credit is entered manually after invoice eligibility review.</div></section>'+
+ '<section class="bk-panel"><div class="bk-panel-head"><div><h2>Saved tax periods</h2><div class="bk-sub">Draft, reviewed, filed and paid statuses are recorded with references.</div></div></div>'+table(["Period","Standard sales","Output GST","Eligible input GST","Net GST due","Status","Reference / action"],periods.map(p=>{
+  const action=canTax(ctx.role)&&p.return_status!=="paid"?'<button type="button" class="btn small" data-bk-tax-status="'+esc(p.id)+'" data-status="'+esc(p.return_status)+'">Update status</button>':'—';
+  return '<tr><td>'+esc(dateText(p.period_start))+' – '+esc(dateText(p.period_end))+'</td><td>'+money(p.standard_rated_sales,ctx.currency)+'</td><td>'+money(p.output_gst,ctx.currency)+'</td><td>'+money(p.eligible_input_gst,ctx.currency)+'</td><td><b>'+money(p.net_gst_due,ctx.currency)+'</b></td><td>'+pill(p.return_status)+'</td><td>'+esc(p.filing_reference||p.payment_reference||"—")+'<div style="margin-top:5px">'+action+'</div></td></tr>';
+ }).join(""),"No GST worksheet periods have been created.")+'</section><p class="bk-footer">This workspace stores internal worksheets and workflow status only. It does not file returns, validate a taxpayer’s legal obligations, connect to NRA systems or replace a qualified Sierra Leone tax professional.</p>';
+ if(canTax(ctx.role)){
+  $("bkTaxProfileForm").onsubmit=async event=>{
+   event.preventDefault();const f=new FormData(event.currentTarget),rate=Number(f.get("gstRate"));
+   if(!Number.isFinite(rate)||rate<0||rate>100)return toast("Enter a valid GST rate from 0 to 100.");
+   const payload={business_id:ctx.businessId,gst_registration_status:f.get("gstStatus"),gst_rate_percent:rate,taxpayer_identification_number:String(f.get("taxId")||"").trim()||null,gst_registration_number:String(f.get("gstNumber")||"").trim()||null,gst_effective_date:f.get("gstDate")||null,accounting_year_start_month:Number(f.get("yearStart")),notes:String(f.get("notes")||"").trim(),updated_by:ctx.userId};
+   try{const result=await ctx.client.from("business_tax_profiles").upsert(payload,{onConflict:"business_id"});if(result.error)throw result.error;toast("Tax profile saved.");await render();}
+   catch(error){toast(error.message||"Tax profile could not be saved.");}
+  };
+  $("bkTaxPeriodForm").onsubmit=async event=>{
+   event.preventDefault();if(profile.gst_registration_status!=="registered")return toast("Set the verified GST registration status to GST registered before creating a return worksheet.");
+   const f=new FormData(event.currentTarget),rate=number(profile.gst_rate_percent),start=f.get("periodStart"),end=f.get("periodEnd");
+   if(end<start)return toast("Period end must not be before period start.");
+   const payload={business_id:ctx.businessId,period_start:start,period_end:end,gst_rate_percent:rate,standard_rated_sales:number(f.get("standardSales")),zero_rated_sales:number(f.get("zeroSales")),exempt_sales:number(f.get("exemptSales")),outside_scope_sales:number(f.get("outsideSales")),eligible_input_gst:number(f.get("inputGst")),adjustments:number(f.get("adjustments")),notes:String(f.get("notes")||"").trim(),return_status:"draft",prepared_by:ctx.userId};
+   try{const result=await ctx.client.from("business_tax_periods").insert(payload);if(result.error)throw result.error;toast("GST worksheet saved as draft.");await render();}
+   catch(error){toast(error.message||"GST worksheet could not be saved.");}
+  };
+  $("bkBody").querySelectorAll("[data-bk-tax-status]").forEach(button=>button.onclick=()=>updateTaxStatus(ctx,button.dataset.bkTaxStatus,button.dataset.status));
+ }
+}
+async function updateTaxStatus(ctx,id,current){
+ const period=state.cache?.periods.find(x=>x.id===id);if(!period)return;
+ const next=current==="draft"?"reviewed":current==="reviewed"?"filed":current==="filed"?"paid":null;
+ if(!next)return toast("This tax worksheet is already in its final status.");
+ const update={return_status:next};
+ if(next==="reviewed"){update.reviewed_by=ctx.userId;update.reviewed_at=new Date().toISOString();}
+ if(next==="filed"){const ref=prompt("Enter the NRA filing reference. The app does not submit the return to the NRA.");if(!ref?.trim())return;update.filing_reference=ref.trim();update.filed_at=new Date().toISOString();}
+ if(next==="paid"){const ref=prompt("Enter the payment reference for the tax payment.");if(!ref?.trim())return;update.payment_reference=ref.trim();update.paid_at=new Date().toISOString();}
+ if(!confirm("Change this GST worksheet to "+next+"?"))return;
+ try{const result=await ctx.client.from("business_tax_periods").update(update).eq("business_id",ctx.businessId).eq("id",id);if(result.error)throw result.error;toast("GST worksheet status updated.");await render();}
+ catch(error){toast(error.message||"Tax worksheet status could not be updated.");}
+}
+function exportCurrent(ctx,data){
+ let rows=[];
+ if(state.tab==="cashbook")rows=data.cashbook.map(x=>({date:x.entry_date,type:x.entry_type,category:x.category,description:x.description,amount:x.amount,method:x.payment_method,reference:x.reference}));
+ else if(state.tab==="credit")rows=data.obligations.map(x=>({party:x.party_name,type:x.obligation_type,amount:x.amount,paid:x.amount_paid,outstanding:number(x.amount)-number(x.amount_paid),due:x.due_date,status:x.status,reference:x.reference}));
+ else if(state.tab==="tax")rows=data.periods.map(x=>({start:x.period_start,end:x.period_end,standard_sales:x.standard_rated_sales,output_gst:x.output_gst,input_gst:x.eligible_input_gst,adjustments:x.adjustments,net_gst_due:x.net_gst_due,status:x.return_status,filing_reference:x.filing_reference,payment_reference:x.payment_reference}));
+ else if(state.tab==="ledger"&&state.report)rows=state.report.trial||[];
+ else rows=data.obligations.map(x=>({party:x.party_name,type:x.obligation_type,outstanding:number(x.amount)-number(x.amount_paid),due:x.due_date,status:x.status}));
+ if(!rows.length)return toast("There are no rows to export in this view.");
+ const headers=[...new Set(rows.flatMap(x=>Object.keys(x)))],cell=value=>{let text=String(value??"");if(/^[=+\-@]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';};
+ const csv=[headers.map(cell).join(","),...rows.map(row=>headers.map(h=>cell(row[h])).join(","))].join("\r\n");
+ const link=document.createElement("a"),url=URL.createObjectURL(new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8"}));
+ link.href=url;link.download="klt-bookkeeping-"+state.tab+"-"+today()+".csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+}
+async function render(){
+ const host=$("view");if(!host)return;let ctx;
+ try{ctx=context();}catch(error){host.innerHTML='<section class="klt-bk"><div class="bk-panel"><h2>Bookkeeping workspace unavailable</h2><p class="bk-sub">'+esc(error.message)+'</p></div></section>';return;}
+ if(!navigator.onLine){host.innerHTML='<section class="klt-bk"><div class="bk-note">Connect to the internet to load the live cloud ledger and financial records. This workspace does not create offline journal or tax entries.</div></section>';return;}
+ host.innerHTML='<section class="klt-bk"><div class="bk-panel"><h2>Loading business finance records…</h2><p class="bk-sub">Checking this workspace’s cashbook, ledger, obligations and tax records.</p></div></section>';
+ try{await loadAll(ctx);}catch(error){host.innerHTML='<section class="klt-bk"><div class="bk-panel"><h2>Financial records could not be loaded</h2><p class="bk-sub">'+esc(error.message||"Check finance permissions, database migrations and connection.")+'</p><button class="btn small" id="bkTryAgain">Try again</button></div></section>';$("bkTryAgain").onclick=()=>render();return;}
+ host.innerHTML=shell(ctx);
+ host.querySelectorAll(".bk-tabs [data-bk-tab]").forEach(button=>button.addEventListener("click",()=>{state.tab=button.dataset.bkTab;render();}));
+ $("bkRefresh").onclick=()=>render();
+ $("bkExport").onclick=()=>exportCurrent(ctx,state.cache);
+ if(state.tab==="overview")renderOverview(ctx,state.cache);
+ if(state.tab==="ledger")await renderLedger(ctx,state.cache);
+ if(state.tab==="cashbook")renderCashbook(ctx,state.cache);
+ if(state.tab==="credit")renderCredit(ctx,state.cache);
+ if(state.tab==="tax")await renderTax(ctx,state.cache);
+}
+function bindEvents(){
+ ["whiteLionCloudReady","whiteLionWorkspaceChanged","whiteLionBranchChanged"].forEach(name=>window.addEventListener(name,()=>{if(window.__wlCurrentPage==="bookkeeping")render();}));
+}
+window.KoromaBookkeeping={render,refresh:render};
+bindEvents();
+})();
