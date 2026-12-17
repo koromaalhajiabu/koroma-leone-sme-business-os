@@ -192,7 +192,9 @@ begin
   if tg_op = 'DELETE' then return old; end if;
   if tg_op = 'UPDATE' then
     new.updated_at := now();
-    new.updated_by := auth.uid();
+    if tg_table_name = 'business_tax_profiles' then
+      new.updated_by := auth.uid();
+    end if;
     return new;
   end if;
   return new;
