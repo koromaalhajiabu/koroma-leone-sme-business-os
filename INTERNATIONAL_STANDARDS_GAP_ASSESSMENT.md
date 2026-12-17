@@ -106,13 +106,13 @@ The current workflow:
 - Runs on a schedule and can be manually triggered.
 - Exports PostgREST-readable table data, Auth user metadata, private business-document objects and repository migrations.
 - Encrypts the archive before artifact upload.
-- Retains GitHub Actions artifacts for 30 days.
+- Retains GitHub Actions artifacts for 90 days.
 
 Documented limitations:
-- It is a logical JSON backup, not a full physical/custom-format PostgreSQL dump.
+- The package includes REST JSON exports and, on a verified database connection, a PostgreSQL logical SQL export of roles, schema and data. It is not a physical/custom-format point-in-time backup.
 - It does not export passwords, MFA secrets, active sessions, provider secrets or all Supabase project settings.
 - Objects not represented in the repository migrations may need separate recreation.
-- A successful backup job does not prove that restoration works.
+- A successful backup job does not prove that restoration works. The local recovery workflow was changed to restore the SQL roles/schema/data dump into a disposable PostgreSQL container; the revised run still needs a successful result before restoration can be marked PASS.
 
 The acceptance evidence required is a successful restore into a separate recovery project, followed by verification of login, business membership, RLS, accounting, inventory, branch records and private document downloads. If the developer has already completed this test, retain its date, recovery-project identifier (without publishing secrets), run ID and outcome in the evidence register.
 
@@ -166,3 +166,42 @@ Do not use ISO logos or claim certification without a valid certificate and perm
 ---
 
 **Assessment status:** Internal gap assessment completed from repository evidence and developer-attested testing. Not a certification, statutory audit, penetration-test report or independent accounting opinion.
+
+
+## 9. Updated production evidence checkpoint — 17 December 2026
+
+This dated update supersedes older backup-retention and migration-replay notes above where they conflict.
+
+### Security and tenant isolation
+
+- A live authenticated two-account test passed for business and product reads. Each temporary identity saw exactly its own test business and test product; neither could read the other identity's rows. All temporary users, approvals, workspaces and products were removed. This is retained as EV-013 in STANDARDS_EVIDENCE_REGISTER.md. The test does not establish every table's write-path isolation.
+- The database audit found Row Level Security enabled on all audited public tables. It also identified 13 SECURITY DEFINER functions callable by anon, 187 callable by authenticated users, 23 RLS-enabled tables with no client policies, one pg_net extension in the public schema, and disabled breached-password protection. These are review findings, not proof that every listed function or table is vulnerable. Public functions must be reviewed individually; internal tables with no client policies may be intentionally service-role-only.
+- Leaked-password protection remains unavailable on the current Supabase Free plan. This limitation must be disclosed; do not claim this control is enabled.
+- Public delivery tracking no longer returns delivery addresses, rider names/phone numbers or free-text event notes from the production database. Anonymous access to obsolete storefront-order RPC v1/v2 has been revoked; the validated v3 endpoint remains public. The customer-facing delivery-tracking page and its regression test still require merge/deployment verification.
+- The browser persistent-storage control has been merged to main. It reports/request browser persistent storage; it does not replace cloud sync or off-site backup and does not protect against a user clearing site data or device failure.
+
+### Billing and operational controls
+
+- Migration 20261217194456_core_sme_subscription_write_enforcement is applied in production.
+- A server-side write gate now covers 18 core SME tables: products, customers, suppliers, expenses, cashbook, sales/purchases and line items, offline transactions, branch inventory, journals, online-store orders and stock adjustments.
+- Thirteen controlled tests passed for active, valid-grace, exempt, pending-payment, expired, elapsed-period, elapsed-trial, elapsed-grace, customer-owned missing-subscription, developer-owned legacy exception, and blocked update/delete cases. Payment submission and developer verification remain available. Viewing and exporting existing business records are not blocked.
+- This first gate applies to core SME operations. It does not currently impose subscription lockout on school, hospital, municipal revenue or other sector-specific tables; those workflows require separate service-continuity and legal review.
+- The two current developer-owned workspaces were preserved: Koroma Leone Tech is explicitly subscription-exempt; Freetown City Council is a developer-owned legacy workspace without a subscription row and remains operational.
+
+### Backup and recovery
+
+- Backup run #219 on 17 December 2026 completed PostgreSQL password authentication, roles/schema/data export, package validation, encryption/re-open validation and encrypted artifact upload. The artifact was approximately 8.25 MB and retained for 90 days.
+- The previous local recovery drill #168 failed because its migration-replay method depended on a historical table not created by the archived migration sequence. That method was replaced. The corrected local recovery workflow now restores the verified PostgreSQL roles/schema/data dump into a disposable Supabase PostgreSQL container and checks business rows, RLS, policies, indexes and foreign-key integrity.
+- Backup run #220 was started after the correction was merged. The corrected recovery test is triggered after a successful backup. Keep EV-010 OPEN until the new restore workflow completes successfully; a completed backup is not a completed recovery test.
+
+### Module-specific release status
+
+Use MODULE_READINESS_ACCEPTANCE_MATRIX.md as the operational module test plan. Current evidence is uneven: core tenant/product read isolation and core subscription controls have retained results; School Management remains developer-attested without a full evidence pack; the Digital Academy Playwright test is a shell/mobile smoke test that stubs its application JavaScript; FCC municipal workflows need end-to-end taxpayer/collector/payment acceptance; Hospital Management is not approved for real patient data; Photo Studio editing and private-image persistence need end-to-end validation; and storefront delivery privacy still requires the updated browser test to pass.
+
+### Independent assurance still open
+
+- No independent penetration-test report or completed OWASP ASVS 5.0.0 verification is recorded.
+- No qualified accountant's sign-off of IFRS for SMEs mappings and financial statements is recorded.
+- No formal ISO/IEC 27001 certification or organisation-wide ISMS audit is claimed.
+- No production readiness claim should be applied uniformly to all modules. Use the module-specific readiness labels and acceptance gates in MODULE_READINESS_ACCEPTANCE_MATRIX.md.
+
