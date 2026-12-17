@@ -31,16 +31,19 @@ jobs:
           const bookkeepingCss = fs.readFileSync('bookkeeping.css','utf8');
           const taxMigration = fs.readFileSync('supabase/migrations/20261217160000_professional_bookkeeping_tax_workspace.sql','utf8');
           const taxGuardMigration = fs.readFileSync('supabase/migrations/20261217163000_guard_business_gst_period_workflow.sql','utf8');
+          const payrollMigration = fs.readFileSync('supabase/migrations/20261217164000_payroll_journal_posting.sql','utf8');
           const mainHtml = fs.readFileSync('index.html','utf8');
-          if (!mainHtml.includes('data-page="bookkeeping"') || !mainHtml.includes('bookkeeping.js?v=1') || !mainHtml.includes('bookkeeping.css?v=1')) errors.push('Bookkeeping navigation or assets are not linked from the SME workspace.');
-          if (!bookkeeping.includes('record_obligation_payment') || !bookkeeping.includes('post_general_journal') || !bookkeeping.includes('accounting_trial_balance')) errors.push('Bookkeeping module is missing secured payment, journal or ledger report wiring.');
+          if (!mainHtml.includes('data-page="bookkeeping"') || !mainHtml.includes('bookkeeping.js?v=2') || !mainHtml.includes('bookkeeping.css?v=1')) errors.push('Bookkeeping navigation or assets are not linked from the SME workspace.');
+          if (!bookkeeping.includes('record_obligation_payment') || !bookkeeping.includes('post_general_journal') || !bookkeeping.includes('accounting_trial_balance') || !bookkeeping.includes('import_bank_statement_lines') || !bookkeeping.includes('match_bank_statement_line')) errors.push('Bookkeeping module is missing secured payment, journal, bank import/matching or ledger report wiring.');
           if (!bookkeeping.includes('business_tax_profiles') || !bookkeeping.includes('business_tax_periods') || !bookkeeping.includes('GST registration')) errors.push('Bookkeeping tax workspace is incomplete.');
           if (!bookkeepingCss.includes('.klt-bk') || !bookkeepingCss.includes('@media')) errors.push('Bookkeeping responsive styles are missing.');
           const bookkeepingServiceWorker = fs.readFileSync('sw.js','utf8');
-          if (!bookkeepingServiceWorker.includes('./bookkeeping.js?v=1') || !bookkeepingServiceWorker.includes('./bookkeeping.css?v=1')) errors.push('Service worker does not cache the bookkeeping workspace assets.');
+          if (!bookkeepingServiceWorker.includes('./bookkeeping.js?v=2') || !bookkeepingServiceWorker.includes('./bookkeeping.css?v=1')) errors.push('Service worker does not cache the bookkeeping workspace assets.');
           if (!taxMigration.includes('enable row level security') || !taxMigration.includes('business_tax_period_events') || !taxMigration.includes('revoke all on public.business_tax_period_events')) errors.push('Bookkeeping tax tables are missing RLS or private change-event controls.');
           if (!taxGuardMigration.includes('gst_registration_status') || !taxGuardMigration.includes('return_status') || !taxGuardMigration.includes('guard_business_gst_period')) errors.push('GST registration and return lifecycle guard is missing.');
-          if (!fs.existsSync('supabase/migrations/20261217160000_professional_bookkeeping_tax_workspace.sql') || !fs.existsSync('supabase/migrations/20261217161000_fix_business_tax_audit_trigger.sql') || !fs.existsSync('supabase/migrations/20261217163000_guard_business_gst_period_workflow.sql')) errors.push('Bookkeeping tax schema or lifecycle guard migrations are missing.');
+          if (!payrollMigration.includes('post_payroll_run_journals') || !payrollMigration.includes('payroll_accrual') || !payrollMigration.includes('payroll_payment') || !payrollMigration.includes('has_business_role')) errors.push('Controlled payroll accrual/settlement journal migration is incomplete.');
+          if (!bookkeeping.includes('post_payroll_run_journals') || !bookkeeping.includes('renderBank') || !bookkeeping.includes('renderDocuments') || !bookkeeping.includes('renderPayroll')) errors.push('Bookkeeping bank, source documents or payroll journals screens are missing.');
+          if (!fs.existsSync('supabase/migrations/20261217160000_professional_bookkeeping_tax_workspace.sql') || !fs.existsSync('supabase/migrations/20261217161000_fix_business_tax_audit_trigger.sql') || !fs.existsSync('supabase/migrations/20261217163000_guard_business_gst_period_workflow.sql') || !fs.existsSync('supabase/migrations/20261217164000_payroll_journal_posting.sql')) errors.push('Bookkeeping tax/payroll schema migrations are missing.');
 
           const sw = fs.readFileSync('sw.js', 'utf8');
           const cache = (sw.match(/const CACHE_NAME\s*=\s*['"]([^'"]+)['"]/) || [])[1];
