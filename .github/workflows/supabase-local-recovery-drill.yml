@@ -47,7 +47,7 @@ jobs:
           ref: main
 
       - name: Validate local recovery helper
-        run: python3 -m py_compile scripts/prepare_local_recovery.py scripts/restore_local_api_backup.py scripts/validate_supabase_backup.py
+        run: python3 -m py_compile scripts/prepare_local_recovery.py scripts/validate_supabase_backup.py
 
       - name: Select successful backup run
         id: select-backup
@@ -136,7 +136,7 @@ jobs:
           summary = report.get("summary", {})
           if summary.get("rest_resource_count", 0) <= 0 or summary.get("migration_file_count", 0) <= 0:
               raise SystemExit("Backup must contain REST data resources and archived SQL migrations.")
-          print("Encrypted backup, REST data and migration archive passed validation.")
+          print("Encrypted backup, complete PostgreSQL logical dump, REST resources and migration archive passed validation.")
           PY
 
       - name: Install PostgreSQL client
@@ -168,27 +168,25 @@ jobs:
             --output /tmp/local-recovery-bootstrap.sql
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction --file /tmp/local-recovery-bootstrap.sql
 
-      - name: Rebuild application schema from archived migrations
+      - name: Restore PostgreSQL roles, application schema and data from SQL dump
+        id: restore-postgresql
         run: |
           set -euo pipefail
           DB_URL="postgresql://supabase_admin:local-recovery-test@127.0.0.1:5432/postgres"
-          migration_dir="/tmp/recovery-package/backup/schema/migrations"
-          mapfile -t migration_files < <(find "$migration_dir" -type f -name '*.sql' | sort)
-          test "${#migration_files[@]}" -gt 0
-          for migration in "${migration_files[@]}"; do
-            echo "Applying $(basename "$migration")"
-            psql "$DB_URL" -X -v ON_ERROR_STOP=1 --file "$migration"
+          DB_DIR="/tmp/recovery-package/backup/database"
+          for required_file in roles.sql schema.sql data.sql; do
+            test -s "$DB_DIR/$required_file" || (echo "Required PostgreSQL export is missing: $required_file" && exit 1)
           done
-          echo "Applied repository migrations: ${#migration_files[@]}"
-
-      - name: Restore REST-exported application rows
-        run: |
-          set -euo pipefail
-          DB_URL="postgresql://supabase_admin:local-recovery-test@127.0.0.1:5432/postgres"
-          python3 scripts/restore_local_api_backup.py \
-            --root /tmp/recovery-package/backup \
-            --database-url "$DB_URL" \
-            --report /tmp/local-api-restore.json
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+            --file "$DB_DIR/roles.sql" \
+            --file "$DB_DIR/schema.sql" \
+            --command 'SET session_replication_role = replica' \
+            --file "$DB_DIR/data.sql"
+          public_tables="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';")"
+          business_rows="$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.businesses;")"
+          test "$public_tables" -gt 0
+          test "$business_rows" -gt 0
+          echo "Restored PostgreSQL logical roles, schema and data. Public tables: $public_tables; business rows: $business_rows."
 
       - name: Validate restored database structure and foreign-key integrity
         id: verify-restore
@@ -252,18 +250,14 @@ jobs:
           $check_foreign_keys$;
           SQL
 
-          python3 - <<'PY'
-          import json
-          report = json.load(open("/tmp/local-api-restore.json", encoding="utf-8"))
-          if report.get("overall_status") != "pass" or report.get("inserted_row_count", 0) <= 0:
-              raise SystemExit("REST restore validation report failed.")
-          PY
+          test "$auth_users" -gt 0
+          test "$storage_buckets" -gt 0
 
           {
             echo "## Local PostgreSQL recovery drill — passed"
             echo ""
             echo "- Disposable target: Supabase PostgreSQL 17.12 container in GitHub Actions."
-            echo "- Public application tables rebuilt from archived migrations: $public_tables"
+            echo "- Public application tables restored from the PostgreSQL schema dump: $public_tables"
             echo "- Business rows restored: $business_rows"
             echo "- Public tables with RLS enabled: $rls_tables"
             echo "- Public RLS policies recreated: $policies"
@@ -271,16 +265,9 @@ jobs:
             echo "- Public indexes recreated: $indexes"
             echo "- Auth user IDs seeded from metadata export: $auth_users"
             echo "- Storage bucket metadata seeded from manifest: $storage_buckets"
-            python3 - <<'PY'
-            import json
-            report = json.load(open("/tmp/local-api-restore.json", encoding="utf-8"))
-            print(f"- REST resources and source rows: {report['source_resource_count']} / {report['source_row_count']}")
-            print(f"- Non-empty table resources imported: {report['imported_table_resource_count']}")
-            print(f"- Rows inserted: {report['inserted_row_count']}")
-            print(f"- Derived view resources skipped: {report['derived_resource_count']}")
-            PY
+            echo "- PostgreSQL roles, schema and data SQL exports: restored in one transaction"
             echo ""
-            echo "This test rebuilt the app database from repository migrations and restored public rows from the encrypted REST export. It did not restore Auth passwords/MFA/sessions, Storage object bytes, Edge Functions, secrets, Realtime settings or other Supabase project configuration."
+            echo "This test restored the complete PostgreSQL logical roles/schema/data export into a disposable Supabase PostgreSQL container. Auth user IDs and Storage bucket metadata were seeded from the encrypted metadata manifests. It did not restore Auth passwords/MFA/sessions, Storage object bytes, Edge Functions, secrets, Realtime settings or other Supabase project configuration."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove decrypted recovery material
