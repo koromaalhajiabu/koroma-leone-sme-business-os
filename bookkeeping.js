@@ -367,9 +367,12 @@ async function renderPayroll(ctx,data){
 }
 function exportCurrent(ctx,data){
  let rows=[];
- if(state.tab==="cashbook")rows=data.cashbook.map(x=>({date:x.entry_date,type:x.entry_type,category:x.category,description:x.description,amount:x.amount,method:x.payment_method,reference:x.reference}));
+ if(state.tab==="cashbook")rows=data.cashbook.map(x=>({date:x.entry_date,type:x.entry_type,category:x.category,description:x.description,amount:x.amount,method:x.payment_method,bank_account_id:x.bank_account_id,reference:x.reference}));
  else if(state.tab==="credit")rows=data.obligations.map(x=>({party:x.party_name,type:x.obligation_type,amount:x.amount,paid:x.amount_paid,outstanding:number(x.amount)-number(x.amount_paid),due:x.due_date,status:x.status,reference:x.reference}));
  else if(state.tab==="tax")rows=data.periods.map(x=>({start:x.period_start,end:x.period_end,standard_sales:x.standard_rated_sales,output_gst:x.output_gst,input_gst:x.eligible_input_gst,adjustments:x.adjustments,net_gst_due:x.net_gst_due,status:x.return_status,filing_reference:x.filing_reference,payment_reference:x.payment_reference}));
+ else if(state.tab==="documents")rows=[...(data.sales||[]).map(x=>({document_type:"sale",reference:x.reference,date:x.created_at,status:x.status,total:x.total,paid:x.amount_paid,balance:number(x.total)-number(x.amount_paid)})),...(data.purchases||[]).map(x=>({document_type:"purchase",reference:x.reference,date:x.created_at,status:x.status,total:x.total,paid:x.amount_paid,balance:number(x.total)-number(x.amount_paid)}))];
+ else if(state.tab==="bank")rows=data.bankLines.map(x=>({date:x.transaction_date,description:x.description,reference:x.reference,direction:x.direction,amount:x.amount,status:x.status,bank_account_id:x.bank_account_id}));
+ else if(state.tab==="payroll")rows=data.payrollRuns.map(x=>({period_start:x.period_start,period_end:x.period_end,pay_date:x.pay_date,status:x.status,gross:x.gross_total,deductions:x.deduction_total,net:x.net_total,paid_at:x.paid_at}));
  else if(state.tab==="ledger"&&state.report)rows=state.report.trial||[];
  else rows=data.obligations.map(x=>({party:x.party_name,type:x.obligation_type,outstanding:number(x.amount)-number(x.amount_paid),due:x.due_date,status:x.status}));
  if(!rows.length)return toast("There are no rows to export in this view.");
@@ -389,9 +392,12 @@ async function render(){
  $("bkRefresh").onclick=()=>render();
  $("bkExport").onclick=()=>exportCurrent(ctx,state.cache);
  if(state.tab==="overview")renderOverview(ctx,state.cache);
+ if(state.tab==="documents")renderDocuments(ctx,state.cache);
  if(state.tab==="ledger")await renderLedger(ctx,state.cache);
  if(state.tab==="cashbook")renderCashbook(ctx,state.cache);
  if(state.tab==="credit")renderCredit(ctx,state.cache);
+ if(state.tab==="bank")renderBank(ctx,state.cache);
+ if(state.tab==="payroll")await renderPayroll(ctx,state.cache);
  if(state.tab==="tax")await renderTax(ctx,state.cache);
 }
 function bindEvents(){
