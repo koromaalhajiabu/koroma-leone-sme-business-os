@@ -83,16 +83,43 @@ CREATE TABLE IF NOT EXISTS auth.users (
   is_anonymous boolean NOT NULL DEFAULT false
 );""",
         """
+-- The Supabase PostgreSQL service image may already contain auth.users,
+-- so CREATE TABLE IF NOT EXISTS alone does not add columns that were introduced
+-- in newer Auth schema versions. Add every column referenced by the current
+-- production logical data export before psql imports auth.users rows.
 ALTER TABLE auth.users
-  ADD COLUMN IF NOT EXISTS email_confirmed_at timestamptz,
-  ADD COLUMN IF NOT EXISTS confirmed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS instance_id uuid,
+  ADD COLUMN IF NOT EXISTS aud varchar(255),
+  ADD COLUMN IF NOT EXISTS role varchar(255),
+  ADD COLUMN IF NOT EXISTS email varchar(255),
+  ADD COLUMN IF NOT EXISTS encrypted_password varchar(255),
+  ADD COLUMN IF NOT EXISTS invited_at timestamptz,
+  ADD COLUMN IF NOT EXISTS confirmation_token varchar(255),
+  ADD COLUMN IF NOT EXISTS confirmation_sent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS recovery_token varchar(255),
+  ADD COLUMN IF NOT EXISTS recovery_sent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS email_change_token_new varchar(255),
+  ADD COLUMN IF NOT EXISTS email_change varchar(255),
+  ADD COLUMN IF NOT EXISTS email_change_sent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS last_sign_in_at timestamptz,
+  ADD COLUMN IF NOT EXISTS raw_app_meta_data jsonb,
+  ADD COLUMN IF NOT EXISTS raw_user_meta_data jsonb,
+  ADD COLUMN IF NOT EXISTS is_super_admin boolean,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz,
   ADD COLUMN IF NOT EXISTS phone text,
   ADD COLUMN IF NOT EXISTS phone_confirmed_at timestamptz,
-  ADD COLUMN IF NOT EXISTS last_sign_in_at timestamptz,
-  ADD COLUMN IF NOT EXISTS email_change_sent_at timestamptz,
   ADD COLUMN IF NOT EXISTS phone_change text,
   ADD COLUMN IF NOT EXISTS phone_change_token text,
   ADD COLUMN IF NOT EXISTS phone_change_sent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS confirmed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS email_change_token_current text,
+  ADD COLUMN IF NOT EXISTS email_change_confirm_status smallint,
+  ADD COLUMN IF NOT EXISTS banned_until timestamptz,
+  ADD COLUMN IF NOT EXISTS reauthentication_token text,
+  ADD COLUMN IF NOT EXISTS reauthentication_sent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS is_sso_user boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz,
   ADD COLUMN IF NOT EXISTS is_anonymous boolean NOT NULL DEFAULT false;
 """,
         """
