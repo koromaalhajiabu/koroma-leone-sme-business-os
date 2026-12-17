@@ -1,13 +1,13 @@
 {
   "platform": "koroma-leone-sme-business-os",
   "display_name": "Koroma Leone Tech SME Business OS",
-  "release_version": "2026.12.17.2",
+  "release_version": "2026.12.17.3",
   "release_date": "2026-12-17",
   "release_channel": "main",
   "release_status": "tracked",
-  "service_worker": "koroma-leone-sme-v572",
+  "service_worker": "koroma-leone-sme-v573",
   "update_policy": "user-approved",
-  "release_notes": "Expands the dedicated Bookkeeping & Accounting workspace with printable sales/purchase documents, CSV bank/mobile-money statement import, guarded exact-match reconciliation, payroll accrual and settlement journals, existing ledger reports, cashbook/credit controls and role-protected GST worksheets. All posting and matching use secured database functions; no tax return filing or bank API connection is performed.",
+  "release_notes": "Fixes permanent account deletion: deploys the correctly named process-account-deletions Edge Function, enforces developer and target-account safety checks, improves actionable frontend errors, and refreshes the service-worker cache.",
   "known_good_branch": "known-good/pre-release-2026-12-15",
   "known_good_commit": "549130ce6566ae2da1e5069a7b306108224522ec",
   "entry_points": [
