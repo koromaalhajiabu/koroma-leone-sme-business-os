@@ -174,6 +174,8 @@ This dated update supersedes older backup-retention and migration-replay notes a
 
 ### Security and tenant isolation
 
+- The 23 public tables flagged as RLS-enabled but having no client policy were individually checked for table-level grants. None grants SELECT, INSERT, UPDATE or DELETE to `anon` or `authenticated`; these are service-only/internal tables rather than directly exposed customer tables. The Security Advisor informational finding remains, and service-role/SECURITY DEFINER access still needs separate review. Evidence is retained as EV-018.
+
 - A live authenticated two-account test passed for business and product reads. Each temporary identity saw exactly its own test business and product; neither could read the other identity's rows. All temporary users, approvals, workspaces and products were removed. This is retained as EV-013 in STANDARDS_EVIDENCE_REGISTER.md. Scope is business and product read isolation; it does not prove every table's write-path isolation.
 - Row Level Security is enabled on all audited public tables. Other Security Advisor findings remain open for item-by-item review: 13 SECURITY DEFINER functions callable by anon, 187 callable by authenticated users, 23 RLS-enabled tables with no client policy, and the pg_net extension in public. These counts are not proof that every listed object is vulnerable; some are intentionally service-role-only or publicly callable with application-level validation.
 - Leaked/breached-password protection remains unavailable on the current Supabase Free plan. Do not claim that this feature is enabled.
