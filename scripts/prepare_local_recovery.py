@@ -124,6 +124,10 @@ ALTER TABLE auth.users
   ADD COLUMN IF NOT EXISTS is_anonymous boolean NOT NULL DEFAULT false;
 """,
         """
+ALTER TABLE IF EXISTS auth.audit_log_entries
+  ADD COLUMN IF NOT EXISTS ip_address varchar(255) NOT NULL DEFAULT '';
+""",
+        """
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
 AS $fn$
