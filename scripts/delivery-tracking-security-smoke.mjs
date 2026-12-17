@@ -11,7 +11,7 @@ const privateNote = 'PRIVATE-EVENT-NOTE-MUST-NOT-RENDER';
 const payload = {
   status: 'success',
   tracking: {
-    order_number: 'SECURITY-QA',
+    order_number: 'SECURITY-QA ' + xssPayload,
     delivery_status: 'in_transit',
     tracking_code: 'QA-TRACKING-CODE',
     rider_assigned: true,
@@ -19,7 +19,7 @@ const payload = {
     rider_name: privateRider,
     rider_phone: privatePhone,
     events: [{
-      status: 'delivered ' + xssPayload,
+      status: 'delivered',
       at: '2026-11-25T12:00:00Z',
       note: privateNote
     }]
@@ -51,7 +51,7 @@ try {
       executed: window.__trackingXss,
       injectedElements: document.querySelectorAll('#result img, #result svg, #result script').length,
       literalXssPayloadRenderedAsText: rendered.includes('<svg onload=window.__trackingXss=true>'),
-      orderRendered: document.querySelector('#result h2')?.textContent === 'Order SECURITY-QA',
+      orderRendered: document.querySelector('#result h2')?.textContent === 'Order SECURITY-QA <svg onload=window.__trackingXss=true>',
       riderAssignmentRendered: rendered.includes('A delivery rider has been assigned.'),
       privateAddressRendered: rendered.includes('PRIVATE-ADDRESS-MUST-NOT-RENDER'),
       privateRiderRendered: rendered.includes('PRIVATE-RIDER-NAME-MUST-NOT-RENDER'),
