@@ -132,6 +132,14 @@ The most recent local recovery drill, run [#168](https://github.com/koromaalhaji
 
 The separate project-to-project recovery workflow still requires a successful `roles.sql`, `schema.sql` and `data.sql` export and a new empty Supabase recovery project with its own database URI, API URL and service-role key. Never use the production project or another workspace containing records that must be preserved.
 
+
+## Latest recovery-drill status — 17 December 2026
+
+- Backup run #226 completed successfully: PostgreSQL password authentication, roles/schema/data export, package validation, encryption/re-open verification and encrypted artifact upload all passed.
+- Local recovery drill #175 authenticated/decrypted/validated the package and prepared the disposable Supabase schema, then failed at `data.sql:55` because the disposable local `auth.audit_log_entries` table did not contain the production `ip_address` column.
+- The bootstrap now adds `auth.audit_log_entries.ip_address varchar NOT NULL DEFAULT ''` when it is missing. The change is merged to main.
+- Backup #228 was triggered after this fix and will be followed by the automated recovery drill. Keep disaster recovery marked OPEN until that drill passes the restored row count, RLS/policy/index and foreign-key checks.
+
 ## Free local PostgreSQL recovery drill
 
 The workflow `.github/workflows/supabase-local-recovery-drill.yml` runs automatically after successful off-site backup runs and can also be started manually with a selected successful backup run ID. It uses a disposable Supabase PostgreSQL 17 container within GitHub Actions. It does not create a Supabase project, incur a new Supabase project charge, or connect to the production database.
