@@ -8,7 +8,7 @@ Current implementation checkpoint:
 - 14-day one-time Professional trial, enforced in database provisioning and approval routines.
 - Customer Self-Service Centre for workspace profile maintenance, owner/admin team access, subscription status, invoice history and payment evidence.
 - Manual payment verification remains the activation control; a submitted reference or receipt never activates a subscription by itself.
-- Team access is limited to existing email-confirmed accounts, protected by role checks, seat limits and business audit events.
+- Team access is limited to existing email-confirmed accounts, protected by role checks, seat limits and business audit events. Only the workspace owner can grant or change another administrator's access.
 - Printable subscription invoices and time-limited signed links to private payment receipts.
 - The SLFA League App and its separate Supabase database remain independent and are not part of this SME OS milestone.
 
