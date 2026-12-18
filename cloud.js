@@ -2260,7 +2260,7 @@
     const subscriptionNotice = subscriptionError
       ? 'Check Plans & Billing to confirm the subscription status.'
       : subscription?.status === 'trial'
-        ? 'Your one-time 7-day Professional trial has started.'
+        ? 'Your one-time 14-day Professional trial has started.'
         : 'This account has already used its free trial. Open Plans & Billing and request an invoice to activate this additional workspace.';
     say('Business workspace created. ' + setup.modules.length + ' industry modules activated. ' + subscriptionNotice);
   }
