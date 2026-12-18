@@ -78,6 +78,42 @@
   `;
   document.head.appendChild(style);
 
+  const commercialStyle=document.createElement('style');
+  commercialStyle.textContent=[
+    '#wlCommercialOperations{margin-top:18px}',
+    '#wlCommercialOperations .klt-commercial-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}',
+    '#wlCommercialOperations .klt-commercial-head h3{margin:0;color:#17243a;font-size:18px}',
+    '#wlCommercialOperations .klt-commercial-head p{margin:4px 0 0;color:#66758a;font-size:11px}',
+    '#wlCommercialOperations .klt-commercial-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}',
+    '#wlCommercialOperations .klt-commercial-metric{padding:12px;border:1px solid #e5ebf2;border-radius:12px;background:#f7f9fc;min-width:0}',
+    '#wlCommercialOperations .klt-commercial-metric small{display:block;color:#718096;font-size:10px}',
+    '#wlCommercialOperations .klt-commercial-metric strong{display:block;margin-top:5px;color:#17243a;font-size:19px;overflow-wrap:anywhere}',
+    '#wlCommercialOperations .klt-commercial-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:12px;margin-top:12px}',
+    '#wlCommercialOperations .klt-commercial-card{min-width:0;padding:15px;border:1px solid #e3e9f0;border-radius:14px;background:#fff}',
+    '#wlCommercialOperations .klt-commercial-card h4{margin:0 0 10px;color:#1b2b41;font-size:13px}',
+    '#wlCommercialOperations .klt-commercial-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+    '#wlCommercialOperations .klt-commercial-form label{display:grid;gap:4px;color:#637188;font-size:10px;font-weight:750;min-width:0}',
+    '#wlCommercialOperations .klt-commercial-form label.full{grid-column:1/-1}',
+    '#wlCommercialOperations .klt-commercial-form input,#wlCommercialOperations .klt-commercial-form select,#wlCommercialOperations .klt-commercial-form textarea{width:100%;min-width:0;padding:9px 10px;border:1px solid #dce4ed;border-radius:8px;background:#fff;color:#26374d;font:inherit;font-size:11px;box-sizing:border-box}',
+    '#wlCommercialOperations .klt-commercial-form textarea{min-height:64px;resize:vertical}',
+    '#wlCommercialOperations .klt-commercial-form button{grid-column:1/-1}',
+    '#wlCommercialOperations .klt-commercial-list{display:grid;gap:9px}',
+    '#wlCommercialOperations .klt-commercial-row{padding:11px 0;border-top:1px solid #e9eef4;display:grid;gap:7px}',
+    '#wlCommercialOperations .klt-commercial-row:first-child{border-top:0}',
+    '#wlCommercialOperations .klt-commercial-row-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}',
+    '#wlCommercialOperations .klt-commercial-row-head strong{display:block;color:#1d2d43;font-size:12px;overflow-wrap:anywhere}',
+    '#wlCommercialOperations .klt-commercial-row small{display:block;color:#758397;font-size:10px;line-height:1.5;overflow-wrap:anywhere}',
+    '#wlCommercialOperations .klt-commercial-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
+    '#wlCommercialOperations .klt-commercial-actions .btn{font-size:10px;padding:7px 9px}',
+    '#wlCommercialOperations .klt-commercial-empty{padding:12px;border:1px dashed #d4dee9;border-radius:10px;color:#718096;font-size:11px}',
+    '#wlCommercialOperations .klt-commercial-note{padding:10px 12px;border-radius:9px;background:#f7f9fc;color:#637188;font-size:10px;line-height:1.55;margin:9px 0}',
+    '#wlCommercialOperations table{width:100%;border-collapse:collapse;font-size:11px;display:block;overflow:auto}',
+    '#wlCommercialOperations th,#wlCommercialOperations td{padding:9px 8px;border-bottom:1px solid #e9eef4;text-align:left;vertical-align:top;white-space:nowrap}',
+    '@media(max-width:900px){#wlCommercialOperations .klt-commercial-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#wlCommercialOperations .klt-commercial-grid{grid-template-columns:1fr}}',
+    '@media(max-width:560px){#wlCommercialOperations .klt-commercial-form{grid-template-columns:1fr}#wlCommercialOperations .klt-commercial-form label.full{grid-column:auto}#wlCommercialOperations .klt-commercial-form button{grid-column:auto}#wlCommercialOperations .klt-commercial-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}'
+  ].join('');
+  document.head.appendChild(commercialStyle);
+
   function client() { return window.whiteLionCloud?.getClient?.() || null; }
   function business() { return window.whiteLionCloud?.getActiveBusiness?.() || null; }
   function toast(message) { if (typeof window.toast === 'function') window.toast(message); else alert(message); }
@@ -332,6 +368,239 @@
       }catch(_){status.textContent="Save failed. No confirmation was received.";button.disabled=false;button.textContent="Save payment settings";}
     });
   }
+
+  async function renderKltCommercialOperations(sb) {
+    const host=document.getElementById('wlCommercialOperations');
+    if(!host)return;
+    host.innerHTML='<div class="panel"><p class="panel-sub">Loading the private commercial register…</p></div>';
+
+    const results=await Promise.all([
+      sb.rpc('get_platform_commercial_register'),
+      sb.from('website_sales_orders').select('id,order_number,customer_name,organisation,customer_email,customer_phone,product_code,product_name,amount_due,amount_paid,currency_code,payment_status,order_status,due_at,created_at').order('created_at',{ascending:false}).limit(150),
+      sb.from('website_sales_payments').select('id,order_id,provider,payer_name,payer_phone,transaction_reference,amount,currency_code,status,review_notes,submitted_at,reviewed_at').order('submitted_at',{ascending:false}).limit(200),
+      sb.from('website_enquiries').select('id,full_name,organisation,email,phone,interest,status,created_at').order('created_at',{ascending:false}).limit(100)
+    ]);
+    const registerResult=results[0],ordersResult=results[1],paymentsResult=results[2],enquiriesResult=results[3];
+    if(registerResult.error){
+      host.innerHTML='<div class="panel"><h3>Commercial register unavailable</h3><p class="panel-sub">'+esc(registerResult.error.message)+'</p></div>';
+      return;
+    }
+    const register=registerResult.data||{};
+    const orders=Array.isArray(ordersResult.data)?ordersResult.data:[];
+    const payments=Array.isArray(paymentsResult.data)?paymentsResult.data:[];
+    const enquiries=Array.isArray(enquiriesResult.data)?enquiriesResult.data:[];
+    const subscriptions=Array.isArray(register.subscriptions)?register.subscriptions:[];
+    const academy=Array.isArray(register.academy_enrollments)?register.academy_enrollments:[];
+    const licences=Array.isArray(register.slfa_licenses)?register.slfa_licenses:[];
+    const pending=payments.filter(x=>x.status==='pending');
+    const paidSle=payments.filter(x=>x.status==='verified'&&x.currency_code==='SLE').reduce((n,x)=>n+Number(x.amount||0),0);
+    const paidUsd=payments.filter(x=>x.status==='verified'&&x.currency_code==='USD').reduce((n,x)=>n+Number(x.amount||0),0);
+    const partlyPaid=orders.filter(x=>x.payment_status==='partially_paid').length;
+    const expiredSubs=subscriptions.filter(x=>x.status==='expired'||(x.current_period_end&&new Date(x.current_period_end).getTime()<Date.now()&&x.status!=='active')).length;
+    const academyPending=academy.filter(x=>x.payment_status==='submitted'&&x.enrollment_status==='pending').length;
+    const activeLicences=licences.filter(x=>x.status==='active'&&(!x.valid_until||new Date(x.valid_until+'T23:59:59Z').getTime()>=Date.now())).length;
+    const dateText=value=>{if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?'—':d.toLocaleDateString();};
+    const options=(values,current)=>values.map(s=>'<option value="'+esc(s)+'" '+(s===current?'selected':'')+'>'+esc(s.replaceAll('_',' '))+'</option>').join('');
+    const orderIndex=new Map(orders.map(x=>[x.id,x]));
+    const enquiryOptions=enquiries.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.full_name||'Enquiry')+' · '+esc(x.interest||x.status||'Website enquiry')+'</option>').join('');
+
+    const pendingHtml=pending.length?pending.map(p=>{
+      const o=orderIndex.get(p.order_id)||{};
+      return '<article class="wl-review-row"><div><b>'+esc(o.order_number||'Order')+' · '+esc(o.customer_name||'Customer')+'</b><small>'+esc(o.product_name||'Product')+' · '+esc(p.provider)+' · Ref: '+esc(p.transaction_reference)+'</small><small>'+money(p.amount,p.currency_code)+' · submitted '+esc(dateText(p.submitted_at))+' · '+esc(p.payer_name||'Payer not supplied')+'</small></div><div><button type="button" class="btn primary small" data-klt-review-sales-payment="'+esc(p.id)+'" data-approve="true">Verify</button> <button type="button" class="btn danger small" data-klt-review-sales-payment="'+esc(p.id)+'" data-approve="false">Reject</button></div></article>';
+    }).join(''):'<div class="empty">No one-off payment references are awaiting review.</div>';
+
+    const ordersHtml=orders.length?orders.map(o=>{
+      const balance=Math.max(0,Number(o.amount_due||0)-Number(o.amount_paid||0));
+      const orderPayments=payments.filter(p=>p.order_id===o.id);
+      const history=orderPayments.length?'<small>Payments: '+orderPayments.map(p=>esc(p.provider)+' '+esc(money(p.amount,p.currency_code))+' · '+esc(p.status)+' · '+esc(p.transaction_reference)).join(' | ')+'</small>':'<small>No payment reference recorded yet.</small>';
+      const statusOptions=options(['new','confirmed','in_progress','fulfilled','cancelled'],o.order_status);
+      return '<article class="klt-commercial-row" data-klt-sales-order="'+esc(o.id)+'">'
+        +'<div class="klt-commercial-row-head"><div><strong>'+esc(o.order_number)+' · '+esc(o.customer_name)+'</strong><small>'+esc(o.product_name)+' · '+esc(o.organisation||'Individual customer')+' · '+esc(o.customer_email||o.customer_phone||'No contact recorded')+'</small></div>'+statusPill(o.order_status)+'</div>'
+        +'<small>Due '+money(o.amount_due,o.currency_code)+' · Received '+money(o.amount_paid,o.currency_code)+' · Balance '+money(balance,o.currency_code)+' · Payment '+esc(o.payment_status)+' · Created '+esc(dateText(o.created_at))+'</small>'
+        +history
+        +'<details><summary>Record a payment / deposit</summary><form class="klt-commercial-form" data-klt-record-sales-payment="'+esc(o.id)+'" data-order-currency="'+esc(o.currency_code)+'" style="margin-top:9px">'
+        +'<label>Provider<select name="provider"><option>Orange Money</option><option>Afrimoney</option><option>Bank transfer</option><option>Cash</option><option>Other</option></select></label>'
+        +'<label>Amount received<input name="amount" type="number" min="0.01" step="0.01" max="'+esc(balance)+'" required></label>'
+        +'<label>Payer name<input name="payer_name" maxlength="160"></label><label>Payer phone<input name="payer_phone" maxlength="40"></label>'
+        +'<label class="full">Transaction reference *<input name="transaction_reference" minlength="3" maxlength="160" required></label>'
+        +'<label class="full">Receipt note<textarea name="receipt_note" maxlength="1000"></textarea></label>'
+        +'<button type="submit" class="btn primary">Record pending payment</button><small role="status" data-klt-payment-status></small></form></details>'
+        +'<div class="klt-commercial-actions"><select data-klt-order-status aria-label="Order status">'+statusOptions+'</select><button type="button" class="btn small" data-klt-save-order-status="'+esc(o.id)+'">Save order status</button></div>'
+        +'</article>';
+    }).join(''):'<div class="klt-commercial-empty">No website orders have been created yet. Add an order when a customer accepts a quotation or offer.</div>';
+
+    const subscriptionsHtml=subscriptions.length?subscriptions.map(s=>{
+      const end=s.current_period_end||s.trial_ends_at||s.grace_until;
+      const days=end?Math.ceil((new Date(end).getTime()-Date.now())/86400000):null;
+      const note=days===null?'No expiry recorded':days<0?Math.abs(days)+' day(s) overdue':days+' day(s) remaining';
+      return '<article class="klt-commercial-row"><div class="klt-commercial-row-head"><strong>'+esc(s.business_name||'Business workspace')+'</strong>'+statusPill(s.status)+'</div><small>'+esc(s.owner_email||'Owner email unavailable')+' · '+esc(s.plan_code||'No plan')+' · '+esc(s.currency_code||'')+'</small><small>Period ends '+esc(dateText(s.current_period_end))+' · Trial ends '+esc(dateText(s.trial_ends_at))+' · Grace until '+esc(dateText(s.grace_until))+'</small><small>'+esc(note)+'</small></article>';
+    }).join(''):'<div class="klt-commercial-empty">No customer subscriptions are currently listed.</div>';
+
+    const academyHtml=academy.length?academy.map(e=>{
+      const actions=e.payment_status==='submitted'&&e.enrollment_status==='pending'
+        ?'<div class="klt-commercial-actions"><button type="button" class="btn primary small" data-klt-academy-review="'+esc(e.id)+'" data-approve="true">Verify & activate course</button><button type="button" class="btn danger small" data-klt-academy-review="'+esc(e.id)+'" data-approve="false">Reject payment</button></div>':'';
+      return '<article class="klt-commercial-row"><div class="klt-commercial-row-head"><strong>'+esc(e.student_name)+' · '+esc(e.course_title)+'</strong>'+statusPill(e.payment_status)+'</div><small>'+esc(e.student_email)+' '+esc(e.student_phone||'')+' · Due '+money(e.amount_due,'SLE')+' · Paid '+money(e.amount_paid,'SLE')+'</small><small>'+esc(e.enrollment_status)+' · '+esc(e.payment_method||'No method')+' · Ref '+esc(e.payment_reference||'Not submitted')+' · Requested '+esc(dateText(e.requested_at))+'</small>'+actions+'</article>';
+    }).join(''):'<div class="klt-commercial-empty">No Academy enrolments have been recorded yet.</div>';
+
+    const licencesHtml=licences.length?'<div class="table-wrap"><table><thead><tr><th>Association / workspace</th><th>Package</th><th>Status</th><th>Valid until</th><th>Seats</th><th>Agreement</th><th>Manage</th></tr></thead><tbody>'+licences.map(l=>'<tr><td>'+esc(l.business_name)+'<small>'+esc(l.industry||'')+'</small></td><td>'+esc(l.package_name)+'</td><td>'+statusPill(l.status)+'</td><td>'+esc(dateText(l.valid_until))+'</td><td>'+Number(l.seat_limit||0)+'</td><td>'+esc(l.agreement_reference||'—')+'</td><td><button type="button" class="btn small" data-klt-manage-license="'+esc(l.business_id)+'">Manage</button></td></tr>').join('')+'</tbody></table></div>':'<div class="klt-commercial-empty">No SLFA Match Operations licences are currently recorded.</div>';
+
+    host.innerHTML='<section class="panel">'
+      +'<div class="klt-commercial-head"><div><h3>Commercial Operations Centre</h3><p>Private owner dashboard · Website orders · Mobile-money receipts · Subscriptions · Academy · Product licences</p></div><button type="button" class="btn small" id="kltCommercialRefresh">Refresh commercial records</button></div>'
+      +'<div class="klt-commercial-metrics">'
+      +'<div class="klt-commercial-metric"><small>Website orders</small><strong>'+orders.length+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Pending payment checks</small><strong>'+pending.length+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Part-paid orders</small><strong>'+partlyPaid+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Verified one-off receipts · SLE</small><strong>'+money(paidSle,'SLE')+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Verified one-off receipts · USD</small><strong>'+money(paidUsd,'USD')+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Customer subscriptions</small><strong>'+subscriptions.length+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Expired subscriptions</small><strong>'+expiredSubs+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Academy payments to review</small><strong>'+academyPending+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Active SLFA licences</small><strong>'+activeLicences+'</strong></div></div>'
+      +'<p class="wl-billing-note">Only verified transactions count as received revenue. Website one-off orders are separate from recurring SME OS subscriptions. Payment checks remain manual; this dashboard does not query Orange Money or Afrimoney in real time.</p>'
+      +'<div class="klt-commercial-grid">'
+      +'<section class="klt-commercial-card"><h4>Create a customer order / quotation</h4>'
+      +'<form id="kltCommercialOrderForm" class="klt-commercial-form">'
+      +'<label>Customer name *<input name="customer_name" required minlength="2" maxlength="160" placeholder="Customer or contact name"></label>'
+      +'<label>Product / service category *<select name="product_code" required><option value="sme_os_setup">SME Business OS setup</option><option value="digital_academy">Digital Academy</option><option value="security_service">Bug fixing / Security Desk</option><option value="custom_software">Custom software project</option><option value="digital_download">Digital download / toolkit</option><option value="other">Other service</option></select></label>'
+      +'<label class="full">Product or service name *<input name="product_name" required maxlength="180" placeholder="Example: SME Business OS — Starter setup"></label>'
+      +'<label>Amount due *<input name="amount_due" type="number" min="0.01" step="0.01" required></label>'
+      +'<label>Currency<select name="currency_code"><option value="SLE">SLE · Sierra Leone leones</option><option value="USD">USD · US dollars</option></select></label>'
+      +'<label>Email<input name="customer_email" type="email" maxlength="254"></label><label>Phone / WhatsApp<input name="customer_phone" maxlength="40"></label>'
+      +'<label>Organisation<input name="organisation" maxlength="160"></label>'
+      +'<label>Link to website enquiry<select name="enquiry_id"><option value="">No linked enquiry</option>'+enquiryOptions+'</select></label>'
+      +'<label>Payment / quotation due date<input name="due_at" type="date"></label>'
+      +'<label class="full">Description / scope<textarea name="description" maxlength="4000" placeholder="Agreed features, deliverables, setup or support details"></textarea></label>'
+      +'<label class="full">Private owner notes<textarea name="notes" maxlength="4000" placeholder="Internal notes, follow-up or agreement reference"></textarea></label>'
+      +'<button type="submit" class="btn primary">Create order</button><small class="full" id="kltCommercialOrderStatus" role="status"></small></form></section>'
+      +'<section class="klt-commercial-card"><h4>Pending one-off payment verification</h4>'+pendingHtml+'</section></div>'
+      +'<section class="klt-commercial-card" style="margin-top:12px"><h4>Website orders and payment history ('+orders.length+')</h4><div class="klt-commercial-list">'+ordersHtml+'</div></section>'
+      +'<div class="klt-commercial-grid"><section class="klt-commercial-card"><h4>SME Business OS subscriptions and expiry</h4><div class="klt-commercial-list">'+subscriptionsHtml+'</div></section>'
+      +'<section class="klt-commercial-card"><h4>Digital Academy enrolments and fee verification</h4><div class="klt-commercial-list">'+academyHtml+'</div><p class="klt-commercial-note">Academy activation follows manual transaction-reference verification.</p></section></div>'
+      +'<section class="klt-commercial-card" style="margin-top:12px"><h4>SLFA Match Operations product licences</h4>'+licencesHtml+'<p class="klt-commercial-note">Licence changes use the existing developer-only SLFA Match Operations licensing function.</p></section>';
+
+    const orderForm=host.querySelector('#kltCommercialOrderForm');
+    if(orderForm)orderForm.onsubmit=async event=>{
+      event.preventDefault();
+      const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('#kltCommercialOrderStatus');
+      const data=new FormData(form),due=String(data.get('due_at')||''),amount=Number(data.get('amount_due'));
+      if(!Number.isFinite(amount)||amount<=0){status.textContent='Enter a valid amount greater than zero.';return;}
+      button.disabled=true;status.textContent='Creating order securely…';
+      const {data:created,error}=await sb.rpc('create_website_sales_order',{
+        p_customer_name:String(data.get('customer_name')||'').trim(),
+        p_product_code:String(data.get('product_code')||''),
+        p_product_name:String(data.get('product_name')||'').trim(),
+        p_amount_due:amount,p_currency_code:String(data.get('currency_code')||'SLE'),
+        p_customer_email:String(data.get('customer_email')||'').trim()||null,
+        p_customer_phone:String(data.get('customer_phone')||'').trim()||null,
+        p_organisation:String(data.get('organisation')||'').trim()||null,
+        p_description:String(data.get('description')||'').trim(),
+        p_enquiry_id:String(data.get('enquiry_id')||'')||null,p_business_id:null,
+        p_due_at:due?new Date(due+'T23:59:00').toISOString():null,
+        p_notes:String(data.get('notes')||'').trim()
+      });
+      if(error){status.textContent='Order creation failed: '+error.message;button.disabled=false;return;}
+      toast('Order '+(created?.order_number||'')+' created.');
+      await renderKltCommercialOperations(sb);
+    };
+
+    host.querySelectorAll('[data-klt-record-sales-payment]').forEach(form=>form.onsubmit=async event=>{
+      event.preventDefault();
+      const data=new FormData(form),button=form.querySelector('button[type="submit"]'),status=form.querySelector('[data-klt-payment-status]');
+      const amount=Number(data.get('amount'));
+      if(!Number.isFinite(amount)||amount<=0){status.textContent='Enter a valid amount.';return;}
+      button.disabled=true;status.textContent='Saving payment reference…';
+      const {error}=await sb.rpc('record_website_sales_payment',{
+        p_order_id:form.dataset.kltRecordSalesPayment,p_provider:String(data.get('provider')||'Orange Money'),
+        p_transaction_reference:String(data.get('transaction_reference')||'').trim(),p_amount:amount,
+        p_currency_code:String(form.dataset.orderCurrency||'SLE'),
+        p_payer_name:String(data.get('payer_name')||'').trim(),
+        p_payer_phone:String(data.get('payer_phone')||'').trim(),
+        p_receipt_note:String(data.get('receipt_note')||'').trim()
+      });
+      if(error){status.textContent='Payment reference could not be saved: '+error.message;button.disabled=false;return;}
+      toast('Payment reference saved as pending verification.');
+      await renderKltCommercialOperations(sb);
+    });
+
+    host.querySelectorAll('[data-klt-review-sales-payment]').forEach(button=>button.onclick=async()=>{
+      const approve=button.dataset.approve==='true';
+      const notes=prompt(approve?'Optional payment verification note:':'Reason for rejecting this payment (required):','');
+      if(notes===null)return;if(!approve&&!notes.trim()){toast('A rejection reason is required.');return;}
+      button.disabled=true;
+      const {error}=await sb.rpc('review_website_sales_payment',{
+        p_payment_id:button.dataset.kltReviewSalesPayment,p_approve:approve,p_notes:notes
+      });
+      if(error){toast('Payment review failed: '+error.message);button.disabled=false;return;}
+      toast(approve?'Payment verified and order balance updated.':'Payment rejected.');
+      await renderKltCommercialOperations(sb);
+    });
+
+    host.querySelectorAll('[data-klt-save-order-status]').forEach(button=>button.onclick=async()=>{
+      const card=button.closest('[data-klt-sales-order]');
+      const status=card?.querySelector('[data-klt-order-status]')?.value;
+      if(!status)return;
+      const note=prompt('Optional order-status note:','');if(note===null)return;
+      button.disabled=true;
+      const {error}=await sb.rpc('set_website_sales_order_status',{
+        p_order_id:button.dataset.kltSaveOrderStatus,p_status:status,p_notes:note
+      });
+      if(error){toast('Order status was not changed: '+error.message);button.disabled=false;return;}
+      toast('Order status updated.');await renderKltCommercialOperations(sb);
+    });
+
+    host.querySelectorAll('[data-klt-academy-review]').forEach(button=>button.onclick=async()=>{
+      const approve=button.dataset.approve==='true';
+      const notes=prompt(approve?'Optional Academy payment verification note:':'Reason for returning the payment reference (required):','');
+      if(notes===null)return;if(!approve&&!notes.trim()){toast('A rejection reason is required.');return;}
+      button.disabled=true;
+      const {error}=await sb.rpc('review_academy_course_enrollment',{
+        p_enrollment_id:button.dataset.kltAcademyReview,p_approve:approve,p_notes:notes
+      });
+      if(error){toast('Academy review failed: '+error.message);button.disabled=false;return;}
+      toast(approve?'Academy payment verified; course access activated.':'Academy payment returned for correction.');
+      await renderKltCommercialOperations(sb);
+    });
+
+    host.querySelectorAll('[data-klt-manage-license]').forEach(button=>button.onclick=async()=>{
+      const licence=licences.find(x=>x.business_id===button.dataset.kltManageLicense);
+      if(!licence)return;
+      const status=prompt('Licence status: pending_activation, active, suspended or expired',licence.status);
+      if(status===null)return;
+      const starts=prompt('Licence start date (YYYY-MM-DD; blank means no start limit)',licence.starts_on||'');
+      if(starts===null)return;
+      const expiry=prompt('Licence expiry date (YYYY-MM-DD; blank means no expiry)',licence.valid_until||'');
+      if(expiry===null)return;
+      const pkg=prompt('Package name',licence.package_name||'Association Operations');
+      if(pkg===null)return;
+      const seats=Number(prompt('Seat limit (1–50000)',String(licence.seat_limit||250)));
+      if(!Number.isInteger(seats)||seats<1||seats>50000){toast('Enter a valid seat limit.');return;}
+      const agreement=prompt('Agreement reference',licence.agreement_reference||'');
+      if(agreement===null)return;
+      const notes=prompt('Licence notes',licence.notes||'');
+      if(notes===null)return;
+      button.disabled=true;
+      const {error}=await sb.rpc('slfa_match_ops_set_license',{
+        p_business_id:licence.business_id,p_status:status.trim().toLowerCase(),
+        p_starts_on:starts.trim()||null,p_valid_until:expiry.trim()||null,
+        p_package_name:pkg,p_seat_limit:seats,p_agreement_reference:agreement,p_notes:notes
+      });
+      if(error){toast('Licence update failed: '+error.message);button.disabled=false;return;}
+      toast('SLFA Match Operations licence updated.');
+      await renderKltCommercialOperations(sb);
+    });
+
+    const refresh=host.querySelector('#kltCommercialRefresh');
+    if(refresh)refresh.onclick=()=>renderKltCommercialOperations(sb);
+    const loadErrors=[
+      ordersResult.error?'Website orders: '+ordersResult.error.message:'',
+      paymentsResult.error?'Payment records: '+paymentsResult.error.message:'',
+      enquiriesResult.error?'Website enquiries: '+enquiriesResult.error.message:''
+    ].filter(Boolean);
+    if(loadErrors.length){
+      const note=document.createElement('p');note.className='klt-commercial-note';note.textContent=loadErrors.join(' · ');host.appendChild(note);
+    }
+  }
+
   async function renderDeveloperOverview(sb) {
     const host=document.getElementById('wlBillingDeveloper');if(!host)return;
     host.innerHTML='<div class="panel"><p class="panel-sub">Loading developer billing and customer workspace directory…</p></div>';
@@ -399,7 +668,8 @@
       <h3 style="margin:20px 0 5px">Pending payment verification</h3>
       ${pendingPayments.length?pendingPayments.map(p=>`<div class="wl-review-row"><div><b>${esc(p.business_name)}</b><small>${esc(p.invoice_number)} · ${esc(p.plan_code)} · ${esc(p.provider)} · Ref: ${esc(p.reference)}</small><small>${money(p.amount,p.currency_code)} · submitted ${new Date(p.submitted_at).toLocaleString()}</small><small>${p.receipt_url?'<a href="'+esc(p.receipt_url)+'" target="_blank" rel="noopener noreferrer">Open private payment receipt</a>':'No receipt link available for this submission'}</small></div><div><button class="btn primary small" data-review-payment="${esc(p.payment_id)}" data-approve="true">Verify & activate</button> <button class="btn danger small" data-review-payment="${esc(p.payment_id)}" data-approve="false">Reject</button></div></div>`).join(''):'<div class="empty">No payment references are awaiting verification.</div>'}
       <p class="panel-sub">Revenue totals include only verified customer payments. Koroma Leone's permanently exempt owner workspace is excluded. Payment-provider APIs are not connected; payment verification remains manual.</p>
-    </div>`;
+    </div>
+    <div id="wlCommercialOperations"></div>`;
     await renderDeveloperPaymentSettings(sb);
     const filterRows=()=>{
       const q=(document.getElementById('wlCustomerSearch')?.value||'').trim().toLowerCase();
@@ -428,6 +698,7 @@
       if(reviewError){toast('Review failed: '+reviewError.message);return}
       toast(approve?'Payment verified and subscription activated.':'Payment rejected.');await render();
     });
+    await renderKltCommercialOperations(sb);
   }
 
   document.addEventListener('click',event=>{
