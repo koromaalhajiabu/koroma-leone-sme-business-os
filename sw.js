@@ -1,5 +1,5 @@
 /* Koroma Leone SME OS — network-first application updates with offline fallback. */
-const CACHE_NAME='koroma-leone-sme-v573';
+const CACHE_NAME='koroma-leone-sme-v574';
 const APP_SHELL=[
   './',
   './index.html','./academy.html','./academy.js?v=7','./academy-admin.html','./academy-admin.js?v=8',
@@ -13,7 +13,7 @@ const APP_SHELL=[
   './klt-visual-2027.css?v=2',
   './education-hub.css?v=1',
   './install.html',
-  './pwa-update.js?v=2',
+  './pwa-update.js?v=3',
   './release.json',
   './release-dashboard.html',
   './login-premium.css?v=3',
@@ -87,7 +87,7 @@ const APP_SHELL=[
   './football-clubs.html',
   './football-player-marketplace.html',
   './football-player-network.js?v=1',
-  './billing.js?v=15',
+  './billing.js?v=16',
   './subscription-notifications.js?v=4',
   './executive-intelligence.js?v=2',
   './supplier-intelligence.js?v=1',
@@ -119,7 +119,8 @@ self.addEventListener('install', event => {
         if (response && response.ok) await cache.put(path, response);
       } catch (_) {}
     }));
-    // First-install activation is coordinated by pwa-update.js; existing users approve updates.
+    // Activate newly installed releases automatically once the full shell cache pass completes.
+    self.skipWaiting();
   })());
 });
 
