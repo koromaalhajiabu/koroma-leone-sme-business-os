@@ -1,13 +1,13 @@
 {
   "platform": "koroma-leone-sme-business-os",
   "display_name": "Koroma Leone Tech SME Business OS",
-  "release_version": "2026.12.17.3",
-  "release_date": "2026-12-17",
+  "release_version": "2026.12.18.1",
+  "release_date": "2026-12-18",
   "release_channel": "main",
   "release_status": "tracked",
-  "service_worker": "koroma-leone-sme-v573",
-  "update_policy": "user-approved",
-  "release_notes": "Fixes permanent account deletion: deploys the correctly named process-account-deletions Edge Function, enforces developer and target-account safety checks, improves actionable frontend errors, and refreshes the service-worker cache.",
+  "service_worker": "koroma-leone-sme-v574",
+  "update_policy": "automatic_on_detection",
+  "release_notes": "Fixes permanent account deletion: deploys the correctly named process-account-deletions Edge Function, enforces developer and target-account safety checks, improves actionable frontend errors, and refreshes the service-worker cache. Adds the private owner-only Commercial Operations Centre for website orders and payment verification, plus unified subscription-expiry, Digital Academy payment-review and SLFA Match Operations licence visibility. New app releases activate automatically after the updated app shell is cached.",
   "known_good_branch": "known-good/pre-release-2026-12-15",
   "known_good_commit": "549130ce6566ae2da1e5069a7b306108224522ec",
   "entry_points": [
@@ -48,6 +48,6 @@
       192,
       512
     ],
-    "update_prompt": "Save work, then apply update or postpone."
+    "update_prompt": "automatic_on_update_detection"
   }
 }
