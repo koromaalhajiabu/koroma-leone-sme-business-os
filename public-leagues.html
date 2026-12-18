@@ -99,7 +99,7 @@ load();
  });
  if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
-   navigator.serviceWorker.register('./sw.js?v=570',{scope:'./',updateViaCache:'none'}).catch(()=>showInstallHelp());
+   navigator.serviceWorker.register('./sw.js?v=571',{scope:'./',updateViaCache:'none'}).catch(()=>showInstallHelp());
   });
  }
 })();
