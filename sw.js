@@ -119,8 +119,7 @@ self.addEventListener('install', event => {
         if (response && response.ok) await cache.put(path, response);
       } catch (_) {}
     }));
-    // Activate newly installed releases automatically once the full shell cache pass completes.
-    self.skipWaiting();
+    // pwa-update.js automatically sends KLT_SKIP_WAITING after this full shell cache pass completes.
   })());
 });
 
