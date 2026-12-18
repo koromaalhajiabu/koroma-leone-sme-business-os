@@ -1,3 +1,21 @@
+# Official development milestone
+
+**KLT Commercial Launch 2.0 — Build, Sell, Manage and Scale**
+
+This is the active commercialisation milestone for the Koroma Leone Tech SME Business OS. Its purpose is to turn the existing SME OS into a customer-ready, supportable subscription product without merging the separately operated SLFA League App.
+
+Current implementation checkpoint:
+- 14-day one-time Professional trial, enforced in database provisioning and approval routines.
+- Customer Self-Service Centre for workspace profile maintenance, owner/admin team access, subscription status, invoice history and payment evidence.
+- Manual payment verification remains the activation control; a submitted reference or receipt never activates a subscription by itself.
+- Team access is limited to existing email-confirmed accounts, protected by role checks, seat limits and business audit events.
+- Printable subscription invoices and time-limited signed links to private payment receipts.
+- The SLFA League App and its separate Supabase database remain independent and are not part of this SME OS milestone.
+
+The milestone remains in progress. Future acceptance work includes live customer onboarding tests, end-to-end payment verification tests, subscription-renewal messaging, a customer support service-level workflow, and operational revenue/retention reporting. See `COMMERCIAL_LAUNCH_2_0.md` for the milestone scope and acceptance criteria.
+
+---
+
 # Koroma Leone Tech Business Operating System
 
 A multi-industry SME operations platform by Koroma Leone Tech. The frontend is deployed as a static Progressive Web App through GitHub Pages; Supabase provides authentication, cloud data and tenant security.
