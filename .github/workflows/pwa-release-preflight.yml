@@ -56,7 +56,7 @@ jobs:
           if (!deletionFunction.includes('platform_developer_emails') || !deletionFunction.includes('scheduled_for') || !deletionFunction.includes('auth.admin.deleteUser')) errors.push('Permanent deletion function is missing developer, eligibility or Auth deletion guards.');
           if (deletionFunction.includes('withSupabase') || deletionFunction.includes('console.info("server started")')) errors.push('Permanent deletion function contains an unrelated generated starter template.');
           if (deletionFunction.includes('Access-Control-Allow-Origin: *')) errors.push('Permanent deletion function must not use wildcard CORS.');
-          if (!mainHtml.includes('cloud.js?v=104')) errors.push('The developer deletion UI asset version is not refreshed.');
+          if (!mainHtml.includes('cloud.js?v=105')) errors.push('The developer deletion UI asset version is not refreshed.');
 
           if (cache !== release.service_worker) errors.push('release.json service_worker does not match sw.js.');
           if (!sw.includes('KLT_SKIP_WAITING')) errors.push('Service worker is missing the explicit user-approval message handler.');
