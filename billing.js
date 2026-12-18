@@ -80,6 +80,28 @@
 
   const commercialStyle=document.createElement('style');
   commercialStyle.textContent=[
+    '#wlCustomerCentre{margin:0 0 18px;padding:17px;border:1px solid #dfe7ef;border-radius:15px;background:#fff}',
+    '#wlCustomerCentre .klt-cc-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:13px}',
+    '#wlCustomerCentre .klt-cc-head h2{font-size:18px;margin:0;color:#17243a}',
+    '#wlCustomerCentre .klt-cc-head p{font-size:11px;line-height:1.6;margin:4px 0 0;color:#65738a}',
+    '#wlCustomerCentre .klt-cc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}',
+    '#wlCustomerCentre .klt-cc-card{border:1px solid #e5ebf2;border-radius:12px;padding:13px;min-width:0}',
+    '#wlCustomerCentre .klt-cc-card h3{font-size:13px;color:#1b2b41;margin:0 0 8px}',
+    '#wlCustomerCentre .klt-cc-card p{font-size:10px;line-height:1.55;color:#6c7a8e}',
+    '#wlCustomerCentre .klt-cc-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+    '#wlCustomerCentre .klt-cc-form label{display:grid;gap:4px;color:#66758a;font-size:10px;font-weight:750;min-width:0}',
+    '#wlCustomerCentre .klt-cc-form label.full{grid-column:1/-1}',
+    '#wlCustomerCentre .klt-cc-form input,#wlCustomerCentre .klt-cc-form select{box-sizing:border-box;width:100%;min-width:0;padding:9px 10px;border:1px solid #dce4ed;border-radius:8px;background:#fff;color:#26374d;font:inherit;font-size:11px}',
+    '#wlCustomerCentre .klt-cc-form button{grid-column:1/-1}',
+    '#wlCustomerCentre .klt-cc-team{display:grid;gap:7px;margin:9px 0}',
+    '#wlCustomerCentre .klt-cc-member{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #eef1f5}',
+    '#wlCustomerCentre .klt-cc-member:first-child{border-top:0}',
+    '#wlCustomerCentre .klt-cc-member strong{display:block;font-size:11px;color:#26374d;overflow-wrap:anywhere}',
+    '#wlCustomerCentre .klt-cc-member small{display:block;color:#778397;font-size:10px;margin-top:2px}',
+    '#wlCustomerCentre .klt-cc-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:9px}',
+    '#wlCustomerCentre .klt-cc-note{padding:9px 10px;border-radius:8px;background:#f5f8fb;color:#65738a;font-size:10px;line-height:1.55;margin-top:8px}',
+    '@media(max-width:720px){#wlCustomerCentre .klt-cc-grid{grid-template-columns:1fr}}',
+    '@media(max-width:560px){#wlCustomerCentre .klt-cc-form{grid-template-columns:1fr}#wlCustomerCentre .klt-cc-form label.full{grid-column:auto}#wlCustomerCentre .klt-cc-form button{grid-column:auto}#wlCustomerCentre .klt-cc-member{align-items:flex-start;flex-direction:column}}',
     '#wlCommercialOperations{margin-top:18px}',
     '#wlCommercialOperations .klt-commercial-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}',
     '#wlCommercialOperations .klt-commercial-head h3{margin:0;color:#17243a;font-size:18px}',
@@ -127,9 +149,107 @@
       button.classList.toggle('active',active);
       if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     });
-    const crumb=document.getElementById('crumb'); if(crumb)crumb.textContent='Plans & Billing';
+    const billingNav=document.querySelector('[data-page="billing"]');if(billingNav)billingNav.innerHTML='<span class="ico">＄</span>Customer Centre';
+    const crumb=document.getElementById('crumb'); if(crumb)crumb.textContent='Customer Centre';
     document.getElementById('sidebar')?.classList.remove('open');
   }
+  function renderCustomerCentreMarkup(active, canManageWorkspace, teamMembers, teamError) {
+    const profile=active||{}, team=Array.isArray(teamMembers)?teamMembers:[];
+    const memberRows=teamError
+      ? '<div class="klt-cc-note">Team access could not be loaded: '+esc(teamError.message||teamError)+'</div>'
+      : team.length ? team.map(member=>{
+          const owner=String(member.role||'').toLowerCase()==='owner';
+          const label=member.full_name||member.email||'Registered account';
+          const action=canManageWorkspace&&!owner
+            ? '<button class="btn small '+(member.is_active?'danger':'primary')+'" type="button" data-klt-team-toggle data-email="'+esc(member.email||'')+'" data-role="'+esc(member.role||'viewer')+'" data-active="'+(member.is_active?'true':'false')+'">'+(member.is_active?'Deactivate':'Reactivate')+'</button>'
+            : '';
+          return '<div class="klt-cc-member"><div><strong>'+esc(label)+'</strong><small>'+esc(member.email||'Email unavailable')+' · '+esc(String(member.role||'viewer').replaceAll('_',' '))+' · '+(member.is_active?'Active':'Inactive')+'</small></div>'+action+'</div>';
+        }).join('') : '<div class="klt-cc-note">No team accounts are currently listed.</div>';
+    const profileForm=canManageWorkspace
+      ? '<form id="kltCustomerProfileForm" class="klt-cc-form">'
+        +'<label class="full">Business / organisation name<input name="name" required minlength="2" maxlength="160" value="'+esc(profile.name||'')+'"></label>'
+        +'<label>Contact email<input name="contact_email" type="email" maxlength="254" value="'+esc(profile.contact_email||'')+'"></label>'
+        +'<label>Phone / WhatsApp<input name="contact_phone" type="tel" maxlength="40" value="'+esc(profile.contact_phone||'')+'"></label>'
+        +'<label class="full">Business address<input name="address" maxlength="300" value="'+esc(profile.address||'')+'"></label>'
+        +'<label class="full">Website<input name="website" type="url" maxlength="240" placeholder="https://example.com" value="'+esc(profile.website||'')+'"></label>'
+        +'<button type="submit" class="btn primary">Save workspace profile</button><small class="full" id="kltCustomerProfileStatus" role="status"></small></form>'
+      : '<div class="klt-cc-note">Workspace contact details are read-only for your role. Ask the workspace owner or an administrator to update them.</div>';
+    const teamControls=canManageWorkspace
+      ? '<form id="kltCustomerTeamForm" class="klt-cc-form">'
+        +'<label class="full">Existing Koroma Leone account email<input name="email" type="email" required maxlength="254" placeholder="staff@example.com"></label>'
+        +'<label>Workspace role<select name="role"><option value="viewer">Viewer</option><option value="cashier">Cashier</option><option value="storekeeper">Storekeeper</option><option value="accountant">Accountant</option><option value="manager">Manager</option><option value="admin">Administrator</option></select></label>'
+        +'<label>Access<select name="is_active"><option value="true">Active</option><option value="false">Inactive</option></select></label>'
+        +'<button type="submit" class="btn primary">Add / update team access</button><small class="full" id="kltCustomerTeamStatus" role="status"></small></form>'
+      : '<div class="klt-cc-note">Team access management is restricted to active workspace owners and administrators.</div>';
+    return '<section id="wlCustomerCentre">'
+      +'<div class="klt-cc-head"><div><h2>Customer Self-Service Centre</h2><p>Manage your workspace profile, staff access, subscription, invoices and payment records. Official milestone: <strong>KLT Commercial Launch 2.0 — Build, Sell, Manage and Scale.</strong></p></div><span class="wl-billing-status active">Customer workspace</span></div>'
+      +'<div class="klt-cc-grid">'
+      +'<section class="klt-cc-card"><h3>Business profile</h3><p>Keep the official workspace contact details current. Login credentials are not changed here.</p>'+profileForm+'</section>'
+      +'<section class="klt-cc-card"><h3>Team and access</h3><p>Only already registered, email-confirmed Koroma Leone accounts can be added. This does not create a new login or change the workspace owner.</p><div class="klt-cc-team">'+memberRows+'</div>'+teamControls+'</section>'
+      +'</div><div class="klt-cc-actions"><button class="btn small" type="button" id="kltCustomerOpenSettings">Open business settings</button><a class="btn small" href="./customer-support/index.html">Help &amp; Support</a></div>'
+      +'<div class="klt-cc-note">Team seats are enforced against the active subscription plan. Adding a team member may be blocked when your plan limit is reached or the subscription is inactive. Every access change is recorded in the business audit log.</div></section>';
+  }
+
+  function printSubscriptionInvoice(invoice, businessRecord) {
+    const popup=window.open('', '_blank');
+    if(!popup){toast('Allow pop-ups for this site to print or save the invoice as PDF.');return;}
+    const businessName=esc(businessRecord?.name||'Koroma Leone Tech customer');
+    const invoiceNo=esc(invoice.invoice_number||'Subscription invoice');
+    const due=invoice.due_at?new Date(invoice.due_at).toLocaleDateString():'—';
+    const status=String(invoice.status||'pending').replaceAll('_',' ');
+    const html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+invoiceNo+'</title><style>body{font:14px/1.5 Arial,sans-serif;color:#17243a;margin:32px}header{border-bottom:3px solid #087a43;padding-bottom:14px;margin-bottom:22px}h1{font-size:25px;margin:0}small{color:#65738a}.row{display:flex;justify-content:space-between;gap:20px;border-bottom:1px solid #e5eaf0;padding:12px 0}.total{font-size:22px;font-weight:800}.foot{margin-top:30px;color:#65738a;font-size:11px}@media print{button{display:none}body{margin:16mm}}</style></head><body><header><h1>Koroma Leone Tech</h1><small>SME Business OS subscription invoice</small></header><h2>'+invoiceNo+'</h2><p><strong>Bill to:</strong> '+businessName+'</p><div class="row"><span>Plan</span><strong>'+esc(invoice.plan_code||'')+'</strong></div><div class="row"><span>Billing cycle</span><strong>'+esc(invoice.billing_cycle||'')+'</strong></div><div class="row"><span>Invoice date</span><strong>'+esc(invoice.created_at?new Date(invoice.created_at).toLocaleDateString():'—')+'</strong></div><div class="row"><span>Due date</span><strong>'+esc(due)+'</strong></div><div class="row"><span>Status</span><strong>'+esc(status.toUpperCase())+'</strong></div><div class="row total"><span>Amount due</span><strong>'+esc(money(invoice.amount_due,invoice.currency_code))+'</strong></div><p class="foot">A submitted payment reference is not confirmation of receipt. Subscription access activates only after Koroma Leone Tech verifies the payment. This invoice is for the named business workspace only.</p><button onclick="window.print()">Print / Save as PDF</button></body></html>';
+    popup.document.open();popup.document.write(html);popup.document.close();popup.focus();
+    popup.onload=()=>popup.print();
+  }
+
+  function wireCustomerCentre(sb, active, invoices) {
+    const profileForm=document.getElementById('kltCustomerProfileForm');
+    if(profileForm)profileForm.onsubmit=async event=>{
+      event.preventDefault();
+      const form=event.currentTarget,data=new FormData(form),button=form.querySelector('button[type="submit"]');
+      const name=String(data.get('name')||'').trim(),email=String(data.get('contact_email')||'').trim();
+      const phone=String(data.get('contact_phone')||'').trim(),address=String(data.get('address')||'').trim();
+      const website=String(data.get('website')||'').trim(),status=form.querySelector('#kltCustomerProfileStatus');
+      if(name.length<2){status.textContent='Enter a business name with at least two characters.';return;}
+      if(website){try{const parsed=new URL(website);if(!['http:','https:'].includes(parsed.protocol))throw new Error('bad protocol');}catch(_){status.textContent='Enter a complete website URL beginning with https:// or http://.';return;}}
+      button.disabled=true;status.textContent='Saving workspace profile…';
+      const patch={name,contact_email:email||null,contact_phone:phone||null,address:address||null,website:website||null};
+      const {data:saved,error}=await sb.from('businesses').update(patch).eq('id',active.id).select('id,name,contact_email,contact_phone,address,website').maybeSingle();
+      if(error||!saved){status.textContent='Profile was not saved: '+(error?.message||'No updated workspace record was returned. Check that you are an owner or administrator.');button.disabled=false;return;}
+      Object.assign(active,saved);status.textContent='Workspace profile saved.';toast('Business profile updated.');button.disabled=false;
+    };
+    const teamForm=document.getElementById('kltCustomerTeamForm');
+    if(teamForm)teamForm.onsubmit=async event=>{
+      event.preventDefault();
+      const form=event.currentTarget,data=new FormData(form),button=form.querySelector('button[type="submit"]');
+      const status=form.querySelector('#kltCustomerTeamStatus');
+      button.disabled=true;status.textContent='Checking account and subscription seat limit…';
+      const {error}=await sb.rpc('manage_business_customer_team_member',{
+        p_business_id:active.id,p_email:String(data.get('email')||'').trim(),
+        p_role:String(data.get('role')||'viewer'),p_is_active:String(data.get('is_active')||'true')==='true'
+      });
+      if(error){status.textContent='Team access was not changed: '+error.message;button.disabled=false;return;}
+      toast('Team access updated and recorded.');await render();
+    };
+    document.querySelectorAll('[data-klt-team-toggle]').forEach(button=>button.onclick=async()=>{
+      const current=button.dataset.active==='true',next=!current;
+      if(!confirm((next?'Reactivate ':'Deactivate ')+button.dataset.email+' for this business workspace?'))return;
+      button.disabled=true;
+      const {error}=await sb.rpc('manage_business_customer_team_member',{
+        p_business_id:active.id,p_email:button.dataset.email,p_role:button.dataset.role||'viewer',p_is_active:next
+      });
+      if(error){toast('Team access was not changed: '+error.message);button.disabled=false;return;}
+      toast('Team access updated.');await render();
+    });
+    document.getElementById('kltCustomerOpenSettings')?.addEventListener('click',()=>{
+      document.querySelector('[data-page="settings"]')?.click();
+    });
+    document.querySelectorAll('[data-print-invoice]').forEach(button=>button.addEventListener('click',()=>{
+      const invoice=invoices.find(item=>item.id===button.dataset.printInvoice);
+      if(invoice)printSubscriptionInvoice(invoice,active);
+    }));
+  }
+
   function renderCataloguePreview(view, message) {
     const currency=selectedCurrency,cycle=selectedCycle;
     view.innerHTML=`
@@ -163,12 +283,13 @@
       const accessResult=await sb.rpc('get_business_subscription_access',{p_business_id:active.id});
       if(accessResult.error)throw accessResult.error;
       const access=accessResult.data||{};
+      const canManageWorkspace=['owner','admin'].includes(String(active.role||'').toLowerCase());
       const [planResult,subResult,invoiceResult,paymentSettingsResult,paymentHistoryResult]=await Promise.all([
         sb.from('subscription_plans').select('*').eq('is_active',true).order('display_order'),
         sb.from('business_subscriptions').select('*').eq('business_id',active.id).maybeSingle(),
         sb.from('subscription_invoices').select('*').eq('business_id',active.id).order('created_at',{ascending:false}).limit(12),
         sb.rpc('get_public_platform_payment_instructions'),
-        sb.from('subscription_payments').select('invoice_id,provider,payment_reference,amount,currency_code,status,review_notes,submitted_at,reviewed_at').eq('business_id',active.id).order('submitted_at',{ascending:false}).limit(20)
+        sb.from('subscription_payments').select('invoice_id,provider,payment_reference,amount,currency_code,status,review_notes,receipt_path,submitted_at,reviewed_at').eq('business_id',active.id).order('submitted_at',{ascending:false}).limit(20)
       ]);
       if(planResult.error)throw planResult.error;
       if(subResult.error)throw subResult.error;
@@ -178,6 +299,13 @@
       // applied yet, fall back to the defaults rather than blocking billing.
       const plans=planResult.data?.length?planResult.data:plansFallback;
       const sub=subResult.data, invoices=invoiceResult.data||[], paymentHistory=paymentHistoryResult.data||[];
+      const teamResult=canManageWorkspace ? await sb.rpc('get_business_customer_team',{p_business_id:active.id}) : {data:[],error:null};
+      const teamMembers=Array.isArray(teamResult.data)?teamResult.data:[];
+      const receiptUrls=new Map();
+      await Promise.all(paymentHistory.filter(p=>p.receipt_path).map(async paymentRow=>{
+        const {data,error}=await sb.storage.from('subscription-payment-proofs').createSignedUrl(paymentRow.receipt_path,300);
+        if(!error&&data?.signedUrl)receiptUrls.set(paymentRow.receipt_path,data.signedUrl);
+      }));
       const payment=mergePaymentSettings(paymentSettingsResult?.error?null:paymentSettingsResult?.data);
       const hasBankDetails=Boolean(payment.bank_account_number&&payment.bank_name);
       // The permanent owner exemption is recognized only for the designated
@@ -227,7 +355,7 @@
       const daysRemaining=accessUntil?Math.max(0,Math.ceil((accessUntil.getTime()-Date.now())/86400000)):null;
       const accessState=access.allowed===false?'Online access blocked':sub?.status==='grace_period'?'Online access allowed during grace':sub?.status==='trial'?'Free trial access active':sub?.status==='active'?'Paid subscription active':sub?.status==='pending_payment'?'Awaiting payment verification':access.status==='grandfathered'?'Existing workspace access preserved':'Check subscription status';
       view.innerHTML=`
-        <div class="wl-billing-hero"><h1>Plans & Billing</h1><p>Manage the Koroma Leone SME subscription for <b>${esc(active.name)}</b>. Select SLE or USD pricing and choose monthly or annual billing. Annual subscriptions are priced at ten monthly payments.</p></div>
+        <div class="wl-billing-hero"><h1>Customer Self-Service Centre</h1><p>Manage your Koroma Leone SME workspace, subscription and payment records for <b>${esc(active.name)}</b>. This is the customer workspace for KLT Commercial Launch 2.0 — Build, Sell, Manage and Scale.</p></div>\n        ${renderCustomerCentreMarkup(active,canManageWorkspace,teamMembers,teamResult?.error)}
         <div class="panel">
           <div class="panel-head"><div><h3>Current subscription</h3><div class="panel-sub">Subscription status and access period for this workspace</div></div>${sub?statusPill(sub.status):statusPill('not subscribed')}</div>
           ${sub?`<div class="report-cards"><div class="report-box"><small>Current plan</small><b>${esc(plans.find(p=>p.code===sub.plan_code)?.name||sub.plan_code)}</b></div><div class="report-box"><small>Billing currency / cycle</small><b>${esc(sub.currency_code)} · ${esc(sub.billing_cycle)}</b></div><div class="report-box"><small>${esc(accessLabel)}</small><b>${accessUntil?accessUntil.toLocaleDateString():'Awaiting activation'}</b></div></div>`:'<p class="panel-sub">No subscription is recorded for this workspace. Eligible accounts receive one 14-day Professional trial for their first business workspace; additional workspaces require a paid subscription.</p>'}
@@ -248,7 +376,7 @@
           <div class="wl-billing-controls"><label>Currency <select id="wlBillCurrency"><option value="SLE" ${currency==='SLE'?'selected':''}>SLE · Sierra Leone Leone</option><option value="USD" ${currency==='USD'?'selected':''}>USD · US Dollar</option></select></label><label>Billing period <select id="wlBillCycle"><option value="monthly" ${cycle==='monthly'?'selected':''}>Monthly</option><option value="annual" ${cycle==='annual'?'selected':''}>Annual · 2 months free</option></select></label></div>
           <div class="wl-plan-grid">${plans.map(p=>{
             const amount=currency==='SLE'?(cycle==='annual'?p.sle_annual:p.sle_monthly):(cycle==='annual'?p.usd_annual:p.usd_monthly);
-            return `<article class="wl-plan ${p.code==='professional'?'featured':''}"><h3>${esc(p.name)}</h3><p>${esc(p.description)}</p><div class="wl-plan-price">${money(amount,currency)} <small>/ ${cycle==='annual'?'year':'month'}</small></div><div class="panel-sub">${Number(p.max_users)} employees · ${Number(p.max_branches)} branch(es)</div><ul>${(Array.isArray(p.features)?p.features:[]).map(f=>'<li>'+esc(f)+'</li>').join('')}</ul><button class="btn ${p.code==='professional'?'gold':'primary'}" data-request-plan="${esc(p.code)}">Request invoice</button></article>`;
+            return `<article class="wl-plan ${p.code==='professional'?'featured':''}"><h3>${esc(p.name)}</h3><p>${esc(p.description)}</p><div class="wl-plan-price">${money(amount,currency)} <small>/ ${cycle==='annual'?'year':'month'}</small></div><div class="panel-sub">${Number(p.max_users)} employees · ${Number(p.max_branches)} branch(es)</div><ul>${(Array.isArray(p.features)?p.features:[]).map(f=>'<li>'+esc(f)+'</li>').join('')}</ul>${canManageWorkspace?'<button class="btn '+(p.code==='professional'?'gold':'primary')+'" data-request-plan="'+esc(p.code)+'">Request invoice</button>':'<button class="btn" type="button" disabled>Owner / admin only</button>'}</article>`;
           }).join('')}</div>
           <div class="wl-billing-note">${sub?.status==='trial'?'You are using the free Professional trial. '+trialDaysLeft+' day(s) remain. No payment is required during the trial.':sub?.status==='grace_period'?'You are in the seven-day renewal grace period. '+(daysRemaining??0)+' day(s) remain.':'A plan request creates an invoice only. Paid access is activated after Koroma Leone verifies the payment. Payment screenshots or references do not automatically activate subscriptions.'}</div>
         </div>
@@ -269,11 +397,12 @@
           <div class="wl-payment-warning"><strong>Important:</strong> Submit a reference only after you have completed the transfer. Do not send money without an invoice. A submitted reference is not proof of receipt, and it does not activate your subscription automatically.</div>
         </section>
         <div class="panel"><div class="panel-head"><div><h3>Invoices and payment records</h3><div class="panel-sub">Your workspace's subscription invoices, receipt evidence and payment review history</div></div></div>
-          ${invoices.length?invoices.map(inv=>{const paymentRows=paymentHistory.filter(p=>p.invoice_id===inv.id);return `<div class="panel" style="box-shadow:none;border:1px solid #e9edf3;margin:10px 0;padding:14px"><div class="panel-head"><div><b>${esc(inv.invoice_number)}</b><div class="panel-sub">${esc(inv.plan_code)} · ${esc(inv.billing_cycle)} · due ${new Date(inv.due_at).toLocaleDateString()}</div></div><div style="text-align:right"><b>${money(inv.amount_due,inv.currency_code)}</b><div>${statusPill(inv.status)}</div></div></div>${paymentRows.length?'<div class="wl-payment-history">'+paymentRows.map(p=>'<div><b>'+statusPill(p.status)+'</b> <span>'+esc(p.provider)+' · '+money(p.amount,p.currency_code)+'</span><small>Ref: '+esc(p.payment_reference)+' · submitted '+new Date(p.submitted_at).toLocaleString()+'</small>'+(p.review_notes?'<small>Review note: '+esc(p.review_notes)+'</small>':'')+'</div>').join('')+'</div>':''}${inv.status==='pending'?`<div class="wl-orange-money"><strong>Payment instructions</strong><br>1. Send <strong>${money(inv.amount_due,inv.currency_code)}</strong> to <strong>${esc(payment.mobile_money_number)}</strong> using ${esc(payment.mobile_money_network)}${hasBankDetails?`, or transfer it to ${esc(payment.bank_name)} account ${esc(payment.bank_account_number)} (${esc(payment.bank_account_name)})`:''}.<br>2. Enter the transaction reference and exact amount below.<br>3. Submit the reference. Koroma Leone will verify it manually before activating your subscription.</div><form class="wl-pay-form" data-pay-invoice="${esc(inv.id)}"><label>Payment method<select name="provider" required><option value="${esc(payment.mobile_money_network)}">${esc(payment.mobile_money_network)} · ${esc(payment.mobile_money_number)}</option><option>Afrimoney</option>${hasBankDetails?`<option value="Bank transfer">Bank transfer · ${esc(payment.bank_name)}</option>`:'<option>Bank transfer</option>'}<option>Cash / manual</option></select></label><label>Transaction reference<input name="reference" required minlength="3" placeholder="Enter transaction ID or bank slip reference"></label><label>Exact amount<input name="amount" required type="number" min="0.01" step="0.01" value="${esc(inv.amount_due)}"></label><label>Payment receipt<input name="receipt" required type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><small class="wl-receipt-hint">Attach a PDF or image receipt (maximum 8 MB).</small><button class="btn primary" type="submit">Submit payment evidence</button></form>`:inv.status==='awaiting_verification'?'<div class="wl-billing-note">Your payment reference and receipt have been submitted. The payment is awaiting manual verification. Your subscription is not active until the payment is approved.</div>':'<div class="panel-sub">This invoice is not currently payable.</div>'}</div>`;}).join(''):'<div class="empty">No subscription invoices have been created for this business.</div>'}
+          ${invoices.length?invoices.map(inv=>{const paymentRows=paymentHistory.filter(p=>p.invoice_id===inv.id);return `<div class="panel" style="box-shadow:none;border:1px solid #e9edf3;margin:10px 0;padding:14px"><div class="panel-head"><div><b>${esc(inv.invoice_number)}</b><div class="panel-sub">${esc(inv.plan_code)} · ${esc(inv.billing_cycle)} · due ${new Date(inv.due_at).toLocaleDateString()}</div></div><div style="text-align:right"><b>${money(inv.amount_due,inv.currency_code)}</b><div>${statusPill(inv.status)}</div><button class="btn small" type="button" data-print-invoice="${esc(inv.id)}">Print / Save PDF</button></div></div>${paymentRows.length?'<div class="wl-payment-history">'+paymentRows.map(p=>'<div><b>'+statusPill(p.status)+'</b> <span>'+esc(p.provider)+' · '+money(p.amount,p.currency_code)+'</span><small>Ref: '+esc(p.payment_reference)+' · submitted '+new Date(p.submitted_at).toLocaleString()+'</small>'+(receiptUrls.get(p.receipt_path)?'<small><a href="'+esc(receiptUrls.get(p.receipt_path))+'" target="_blank" rel="noopener noreferrer">Open private payment receipt (5-minute link)</a></small>':'')+(p.review_notes?'<small>Review note: '+esc(p.review_notes)+'</small>':'')+'</div>').join('')+'</div>':''}${inv.status==='pending'&&canManageWorkspace?`<div class="wl-orange-money"><strong>Payment instructions</strong><br>1. Send <strong>${money(inv.amount_due,inv.currency_code)}</strong> to <strong>${esc(payment.mobile_money_number)}</strong> using ${esc(payment.mobile_money_network)}${hasBankDetails?`, or transfer it to ${esc(payment.bank_name)} account ${esc(payment.bank_account_number)} (${esc(payment.bank_account_name)})`:''}.<br>2. Enter the transaction reference and exact amount below.<br>3. Submit the reference. Koroma Leone will verify it manually before activating your subscription.</div><form class="wl-pay-form" data-pay-invoice="${esc(inv.id)}"><label>Payment method<select name="provider" required><option value="${esc(payment.mobile_money_network)}">${esc(payment.mobile_money_network)} · ${esc(payment.mobile_money_number)}</option><option>Afrimoney</option>${hasBankDetails?`<option value="Bank transfer">Bank transfer · ${esc(payment.bank_name)}</option>`:'<option>Bank transfer</option>'}<option>Cash / manual</option></select></label><label>Transaction reference<input name="reference" required minlength="3" placeholder="Enter transaction ID or bank slip reference"></label><label>Exact amount<input name="amount" required type="number" min="0.01" step="0.01" value="${esc(inv.amount_due)}"></label><label>Payment receipt<input name="receipt" required type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><small class="wl-receipt-hint">Attach a PDF or image receipt (maximum 8 MB).</small><button class="btn primary" type="submit">Submit payment evidence</button></form>`:inv.status==='awaiting_verification'?'<div class="wl-billing-note">Your payment reference and receipt have been submitted. The payment is awaiting manual verification. Your subscription is not active until the payment is approved.</div>':'<div class="panel-sub">This invoice is not currently payable.</div>'}</div>`;}).join(''):'<div class="empty">No subscription invoices have been created for this business.</div>'}
         </div>
         <div id="wlBillingDeveloper"></div>`;
       document.getElementById('wlBillCurrency').onchange=e=>{selectedCurrency=e.target.value;render()};
       document.getElementById('wlBillCycle').onchange=e=>{selectedCycle=e.target.value;render()};
+      wireCustomerCentre(sb,active,invoices);
       view.querySelectorAll('[data-request-plan]').forEach(button=>button.onclick=()=>requestPlan(button.dataset.requestPlan,active.id));
       view.querySelectorAll('[data-pay-invoice]').forEach(form=>form.onsubmit=async e=>{
         e.preventDefault();
