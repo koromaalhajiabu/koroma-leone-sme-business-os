@@ -230,7 +230,7 @@
         <div class="wl-billing-hero"><h1>Plans & Billing</h1><p>Manage the Koroma Leone SME subscription for <b>${esc(active.name)}</b>. Select SLE or USD pricing and choose monthly or annual billing. Annual subscriptions are priced at ten monthly payments.</p></div>
         <div class="panel">
           <div class="panel-head"><div><h3>Current subscription</h3><div class="panel-sub">Subscription status and access period for this workspace</div></div>${sub?statusPill(sub.status):statusPill('not subscribed')}</div>
-          ${sub?`<div class="report-cards"><div class="report-box"><small>Current plan</small><b>${esc(plans.find(p=>p.code===sub.plan_code)?.name||sub.plan_code)}</b></div><div class="report-box"><small>Billing currency / cycle</small><b>${esc(sub.currency_code)} · ${esc(sub.billing_cycle)}</b></div><div class="report-box"><small>${esc(accessLabel)}</small><b>${accessUntil?accessUntil.toLocaleDateString():'Awaiting activation'}</b></div></div>`:'<p class="panel-sub">No subscription is recorded for this workspace. Eligible accounts receive one 7-day Professional trial for their first business workspace; additional workspaces require a paid subscription.</p>'}
+          ${sub?`<div class="report-cards"><div class="report-box"><small>Current plan</small><b>${esc(plans.find(p=>p.code===sub.plan_code)?.name||sub.plan_code)}</b></div><div class="report-box"><small>Billing currency / cycle</small><b>${esc(sub.currency_code)} · ${esc(sub.billing_cycle)}</b></div><div class="report-box"><small>${esc(accessLabel)}</small><b>${accessUntil?accessUntil.toLocaleDateString():'Awaiting activation'}</b></div></div>`:'<p class="panel-sub">No subscription is recorded for this workspace. Eligible accounts receive one 14-day Professional trial for their first business workspace; additional workspaces require a paid subscription.</p>'}
         </div>
         <div class="panel">
           <div class="panel-head"><div><h3>Access and renewal status</h3><div class="panel-sub">Live status returned by the subscription access check</div></div>${statusPill(access.status||sub?.status||'unknown')}</div>
@@ -241,7 +241,7 @@
           </div>
           ${sub?.status==='grace_period'?'<div class="wl-billing-note">Your seven-day renewal grace period is active. Online access remains available until the deadline shown above. Renew before it ends to avoid interruption.</div>':''}
           ${sub?.status==='expired'||access.allowed===false?'<div class="wl-billing-note" style="background:#fdebed;border-color:#f3c9ce;color:#8c303b">Online access is blocked. Your business records are retained. Request a renewal invoice below; access is restored after payment verification.</div>':''}
-          ${sub?.status==='trial'?'<div class="wl-billing-note">Your seven-day Professional trial is active. No payment is required during the trial. A seven-day renewal grace period starts automatically after the trial ends.</div>':''}
+          ${sub?.status==='trial'?'<div class="wl-billing-note">Your 14-day Professional trial is active. No payment is required during the trial. A seven-day renewal grace period starts automatically after the trial ends.</div>':''}
         </div>
         <div class="panel">
           <div class="panel-head"><div><h3>Choose your plan</h3><div class="panel-sub">Illustrative launch prices — review before public commercial launch.</div></div></div>
