@@ -1,13 +1,13 @@
 {
   "platform": "koroma-leone-sme-business-os",
   "display_name": "Koroma Leone Tech SME Business OS",
-  "release_version": "2026.12.18.2",
+  "release_version": "2026.12.18.3",
   "release_date": "2026-12-18",
   "release_channel": "main",
   "release_status": "tracked",
-  "service_worker": "koroma-leone-sme-v575",
+  "service_worker": "koroma-leone-sme-v576",
   "update_policy": "automatic_on_detection",
-  "release_notes": "Updates the SME Business OS one-time Professional free trial to 14 days in the database provisioning functions and customer-facing billing notices. Preserves the one-trial-per-account rule, manual payment verification, and seven-day paid-renewal grace period. Removes the independent SLFA League App from the SME release monitor; its separate repository and Supabase database remain untouched.",
+  "release_notes": "Finalizes the 14-day SME Business OS Professional trial across customer billing copy and the server-side workspace provisioning functions. Preserves the one-trial-per-account rule, manual payment verification and seven-day renewal grace period. The standalone SLFA League App remains outside the SME release monitor, repository and database are untouched.",
   "known_good_branch": "known-good/pre-release-2026-12-15",
   "known_good_commit": "549130ce6566ae2da1e5069a7b306108224522ec",
   "entry_points": [
