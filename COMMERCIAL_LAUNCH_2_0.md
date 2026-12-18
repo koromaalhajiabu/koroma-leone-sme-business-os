@@ -16,6 +16,7 @@ Move the SME Business OS from a feature-rich software workspace into a commercia
 - Owner/admin team access management for existing, email-confirmed Koroma Leone accounts.
 - Owner membership cannot be changed through the team manager. Customers cannot self-change their own team membership.
 - Team access changes are checked against the active subscription's seat capacity and recorded in the business audit log.
+- Only the workspace owner can grant, change or deactivate another administrator; workspace admins cannot escalate another account to admin.
 - Subscription status, plan choices, invoice history, and submitted payment status remain visible in the customer workspace.
 - Printable subscription invoices.
 - Time-limited signed URLs for private subscription-payment receipt evidence.
