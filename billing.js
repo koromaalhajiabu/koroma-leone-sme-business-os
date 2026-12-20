@@ -509,9 +509,10 @@
       sb.from('website_sales_payments').select('id,order_id,provider,payer_name,payer_phone,transaction_reference,amount,currency_code,status,review_notes,receipt_path,submitted_at,reviewed_at').order('submitted_at',{ascending:false}).limit(200),
       sb.from('website_enquiries').select('id,full_name,organisation,email,phone,interest,status,created_at').order('created_at',{ascending:false}).limit(100),
       sb.rpc('get_klt_financial_intelligence',{p_months:12}),
-      sb.from('website_sales_delivery_milestones').select('id,order_id,title,description,status,due_at,completed_at,customer_visible,sort_order,created_at').order('sort_order').order('created_at')
+      sb.from('website_sales_delivery_milestones').select('id,order_id,title,description,status,due_at,completed_at,customer_visible,sort_order,created_at').order('sort_order').order('created_at'),
+      sb.rpc('get_klt_notification_delivery_summary')
     ]);
-    const registerResult=results[0],ordersResult=results[1],paymentsResult=results[2],enquiriesResult=results[3],financeResult=results[4],milestonesResult=results[5];
+    const registerResult=results[0],ordersResult=results[1],paymentsResult=results[2],enquiriesResult=results[3],financeResult=results[4],milestonesResult=results[5],notificationSummaryResult=results[6];
     if(registerResult.error){
       host.innerHTML='<div class="panel"><h3>Commercial register unavailable</h3><p class="panel-sub">'+esc(registerResult.error.message)+'</p></div>';
       return;
@@ -521,6 +522,7 @@
     const payments=Array.isArray(paymentsResult.data)?paymentsResult.data:[];
     const enquiries=Array.isArray(enquiriesResult.data)?enquiriesResult.data:[];
     const finance=financeResult?.data||{};
+    const notificationSummary=notificationSummaryResult?.data||{};
     const milestones=Array.isArray(milestonesResult.data)?milestonesResult.data:[];
     const milestonesByOrder=new Map();
     milestones.forEach(m=>{const list=milestonesByOrder.get(m.order_id)||[];list.push(m);milestonesByOrder.set(m.order_id,list);});
@@ -651,6 +653,17 @@
       +'<div class="klt-commercial-metric"><small>Customers · repeat customers</small><strong>'+Number(finance.customer_count||0)+' · '+Number(finance.repeat_customers||0)+'</strong></div></div>'
       +'<p class="klt-commercial-note">One-off revenue includes only verified payments. Subscription MRR is an estimate normalised monthly; annual plans are divided by 12. SLE and USD are shown separately, without currency conversion. The platform owner workspace is excluded from recurring subscription revenue.</p>'
       +(Array.isArray(finance.monthly_verified_revenue)&&finance.monthly_verified_revenue.length?'<div class="klt-commercial-table-wrap"><table><thead><tr><th>Month</th><th>Verified SLE</th><th>Verified USD</th></tr></thead><tbody>'+finance.monthly_verified_revenue.map(m=>'<tr><td>'+esc(m.month)+'</td><td>'+money(m.SLE,'SLE')+'</td><td>'+money(m.USD,'USD')+'</td></tr>').join('')+'</tbody></table></div>':'')
+      +'</section>'
+      +'<section class="klt-commercial-card" style="margin-top:12px"><h4>Notification delivery operations · last 30 days</h4>'
+      +'<div class="klt-commercial-metrics">'
+      +'<div class="klt-commercial-metric"><small>Queued</small><strong>'+Number(notificationSummary.queued||0)+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Sending</small><strong>'+Number(notificationSummary.sending||0)+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Provider accepted</small><strong>'+Number(notificationSummary.accepted||0)+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Delivered (provider status)</small><strong>'+Number(notificationSummary.delivered||0)+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Blocked</small><strong>'+Number(notificationSummary.blocked||0)+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Failed</small><strong>'+Number(notificationSummary.failed||0)+'</strong></div></div>'
+      +'<div class="klt-commercial-note">Email, SMS and WhatsApp are sent only when the recipient has enabled that channel and recorded consent. “Provider accepted” is not the same as confirmed delivery. The dispatcher retries temporary failures; missing provider configuration is marked blocked.</div>'
+      +(Array.isArray(notificationSummary.channels)&&notificationSummary.channels.length?'<div class="klt-commercial-table-wrap"><table><thead><tr><th>Channel</th><th>Queued</th><th>Sent</th><th>Blocked</th><th>Failed</th><th>Delivered</th></tr></thead><tbody>'+notificationSummary.channels.map(x=>'<tr><td>'+esc(x.channel)+'</td><td>'+Number(x.queued||0)+'</td><td>'+Number(x.sent||0)+'</td><td>'+Number(x.blocked||0)+'</td><td>'+Number(x.failed||0)+'</td><td>'+Number(x.delivered||0)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="klt-commercial-empty">No external notifications have been queued during this period.</div>')
       +'</section>'
       +'<div class="klt-commercial-grid"><section class="klt-commercial-card"><h4>SME Business OS subscriptions and expiry</h4><div class="klt-commercial-list">'+subscriptionsHtml+'</div></section>'
       +'<section class="klt-commercial-card"><h4>Digital Academy enrolments and fee verification</h4><div class="klt-commercial-list">'+academyHtml+'</div><p class="klt-commercial-note">Academy activation follows manual transaction-reference verification.</p></section></div>'
@@ -827,7 +840,8 @@
       paymentsResult.error?'Payment records: '+paymentsResult.error.message:'',
       enquiriesResult.error?'Website enquiries: '+enquiriesResult.error.message:'',
       financeResult?.error?'Financial intelligence: '+financeResult.error.message:'',
-      milestonesResult?.error?'Delivery milestones: '+milestonesResult.error.message:''
+      milestonesResult?.error?'Delivery milestones: '+milestonesResult.error.message:'',
+      notificationSummaryResult?.error?'Notification delivery: '+notificationSummaryResult.error.message:''
     ].filter(Boolean);
     if(loadErrors.length){
       const note=document.createElement('p');note.className='klt-commercial-note';note.textContent=loadErrors.join(' · ');host.appendChild(note);
