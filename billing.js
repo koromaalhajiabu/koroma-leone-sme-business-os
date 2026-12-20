@@ -507,9 +507,11 @@
       sb.rpc('get_platform_commercial_register'),
       sb.from('website_sales_orders').select('id,order_number,customer_user_id,customer_name,organisation,customer_email,customer_phone,product_code,product_name,amount_due,amount_paid,currency_code,payment_status,order_status,due_at,created_at').order('created_at',{ascending:false}).limit(150),
       sb.from('website_sales_payments').select('id,order_id,provider,payer_name,payer_phone,transaction_reference,amount,currency_code,status,review_notes,receipt_path,submitted_at,reviewed_at').order('submitted_at',{ascending:false}).limit(200),
-      sb.from('website_enquiries').select('id,full_name,organisation,email,phone,interest,status,created_at').order('created_at',{ascending:false}).limit(100)
+      sb.from('website_enquiries').select('id,full_name,organisation,email,phone,interest,status,created_at').order('created_at',{ascending:false}).limit(100),
+      sb.rpc('get_klt_financial_intelligence',{p_months:12}),
+      sb.from('website_sales_delivery_milestones').select('id,order_id,title,description,status,due_at,completed_at,customer_visible,sort_order,created_at').order('sort_order').order('created_at')
     ]);
-    const registerResult=results[0],ordersResult=results[1],paymentsResult=results[2],enquiriesResult=results[3];
+    const registerResult=results[0],ordersResult=results[1],paymentsResult=results[2],enquiriesResult=results[3],financeResult=results[4],milestonesResult=results[5];
     if(registerResult.error){
       host.innerHTML='<div class="panel"><h3>Commercial register unavailable</h3><p class="panel-sub">'+esc(registerResult.error.message)+'</p></div>';
       return;
@@ -518,6 +520,10 @@
     const orders=Array.isArray(ordersResult.data)?ordersResult.data:[];
     const payments=Array.isArray(paymentsResult.data)?paymentsResult.data:[];
     const enquiries=Array.isArray(enquiriesResult.data)?enquiriesResult.data:[];
+    const finance=financeResult?.data||{};
+    const milestones=Array.isArray(milestonesResult.data)?milestonesResult.data:[];
+    const milestonesByOrder=new Map();
+    milestones.forEach(m=>{const list=milestonesByOrder.get(m.order_id)||[];list.push(m);milestonesByOrder.set(m.order_id,list);});
     const subscriptions=Array.isArray(register.subscriptions)?register.subscriptions:[];
     const academy=Array.isArray(register.academy_enrollments)?register.academy_enrollments:[];
     const licences=Array.isArray(register.slfa_licenses)?register.slfa_licenses:[];
@@ -549,6 +555,20 @@
       const orderPayments=payments.filter(p=>p.order_id===o.id);
       const history=orderPayments.length?'<small>Payments: '+orderPayments.map(p=>esc(p.provider)+' '+esc(money(p.amount,p.currency_code))+' · '+esc(p.status)+' · '+esc(p.transaction_reference)).join(' | ')+'</small>':'<small>No payment reference recorded yet.</small>';
       const statusOptions=options(['new','confirmed','in_progress','fulfilled','cancelled'],o.order_status);
+      const orderMilestones=milestonesByOrder.get(o.id)||[];
+      const milestoneRows=orderMilestones.length?orderMilestones.map(m=>
+        '<article class="klt-commercial-row"><div class="klt-commercial-row-head"><strong>'+esc(m.title)+(m.customer_visible?'':' · Internal only')+'</strong>'+statusPill(m.status)+'</div><small>'+esc(m.description||'No detail added')+' · Due '+esc(dateText(m.due_at))+' · Updated '+esc(dateText(m.created_at))+'</small><form class="klt-commercial-actions" data-klt-save-milestone="'+esc(o.id)+'" data-milestone-id="'+esc(m.id)+'">'
+        +'<select name="status" aria-label="Milestone status">'+options(['pending','in_progress','blocked','completed'],m.status)+'</select>'
+        +'<button type="submit" class="btn small">Update milestone</button></form></article>'
+      ).join(''):'<div class="klt-commercial-empty">No delivery milestones have been added.</div>';
+      const milestoneEditor=o.customer_user_id&&['confirmed','in_progress'].includes(o.order_status)
+        ?'<details><summary>Manage customer delivery milestones</summary><div class="klt-commercial-list">'+milestoneRows+'</div><form class="klt-commercial-form" data-klt-add-milestone="'+esc(o.id)+'" style="margin-top:10px">'
+         +'<label class="full">Milestone title *<input name="title" required minlength="3" maxlength="160" placeholder="Example: Initial review completed"></label>'
+         +'<label class="full">Customer-facing progress note<textarea name="description" maxlength="2000"></textarea></label>'
+         +'<label>Status<select name="status"><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="completed">Completed</option></select></label>'
+         +'<label>Target date<input name="due_at" type="date"></label>'
+         +'<label class="full" style="display:flex;grid-template-columns:auto 1fr;align-items:center"><input type="checkbox" name="customer_visible" checked style="width:auto"> Show this milestone to the customer</label>'
+         +'<button type="submit" class="btn primary">Add delivery milestone</button><small role="status" data-klt-milestone-status></small></form></details>':'';
       const quoteReview=o.customer_user_id&&o.order_status==='new'
         ?'<details><summary>Review request and confirm final quote</summary><form class="klt-commercial-form" data-klt-confirm-sales-quote="'+esc(o.id)+'" style="margin-top:9px">'
           +'<label>Final quote amount ('+esc(o.currency_code)+') *<input name="amount_due" type="number" min="0.01" step="0.01" value="'+esc(Number(o.amount_due||0).toFixed(2))+'" required></label>'
@@ -558,6 +578,8 @@
         +'<div class="klt-commercial-row-head"><div><strong>'+esc(o.order_number)+' · '+esc(o.customer_name)+'</strong><small>'+esc(o.product_name)+' · '+esc(o.organisation||'Individual customer')+' · '+esc(o.customer_email||o.customer_phone||'No contact recorded')+'</small>'+(o.customer_user_id?'<small>Customer portal order · authenticated account</small>':'')+'</div>'+statusPill(o.order_status)+'</div>'
         +'<small>Due '+money(o.amount_due,o.currency_code)+' · Received '+money(o.amount_paid,o.currency_code)+' · Balance '+money(balance,o.currency_code)+' · Payment '+esc(o.payment_status)+' · Created '+esc(dateText(o.created_at))+'</small>'
         +history
+        +'<small>Service started '+esc(dateText(o.service_started_at))+' · Completed '+esc(dateText(o.service_completed_at))+' · Customer confirmed '+esc(dateText(o.customer_confirmed_at))+'</small>'
+        +milestoneEditor
         +quoteReview
         +'<details><summary>Record a payment / deposit</summary><form class="klt-commercial-form" data-klt-record-sales-payment="'+esc(o.id)+'" data-order-currency="'+esc(o.currency_code)+'" style="margin-top:9px">'
         +'<label>Provider<select name="provider"><option>Orange Money</option><option>Bank transfer</option><option>Cash</option></select></label>'
@@ -615,6 +637,19 @@
       +'<button type="submit" class="btn primary">Create order</button><small class="full" id="kltCommercialOrderStatus" role="status"></small></form></section>'
       +'<section class="klt-commercial-card"><h4>Pending one-off payment verification</h4>'+pendingHtml+'</section></div>'
       +'<section class="klt-commercial-card" style="margin-top:12px"><h4>Website orders and payment history ('+orders.length+')</h4><div class="klt-commercial-list">'+ordersHtml+'</div></section>'
+      +'<section class="klt-commercial-card" style="margin-top:12px"><h4>Financial intelligence · last 12 months</h4>'
+      +'<div class="klt-commercial-metrics">'
+      +'<div class="klt-commercial-metric"><small>Verified one-off revenue · SLE</small><strong>'+money(finance.verified_one_off_revenue?.SLE||0,'SLE')+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Verified one-off revenue · USD</small><strong>'+money(finance.verified_one_off_revenue?.USD||0,'USD')+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Estimated subscription MRR · SLE</small><strong>'+money(finance.estimated_mrr?.SLE||0,'SLE')+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Estimated subscription MRR · USD</small><strong>'+money(finance.estimated_mrr?.USD||0,'USD')+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Outstanding balances · SLE</small><strong>'+money(finance.outstanding_balances?.SLE||0,'SLE')+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Outstanding balances · USD</small><strong>'+money(finance.outstanding_balances?.USD||0,'USD')+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Active / trial subscriptions</small><strong>'+Number(finance.active_subscriptions||0)+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Customers · repeat customers</small><strong>'+Number(finance.customer_count||0)+' · '+Number(finance.repeat_customers||0)+'</strong></div></div>'
+      +'<p class="klt-commercial-note">One-off revenue includes only verified payments. Subscription MRR is an estimate normalised monthly; annual plans are divided by 12. SLE and USD are shown separately, without currency conversion. The platform owner workspace is excluded from recurring subscription revenue.</p>'
+      +(Array.isArray(finance.monthly_verified_revenue)&&finance.monthly_verified_revenue.length?'<div class="klt-commercial-table-wrap"><table><thead><tr><th>Month</th><th>Verified SLE</th><th>Verified USD</th></tr></thead><tbody>'+finance.monthly_verified_revenue.map(m=>'<tr><td>'+esc(m.month)+'</td><td>'+money(m.SLE,'SLE')+'</td><td>'+money(m.USD,'USD')+'</td></tr>').join('')+'</tbody></table></div>':'')
+      +'</section>'
       +'<div class="klt-commercial-grid"><section class="klt-commercial-card"><h4>SME Business OS subscriptions and expiry</h4><div class="klt-commercial-list">'+subscriptionsHtml+'</div></section>'
       +'<section class="klt-commercial-card"><h4>Digital Academy enrolments and fee verification</h4><div class="klt-commercial-list">'+academyHtml+'</div><p class="klt-commercial-note">Academy activation follows manual transaction-reference verification.</p></section></div>'
       +'<section class="klt-commercial-card" style="margin-top:12px"><h4>SLFA Match Operations product licences</h4>'+licencesHtml+'<p class="klt-commercial-note">Licence changes use the existing developer-only SLFA Match Operations licensing function.</p></section>';
@@ -643,6 +678,43 @@
       toast('Order '+(created?.order_number||'')+' created.');
       await renderKltCommercialOperations(sb);
     };
+
+    host.querySelectorAll('[data-klt-add-milestone]').forEach(form=>form.onsubmit=async event=>{
+      event.preventDefault();
+      const data=new FormData(form),button=form.querySelector('button[type="submit"]'),status=form.querySelector('[data-klt-milestone-status]');
+      const due=String(data.get('due_at')||'');
+      button.disabled=true;status.textContent='Saving milestone…';
+      const {error}=await sb.rpc('set_website_sales_delivery_milestone',{
+        p_order_id:form.dataset.kltAddMilestone,
+        p_title:String(data.get('title')||'').trim(),
+        p_description:String(data.get('description')||'').trim(),
+        p_status:String(data.get('status')||'pending'),
+        p_due_at:due?new Date(due+'T23:59:00').toISOString():null,
+        p_customer_visible:data.get('customer_visible')==='on',
+        p_sort_order:10,
+        p_milestone_id:null
+      });
+      if(error){status.textContent='Milestone was not saved: '+error.message;button.disabled=false;return;}
+      toast('Delivery milestone saved.');
+      await renderKltCommercialOperations(sb);
+    });
+
+    host.querySelectorAll('[data-klt-save-milestone]').forEach(form=>form.onsubmit=async event=>{
+      event.preventDefault();
+      const data=new FormData(form),button=form.querySelector('button[type="submit"]');
+      const milestone=milestones.find(m=>m.id===form.dataset.milestoneId);
+      if(!milestone)return;
+      button.disabled=true;
+      const {error}=await sb.rpc('set_website_sales_delivery_milestone',{
+        p_order_id:form.dataset.kltSaveMilestone,p_title:milestone.title,
+        p_description:milestone.description,p_status:String(data.get('status')||'pending'),
+        p_due_at:milestone.due_at,p_customer_visible:milestone.customer_visible,
+        p_sort_order:milestone.sort_order,p_milestone_id:milestone.id
+      });
+      if(error){toast('Milestone update failed: '+error.message);button.disabled=false;return;}
+      toast('Milestone progress updated.');
+      await renderKltCommercialOperations(sb);
+    });
 
     host.querySelectorAll('[data-klt-confirm-sales-quote]').forEach(form=>form.onsubmit=async event=>{
       event.preventDefault();
@@ -750,7 +822,9 @@
     const loadErrors=[
       ordersResult.error?'Website orders: '+ordersResult.error.message:'',
       paymentsResult.error?'Payment records: '+paymentsResult.error.message:'',
-      enquiriesResult.error?'Website enquiries: '+enquiriesResult.error.message:''
+      enquiriesResult.error?'Website enquiries: '+enquiriesResult.error.message:'',
+      financeResult?.error?'Financial intelligence: '+financeResult.error.message:'',
+      milestonesResult?.error?'Delivery milestones: '+milestonesResult.error.message:''
     ].filter(Boolean);
     if(loadErrors.length){
       const note=document.createElement('p');note.className='klt-commercial-note';note.textContent=loadErrors.join(' · ');host.appendChild(note);
