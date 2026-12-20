@@ -4,7 +4,25 @@
   const SUPABASE_KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
   const $=id=>document.getElementById(id);
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const db=window.supabase?.createClient?window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
+  let db=null;
+  async function loadSupabaseSdk(){
+    if(window.supabase?.createClient)return;
+    const sources=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js','https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'];
+    await new Promise((resolve,reject)=>{
+      let index=0;
+      const next=()=>{
+        if(window.supabase?.createClient){resolve();return;}
+        if(index>=sources.length){reject(new Error('Could not load the secure sign-in library. Check your connection or content blocker and refresh.'));return;}
+        const script=document.createElement('script');
+        const timer=window.setTimeout(()=>{script.remove();next();},12000);
+        script.src=sources[index++];script.async=true;
+        script.onload=()=>{window.clearTimeout(timer);if(window.supabase?.createClient)resolve();else next();};
+        script.onerror=()=>{window.clearTimeout(timer);script.remove();next();};
+        document.head.appendChild(script);
+      };
+      next();
+    });
+  }
   let session=null,catalogue=[],paymentInfo=null,refreshing=false;
   const notice=(text,type='info')=>{const el=$('pageNotice');el.textContent=text;el.className='notice '+type;};
   const amount=(value,currency)=>String(currency||'SLE')+' '+Number(value||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -182,7 +200,8 @@
     notice('Signed in as '+(session.user.email||'customer')+'. Your orders and payment records are private to this account.','success');
   }
   async function init(){
-    if(!db){notice('The secure sign-in service could not load. Check your connection and refresh.','error');return;}
+    await loadSupabaseSdk();
+    db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     await loadCatalogue();
     $('catalogCurrency').addEventListener('change',loadCatalogue);
     $('signInForm').addEventListener('submit',signIn);
