@@ -645,7 +645,8 @@
       +'<div class="klt-commercial-metric"><small>Estimated subscription MRR · USD</small><strong>'+money(finance.estimated_mrr?.USD||0,'USD')+'</strong></div>'
       +'<div class="klt-commercial-metric"><small>Outstanding balances · SLE</small><strong>'+money(finance.outstanding_balances?.SLE||0,'SLE')+'</strong></div>'
       +'<div class="klt-commercial-metric"><small>Outstanding balances · USD</small><strong>'+money(finance.outstanding_balances?.USD||0,'USD')+'</strong></div>'
-      +'<div class="klt-commercial-metric"><small>Active / trial subscriptions</small><strong>'+Number(finance.active_subscriptions||0)+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Active paid subscriptions</small><strong>'+Number(finance.active_subscriptions||0)+'</strong></div>'
+      +'<div class="klt-commercial-metric"><small>Trials · grace periods</small><strong>'+Number(finance.trial_subscriptions||0)+' · '+Number(finance.grace_period_subscriptions||0)+'</strong></div>'
       +'<div class="klt-commercial-metric"><small>Customers · repeat customers</small><strong>'+Number(finance.customer_count||0)+' · '+Number(finance.repeat_customers||0)+'</strong></div></div>'
       +'<p class="klt-commercial-note">One-off revenue includes only verified payments. Subscription MRR is an estimate normalised monthly; annual plans are divided by 12. SLE and USD are shown separately, without currency conversion. The platform owner workspace is excluded from recurring subscription revenue.</p>'
       +(Array.isArray(finance.monthly_verified_revenue)&&finance.monthly_verified_revenue.length?'<div class="klt-commercial-table-wrap"><table><thead><tr><th>Month</th><th>Verified SLE</th><th>Verified USD</th></tr></thead><tbody>'+finance.monthly_verified_revenue.map(m=>'<tr><td>'+esc(m.month)+'</td><td>'+money(m.SLE,'SLE')+'</td><td>'+money(m.USD,'USD')+'</td></tr>').join('')+'</tbody></table></div>':'')
