@@ -572,6 +572,7 @@
       const quoteReview=o.customer_user_id&&o.order_status==='new'
         ?'<details><summary>Review request and confirm final quote</summary><form class="klt-commercial-form" data-klt-confirm-sales-quote="'+esc(o.id)+'" style="margin-top:9px">'
           +'<label>Final quote amount ('+esc(o.currency_code)+') *<input name="amount_due" type="number" min="0.01" step="0.01" value="'+esc(Number(o.amount_due||0).toFixed(2))+'" required></label>'
+          +'<label>Payment due date<input name="due_at" type="date"></label>'
           +'<label class="full">Customer-facing quote note<textarea name="notes" maxlength="1000" placeholder="Scope, deliverables, assumptions and payment terms"></textarea></label>'
           +'<button type="submit" class="btn primary">Confirm quote and enable payment</button><small role="status" data-klt-quote-status></small></form></details>':'';
       return '<article class="klt-commercial-row" data-klt-sales-order="'+esc(o.id)+'">'
@@ -725,7 +726,8 @@
       button.disabled=true;status.textContent='Confirming quote…';
       const {error}=await sb.rpc('confirm_customer_website_sales_quote',{
         p_order_id:form.dataset.kltConfirmSalesQuote,p_amount_due:amount,
-        p_notes:String(data.get('notes')||'').trim()
+        p_notes:String(data.get('notes')||'').trim(),
+        p_due_at:String(data.get('due_at')||'')?new Date(String(data.get('due_at'))+'T23:59:00').toISOString():null
       });
       if(error){status.textContent='Quote was not confirmed: '+error.message;button.disabled=false;return;}
       toast('Customer quote confirmed. The customer can now pay from the checkout portal.');
