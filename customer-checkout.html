@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#087a43">
+<meta name="robots" content="noindex,nofollow">
+<title>Customer Checkout & Orders | Koroma Leone Tech</title>
+<style>
+:root{color-scheme:light;--green:#087a43;--green2:#11975a;--blue:#075b9b;--navy:#102b40;--ink:#172a3d;--muted:#607287;--line:#dfe8ee;--soft:#f3f7f9;--white:#fff;--amber:#a76a10;--red:#a72d35}
+*{box-sizing:border-box}body{margin:0;background:#f2f6f8;color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:var(--blue)}button,input,select,textarea{font:inherit}
+.shell{max-width:1120px;margin:0 auto;padding:0 18px}
+.top{background:linear-gradient(115deg,#087a43,#086b8c 55%,#064f87);color:#fff;padding:24px 0 28px}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand-name{font-size:17px;font-weight:900;letter-spacing:.02em}.brand-sub{font-size:12px;color:#d8f1e7}
+.top h1{font-size:clamp(25px,5vw,38px);line-height:1.15;margin:28px 0 8px;max-width:760px}
+.top p{max-width:760px;color:#e0edf3;margin:0;font-size:15px}
+.top-links{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}
+.top-links a{display:inline-flex;align-items:center;padding:9px 13px;border:1px solid rgba(255,255,255,.35);border-radius:9px;color:white;text-decoration:none;font-weight:750;font-size:12px}
+.main{padding:24px 0 55px}
+.notice{padding:12px 14px;border-radius:11px;margin:0 0 14px;font-size:13px;border:1px solid var(--line);background:white}
+.notice.info{background:#eaf4fb;border-color:#c9deee;color:#214d70}.notice.success{background:#eaf7ef;border-color:#ccebd8;color:#17633c}.notice.error{background:#fff0f0;border-color:#f0cccc;color:#8c303b}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 8px 25px rgba(16,43,64,.055);margin-bottom:16px}
+.panel h2,.panel h3{margin:0 0 8px;color:#122f46}.muted{color:var(--muted);font-size:13px;margin:0 0 14px}
+.auth-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+label{display:grid;gap:5px;font-size:12px;color:#42576b;font-weight:800;min-width:0}
+label.full{grid-column:1/-1}
+input,select,textarea{width:100%;min-width:0;border:1px solid #cfdae3;border-radius:9px;padding:11px 12px;background:#fff;color:#1c3042;outline:none}
+input:focus,select:focus,textarea:focus{border-color:#2085b5;box-shadow:0 0 0 3px rgba(32,133,181,.12)}
+textarea{min-height:95px;resize:vertical}
+.btn{border:0;border-radius:9px;min-height:43px;padding:10px 15px;font-weight:850;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btn:disabled{opacity:.55;cursor:not-allowed}.primary{color:#fff;background:linear-gradient(115deg,#087a43,#0874a4)}.secondary{color:#15557c;background:#edf5fa;border:1px solid #d3e3ee}.danger{color:#9d3037;background:#fff0f0;border:1px solid #f0cccc}
+.form button{grid-column:1/-1}.status{font-size:12px;color:var(--muted);min-height:17px}
+.catalogue{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.product{padding:16px;border:1px solid var(--line);border-radius:13px;background:linear-gradient(145deg,#fff,#f7fafb);min-width:0}
+.product h3{font-size:16px;margin:0 0 7px}.product p{font-size:12px;color:var(--muted);margin:0 0 12px;min-height:55px}
+.price{font-size:21px;font-weight:950;color:#0b6846}.price small{display:block;font-size:11px;font-weight:650;color:var(--muted)}
+.section-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.account-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.account-email{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.payment-dest{padding:14px;border-radius:12px;background:linear-gradient(120deg,#e7f6ef,#edf7fb);border:1px solid #cce7dc;margin:12px 0}
+.payment-dest strong{display:block;font-size:23px;color:#0a6846;letter-spacing:.02em}
+.payment-dest small{color:#385c52;font-weight:750}
+.orders{display:grid;gap:13px}
+.order{border:1px solid var(--line);border-radius:13px;padding:15px;background:white}
+.order-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.order h3{margin:0 0 4px;font-size:15px}
+.order-meta{font-size:12px;color:var(--muted);line-height:1.65;overflow-wrap:anywhere}
+.pill{display:inline-flex;padding:4px 8px;border-radius:99px;background:#edf3f7;color:#3d5568;font-size:10px;font-weight:900;text-transform:uppercase}
+.pill.paid,.pill.fulfilled,.pill.verified{background:#e5f6eb;color:#17633c}.pill.confirmed,.pill.in_progress,.pill.pending{background:#fff4df;color:#8b5a0c}
+.pay-form{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:13px;background:#f5f8fa;border-radius:11px;margin-top:12px}
+.pay-form button{grid-column:1/-1}
+.history{display:grid;gap:7px;margin-top:9px}.history-item{padding:8px 10px;border-radius:8px;background:#f5f8fa;font-size:11px;color:#4e6275}
+.warn{padding:11px 13px;border-radius:9px;background:#fff7e7;border-left:3px solid #e6b65b;color:#765116;font-size:12px;line-height:1.55}
+.empty{padding:20px;text-align:center;color:var(--muted);background:#f7f9fb;border:1px dashed #ccd8e1;border-radius:11px;font-size:13px}
+.foot{padding:20px 0;background:#102b40;color:#c6d5de;font-size:11px}.foot a{color:#a7e9cd}
+.hidden{display:none!important}
+@media(max-width:760px){.catalogue{grid-template-columns:1fr}.auth-grid{grid-template-columns:1fr}.form,.pay-form{grid-template-columns:1fr}.form button,.pay-form button{grid-column:auto}.panel{padding:16px}.top{padding:19px 0 22px}.top h1{margin-top:22px}.product p{min-height:auto}}
+</style>
+</head>
+<body>
+<header class="top">
+ <div class="shell">
+  <div class="brand"><div><div class="brand-name">KOROMA LEONE TECH</div><div class="brand-sub">Customer Checkout &amp; Order Centre</div></div><div class="brand-sub">Freetown · Sierra Leone</div></div>
+  <h1>Order a service. Track your quote. Submit your payment receipt.</h1>
+  <p>Use your Koroma Leone account to request one of our listed services, review the confirmed quotation and submit payment evidence. Your order history remains private to your account.</p>
+  <div class="top-links"><a href="../index.html">Return to SME Business OS</a><a href="../../index.html#offers">View public pricing</a><a href="../../index.html#local-payments">Local payment information</a></div>
+ </div>
+</header>
+<main class="main shell">
+ <div id="pageNotice" class="notice info">Loading secure customer checkout…</div>
+
+ <section id="authPanel" class="panel hidden">
+  <h2>Sign in or create your customer account</h2>
+  <p class="muted">Email confirmation is required before you can place an order. Your sign-in gives you access only to your own orders and payment records.</p>
+  <div class="auth-grid">
+   <form id="signInForm" class="form">
+    <h3 class="full">Existing customer</h3>
+    <label class="full">Email address<input name="email" type="email" autocomplete="username" required></label>
+    <label class="full">Password<input name="password" type="password" autocomplete="current-password" required minlength="8"></label>
+    <button class="btn primary" type="submit">Sign in</button>
+    <div class="status full" id="signInStatus" role="status"></div>
+   </form>
+   <form id="signUpForm" class="form">
+    <h3 class="full">New customer</h3>
+    <label class="full">Full name<input name="full_name" required minlength="2" maxlength="160" autocomplete="name"></label>
+    <label class="full">Email address<input name="email" type="email" autocomplete="email" required></label>
+    <label class="full">Phone / WhatsApp<input name="phone" type="tel" required minlength="7" maxlength="40" autocomplete="tel"></label>
+    <label class="full">Create password<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+    <button class="btn secondary" type="submit">Create account</button>
+    <div class="status full" id="signUpStatus" role="status"></div>
+   </form>
+  </div>
+ </section>
+
+ <section id="catalogPanel" class="panel">
+  <div class="section-title"><div><h2>Available service offers</h2><p class="muted">Published starting prices. Koroma Leone Tech confirms the final scope and payable quote before payment is enabled.</p></div><div><label>Price currency<select id="catalogCurrency"><option value="SLE">SLE</option><option value="USD">USD</option></select></label></div></div>
+  <div id="catalogue" class="catalogue"><div class="empty">Loading service catalogue…</div></div>
+ </section>
+
+ <section id="customerPanel" class="hidden">
+  <section class="panel">
+   <div class="section-title"><div><h2>Request a service order</h2><p class="muted">Submit your requirements. The displayed figure is a starting price, not an approved invoice. You will not be asked to pay until your quote is confirmed.</p></div><div class="account-bar"><span id="accountEmail" class="account-email"></span><button id="signOutButton" class="btn secondary" type="button">Sign out</button></div></div>
+   <form id="orderForm" class="form">
+    <label>Service *
+     <select name="product_code" id="productSelect" required></select>
+    </label>
+    <label>Currency *
+     <select name="currency_code"><option value="SLE">SLE · Sierra Leone leones</option><option value="USD">USD · US dollars</option></select>
+    </label>
+    <label>Contact name *<input name="customer_name" required minlength="2" maxlength="160" autocomplete="name"></label>
+    <label>Phone / WhatsApp *<input name="customer_phone" required minlength="7" maxlength="40" autocomplete="tel"></label>
+    <label class="full">Organisation (optional)<input name="organisation" maxlength="160" placeholder="Business, school or organisation"></label>
+    <label class="full">Describe the issue or work required<textarea name="request_details" maxlength="3000" placeholder="Describe the website/app, the issue, the expected outcome and any deadline. Do not include passwords, private keys or sensitive personal data."></textarea></label>
+    <button class="btn primary" type="submit">Submit service request</button>
+    <div id="orderStatus" class="status full" role="status"></div>
+   </form>
+  </section>
+
+  <section class="panel">
+   <div class="section-title"><div><h2>Your orders and payment status</h2><p class="muted">Your quotations, balances, payment references and review results.</p></div><button id="refreshOrders" class="btn secondary" type="button">Refresh</button></div>
+   <div id="orders" class="orders"><div class="empty">Loading your orders…</div></div>
+  </section>
+
+  <section class="panel">
+   <h2>Local payment instructions</h2>
+   <p class="muted">Pay only after your order has a confirmed quotation. These are the payment details currently configured for Koroma Leone Tech.</p>
+   <div id="paymentInstructions"><div class="empty">Loading payment instructions…</div></div>
+  </section>
+ </section>
+</main>
+<footer class="foot"><div class="shell">Koroma Leone Tech · Freetown, Sierra Leone · <a href="mailto:koromaalhajiabu0@gmail.com">koromaalhajiabu0@gmail.com</a><br>Payments are reviewed manually. Submitting a reference does not itself activate a subscription or complete a service order.</div></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./customer-checkout.js?v=1"></script>
+</body>
+</html>
