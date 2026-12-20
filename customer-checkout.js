@@ -131,7 +131,7 @@
   }
   async function confirmDelivery(event){
     event.preventDefault();
-    const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('[role="status]'),data=new FormData(form);
+    const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('[role="status"]'),data=new FormData(form);
     const ratingValue=String(data.get('rating')||'');
     const rating=ratingValue?Number(ratingValue):null;
     button.disabled=true;status.textContent='Saving your delivery confirmation…';
