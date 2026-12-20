@@ -73,7 +73,7 @@
     $('orders').innerHTML='<div class="empty">Refreshing your orders…</div>';
     try{
       const [{data:orders,error:orderError},{data:payments,error:paymentError}]=await Promise.all([
-        db.from('website_sales_orders').select('id,order_number,customer_name,customer_email,customer_phone,product_name,description,amount_due,amount_paid,currency_code,payment_status,order_status,created_at,updated_at').order('created_at',{ascending:false}).limit(100),
+        db.from('website_sales_orders').select('id,order_number,customer_name,customer_email,customer_phone,product_name,description,quote_notes,amount_due,amount_paid,currency_code,payment_status,order_status,created_at,updated_at').order('created_at',{ascending:false}).limit(100),
         db.from('website_sales_payments').select('id,order_id,provider,transaction_reference,amount,currency_code,status,review_notes,submitted_at,reviewed_at').order('submitted_at',{ascending:false}).limit(200)
       ]);
       if(orderError)throw orderError;
@@ -102,6 +102,7 @@
         return '<article class="order"><div class="order-head"><div><h3>'+esc(o.order_number)+' · '+esc(o.product_name)+'</h3><div class="order-meta">Placed '+esc(date(o.created_at))+' · '+esc(o.customer_email||'')+'</div></div><div>'+pill(o.order_status)+' '+pill(o.payment_status)+'</div></div>'
           +'<div class="order-meta">'+(o.order_status==='new'?'Starting estimate: ':'Confirmed quote: ')+'<b>'+amount(due,o.currency_code)+'</b> · Received: <b>'+amount(paid,o.currency_code)+'</b> · Balance: <b>'+amount(balance,o.currency_code)+'</b></div>'
           +'<div class="order-meta" style="margin-top:7px">'+esc(o.description||'')+'</div>'
+          +(o.quote_notes?'<div class="notice success" style="margin:9px 0 0"><b>Confirmed quotation details:</b> '+esc(o.quote_notes)+'</div>':'')
           +'<div class="notice info" style="margin:10px 0 0">'+esc(statusMessage)+'</div>'
           +(orderPayments.length?'<div class="history">'+orderPayments.map(p=>'<div class="history-item">'+pill(p.status)+' '+esc(p.provider)+' · '+amount(p.amount,p.currency_code)+' · Reference '+esc(p.transaction_reference)+' · '+esc(date(p.submitted_at))+(p.review_notes?' · Review note: '+esc(p.review_notes):'')+'</div>').join('')+'</div>':'')
           +paymentForm+'</article>';
