@@ -100,7 +100,7 @@
           :o.order_status==='fulfilled'?'This order has been marked fulfilled.'
           :o.order_status==='cancelled'?'This order was cancelled. Contact Koroma Leone Tech if you need assistance.':'Order status: '+o.order_status;
         return '<article class="order"><div class="order-head"><div><h3>'+esc(o.order_number)+' · '+esc(o.product_name)+'</h3><div class="order-meta">Placed '+esc(date(o.created_at))+' · '+esc(o.customer_email||'')+'</div></div><div>'+pill(o.order_status)+' '+pill(o.payment_status)+'</div></div>'
-          +'<div class="order-meta">Quotation: <b>'+amount(due,o.currency_code)+'</b> · Received: <b>'+amount(paid,o.currency_code)+'</b> · Balance: <b>'+amount(balance,o.currency_code)+'</b></div>'
+          +'<div class="order-meta">'+(o.order_status==='new'?'Starting estimate: ':'Confirmed quote: ')+'<b>'+amount(due,o.currency_code)+'</b> · Received: <b>'+amount(paid,o.currency_code)+'</b> · Balance: <b>'+amount(balance,o.currency_code)+'</b></div>'
           +'<div class="order-meta" style="margin-top:7px">'+esc(o.description||'')+'</div>'
           +'<div class="notice info" style="margin:10px 0 0">'+esc(statusMessage)+'</div>'
           +(orderPayments.length?'<div class="history">'+orderPayments.map(p=>'<div class="history-item">'+pill(p.status)+' '+esc(p.provider)+' · '+amount(p.amount,p.currency_code)+' · Reference '+esc(p.transaction_reference)+' · '+esc(date(p.submitted_at))+(p.review_notes?' · Review note: '+esc(p.review_notes):'')+'</div>').join('')+'</div>':'')
