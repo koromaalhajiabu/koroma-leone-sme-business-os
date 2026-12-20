@@ -85,10 +85,11 @@ create policy website_sales_payment_proofs_customer_upload on storage.objects
  with check (
   bucket_id='website-sales-payment-proofs'
   and owner_id=(select auth.uid()::text)
-  and array_length(storage.foldername(name),1)=1
+  and array_length(storage.foldername(name),1)=2
+  and (storage.foldername(name))[1]=(select auth.uid()::text)
   and exists(
    select 1 from public.website_sales_orders o
-   where o.id::text=(storage.foldername(name))[1]
+   where o.id::text=(storage.foldername(name))[2]
      and o.customer_user_id=auth.uid()
      and o.order_status in ('confirmed','in_progress')
      and o.payment_status not in ('paid','waived')
@@ -104,8 +105,8 @@ create policy website_sales_payment_proofs_customer_read on storage.objects
    public.is_platform_developer()
    or exists(
     select 1 from public.website_sales_orders o
-    where o.id::text=(storage.foldername(name))[1]
-      and o.customer_user_id=auth.uid()
+    where o.customer_user_id=auth.uid()
+      and o.id::text=(storage.foldername(name))[2]
    )
   )
  );
@@ -118,8 +119,8 @@ create policy website_sales_payment_proofs_customer_cleanup on storage.objects
   and owner_id=(select auth.uid()::text)
   and exists(
    select 1 from public.website_sales_orders o
-   where o.id::text=(storage.foldername(name))[1]
-     and o.customer_user_id=auth.uid()
+   where o.customer_user_id=auth.uid()
+     and o.id::text=(storage.foldername(name))[2]
   )
   and not exists(
    select 1 from public.website_sales_payments p
@@ -275,7 +276,7 @@ begin
  end if;
  if char_length(v_reference) not between 3 and 160 then raise exception 'Enter the transaction reference shown on your receipt'; end if;
  if p_amount is null or p_amount<=0 then raise exception 'Enter a payment amount greater than zero'; end if;
- if v_path='' or array_length(string_to_array(v_path,'/'),1)<>2
+ if v_path='' or array_length(string_to_array(v_path,'/'),1)<>3
     or split_part(v_path,'/',1)<>v_user_id::text
     or split_part(v_path,'/',2)<>p_order_id::text then
   raise exception 'Upload a valid receipt for this order before submitting';
