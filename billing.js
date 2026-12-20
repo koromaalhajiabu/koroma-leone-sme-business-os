@@ -505,8 +505,8 @@
 
     const results=await Promise.all([
       sb.rpc('get_platform_commercial_register'),
-      sb.from('website_sales_orders').select('id,order_number,customer_name,organisation,customer_email,customer_phone,product_code,product_name,amount_due,amount_paid,currency_code,payment_status,order_status,due_at,created_at').order('created_at',{ascending:false}).limit(150),
-      sb.from('website_sales_payments').select('id,order_id,provider,payer_name,payer_phone,transaction_reference,amount,currency_code,status,review_notes,submitted_at,reviewed_at').order('submitted_at',{ascending:false}).limit(200),
+      sb.from('website_sales_orders').select('id,order_number,customer_user_id,customer_name,organisation,customer_email,customer_phone,product_code,product_name,amount_due,amount_paid,currency_code,payment_status,order_status,due_at,created_at').order('created_at',{ascending:false}).limit(150),
+      sb.from('website_sales_payments').select('id,order_id,provider,payer_name,payer_phone,transaction_reference,amount,currency_code,status,review_notes,receipt_path,submitted_at,reviewed_at').order('submitted_at',{ascending:false}).limit(200),
       sb.from('website_enquiries').select('id,full_name,organisation,email,phone,interest,status,created_at').order('created_at',{ascending:false}).limit(100)
     ]);
     const registerResult=results[0],ordersResult=results[1],paymentsResult=results[2],enquiriesResult=results[3];
@@ -522,6 +522,11 @@
     const academy=Array.isArray(register.academy_enrollments)?register.academy_enrollments:[];
     const licences=Array.isArray(register.slfa_licenses)?register.slfa_licenses:[];
     const pending=payments.filter(x=>x.status==='pending');
+    const receiptUrls=new Map();
+    await Promise.all(payments.filter(p=>p.receipt_path).map(async p=>{
+      const {data,error}=await sb.storage.from('website-sales-payment-proofs').createSignedUrl(p.receipt_path,300);
+      if(!error&&data?.signedUrl)receiptUrls.set(p.id,data.signedUrl);
+    }));
     const paidSle=payments.filter(x=>x.status==='verified'&&x.currency_code==='SLE').reduce((n,x)=>n+Number(x.amount||0),0);
     const paidUsd=payments.filter(x=>x.status==='verified'&&x.currency_code==='USD').reduce((n,x)=>n+Number(x.amount||0),0);
     const partlyPaid=orders.filter(x=>x.payment_status==='partially_paid').length;
@@ -535,7 +540,8 @@
 
     const pendingHtml=pending.length?pending.map(p=>{
       const o=orderIndex.get(p.order_id)||{};
-      return '<article class="wl-review-row"><div><b>'+esc(o.order_number||'Order')+' · '+esc(o.customer_name||'Customer')+'</b><small>'+esc(o.product_name||'Product')+' · '+esc(p.provider)+' · Ref: '+esc(p.transaction_reference)+'</small><small>'+money(p.amount,p.currency_code)+' · submitted '+esc(dateText(p.submitted_at))+' · '+esc(p.payer_name||'Payer not supplied')+'</small></div><div><button type="button" class="btn primary small" data-klt-review-sales-payment="'+esc(p.id)+'" data-approve="true">Verify</button> <button type="button" class="btn danger small" data-klt-review-sales-payment="'+esc(p.id)+'" data-approve="false">Reject</button></div></article>';
+      const receiptUrl=receiptUrls.get(p.id);
+      return '<article class="wl-review-row"><div><b>'+esc(o.order_number||'Order')+' · '+esc(o.customer_name||'Customer')+'</b><small>'+esc(o.product_name||'Product')+' · '+esc(p.provider)+' · Ref: '+esc(p.transaction_reference)+'</small><small>'+money(p.amount,p.currency_code)+' · submitted '+esc(dateText(p.submitted_at))+' · '+esc(p.payer_name||'Payer not supplied')+'</small>'+(receiptUrl?'<small><a href="'+esc(receiptUrl)+'" target="_blank" rel="noopener noreferrer">Open private receipt · 5-minute link</a></small>':'<small>No receipt file attached.</small>')+'</div><div><button type="button" class="btn primary small" data-klt-review-sales-payment="'+esc(p.id)+'" data-approve="true">Verify</button> <button type="button" class="btn danger small" data-klt-review-sales-payment="'+esc(p.id)+'" data-approve="false">Reject</button></div></article>';
     }).join(''):'<div class="empty">No one-off payment references are awaiting review.</div>';
 
     const ordersHtml=orders.length?orders.map(o=>{
@@ -543,12 +549,18 @@
       const orderPayments=payments.filter(p=>p.order_id===o.id);
       const history=orderPayments.length?'<small>Payments: '+orderPayments.map(p=>esc(p.provider)+' '+esc(money(p.amount,p.currency_code))+' · '+esc(p.status)+' · '+esc(p.transaction_reference)).join(' | ')+'</small>':'<small>No payment reference recorded yet.</small>';
       const statusOptions=options(['new','confirmed','in_progress','fulfilled','cancelled'],o.order_status);
+      const quoteReview=o.customer_user_id&&o.order_status==='new'
+        ?'<details><summary>Review request and confirm final quote</summary><form class="klt-commercial-form" data-klt-confirm-sales-quote="'+esc(o.id)+'" style="margin-top:9px">'
+          +'<label>Final quote amount ('+esc(o.currency_code)+') *<input name="amount_due" type="number" min="0.01" step="0.01" value="'+esc(Number(o.amount_due||0).toFixed(2))+'" required></label>'
+          +'<label class="full">Customer-facing quote note<textarea name="notes" maxlength="1000" placeholder="Scope, deliverables, assumptions and payment terms"></textarea></label>'
+          +'<button type="submit" class="btn primary">Confirm quote and enable payment</button><small role="status" data-klt-quote-status></small></form></details>':'';
       return '<article class="klt-commercial-row" data-klt-sales-order="'+esc(o.id)+'">'
-        +'<div class="klt-commercial-row-head"><div><strong>'+esc(o.order_number)+' · '+esc(o.customer_name)+'</strong><small>'+esc(o.product_name)+' · '+esc(o.organisation||'Individual customer')+' · '+esc(o.customer_email||o.customer_phone||'No contact recorded')+'</small></div>'+statusPill(o.order_status)+'</div>'
+        +'<div class="klt-commercial-row-head"><div><strong>'+esc(o.order_number)+' · '+esc(o.customer_name)+'</strong><small>'+esc(o.product_name)+' · '+esc(o.organisation||'Individual customer')+' · '+esc(o.customer_email||o.customer_phone||'No contact recorded')+'</small>'+(o.customer_user_id?'<small>Customer portal order · authenticated account</small>':'')+'</div>'+statusPill(o.order_status)+'</div>'
         +'<small>Due '+money(o.amount_due,o.currency_code)+' · Received '+money(o.amount_paid,o.currency_code)+' · Balance '+money(balance,o.currency_code)+' · Payment '+esc(o.payment_status)+' · Created '+esc(dateText(o.created_at))+'</small>'
         +history
+        +quoteReview
         +'<details><summary>Record a payment / deposit</summary><form class="klt-commercial-form" data-klt-record-sales-payment="'+esc(o.id)+'" data-order-currency="'+esc(o.currency_code)+'" style="margin-top:9px">'
-        +'<label>Provider<select name="provider"><option>Orange Money</option><option>Afrimoney</option><option>Bank transfer</option><option>Cash</option><option>Other</option></select></label>'
+        +'<label>Provider<select name="provider"><option>Orange Money</option><option>Bank transfer</option><option>Cash</option></select></label>'
         +'<label>Amount received<input name="amount" type="number" min="0.01" step="0.01" max="'+esc(balance)+'" required></label>'
         +'<label>Payer name<input name="payer_name" maxlength="160"></label><label>Payer phone<input name="payer_phone" maxlength="40"></label>'
         +'<label class="full">Transaction reference *<input name="transaction_reference" minlength="3" maxlength="160" required></label>'
@@ -631,6 +643,21 @@
       toast('Order '+(created?.order_number||'')+' created.');
       await renderKltCommercialOperations(sb);
     };
+
+    host.querySelectorAll('[data-klt-confirm-sales-quote]').forEach(form=>form.onsubmit=async event=>{
+      event.preventDefault();
+      const data=new FormData(form),button=form.querySelector('button[type="submit"]'),status=form.querySelector('[data-klt-quote-status]');
+      const amount=Number(data.get('amount_due'));
+      if(!Number.isFinite(amount)||amount<=0){status.textContent='Enter a valid quoted amount.';return;}
+      button.disabled=true;status.textContent='Confirming quote…';
+      const {error}=await sb.rpc('confirm_customer_website_sales_quote',{
+        p_order_id:form.dataset.kltConfirmSalesQuote,p_amount_due:amount,
+        p_notes:String(data.get('notes')||'').trim()
+      });
+      if(error){status.textContent='Quote was not confirmed: '+error.message;button.disabled=false;return;}
+      toast('Customer quote confirmed. The customer can now pay from the checkout portal.');
+      await renderKltCommercialOperations(sb);
+    });
 
     host.querySelectorAll('[data-klt-record-sales-payment]').forEach(form=>form.onsubmit=async event=>{
       event.preventDefault();
