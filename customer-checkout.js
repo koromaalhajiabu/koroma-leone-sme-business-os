@@ -148,7 +148,7 @@
   }
   async function signIn(event){
     event.preventDefault();
-    const form=event.currentTarget,data=new FormData(form),button=form.querySelector('button[type="submit']);
+    const form=event.currentTarget,data=new FormData(form),button=form.querySelector('button[type="submit"]');
     button.disabled=true;$('signInStatus').textContent='Signing in…';
     const {data:result,error}=await db.auth.signInWithPassword({email:String(data.get('email')).trim(),password:String(data.get('password'))});
     if(error){$('signInStatus').textContent=error.message;button.disabled=false;return;}
@@ -156,7 +156,7 @@
   }
   async function signUp(event){
     event.preventDefault();
-    const form=event.currentTarget,data=new FormData(form),button=form.querySelector('button[type="submit']);
+    const form=event.currentTarget,data=new FormData(form),button=form.querySelector('button[type="submit"]');
     const name=String(data.get('full_name')||'').trim(),phone=String(data.get('phone')||'').trim();
     button.disabled=true;$('signUpStatus').textContent='Creating your account…';
     const {data:result,error}=await db.auth.signUp({
