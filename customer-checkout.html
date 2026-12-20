@@ -124,6 +124,22 @@ textarea{min-height:95px;resize:vertical}
   </section>
 
   <section class="panel">
+   <h2>Order notifications</h2>
+   <p class="muted">Updates inside your account are always available. Email notifications are optional. SMS and WhatsApp alerts remain off unless a separate channel is configured and you opt in.</p>
+   <form id="notificationPrefsForm" class="form">
+    <label class="full" style="display:flex;grid-template-columns:auto 1fr;align-items:center"><input id="emailNotificationsEnabled" type="checkbox" name="email_enabled" style="width:auto"> Send me service-order and payment status updates by email</label>
+    <button class="btn secondary" type="submit">Save notification preference</button>
+    <div id="notificationPrefsStatus" class="status full" role="status"></div>
+   </form>
+  </section>
+
+  <section class="panel">
+   <h2>Recent account notifications</h2>
+   <p class="muted">Order, quotation, payment and delivery events for this account.</p>
+   <div id="customerNotifications"><div class="empty">Loading notifications…</div></div>
+  </section>
+
+  <section class="panel">
    <h2>Local payment instructions</h2>
    <p class="muted">Pay only after your order has a confirmed quotation. These are the payment details currently configured for Koroma Leone Tech.</p>
    <div id="paymentInstructions"><div class="empty">Loading payment instructions…</div></div>
@@ -131,6 +147,6 @@ textarea{min-height:95px;resize:vertical}
  </section>
 </main>
 <footer class="foot"><div class="shell">Koroma Leone Tech · Freetown, Sierra Leone · <a href="mailto:koromaalhajiabu0@gmail.com">koromaalhajiabu0@gmail.com</a><br>Payments are reviewed manually. Submitting a reference does not itself activate a subscription or complete a service order.</div></footer>
-<script src="./customer-checkout.js?v=3"></script>
+<script src="./customer-checkout.js?v=4"></script>
 </body>
 </html>
