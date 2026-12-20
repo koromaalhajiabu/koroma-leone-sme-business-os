@@ -16,10 +16,42 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   if (!supabaseUrl || !serviceKey) return json({ error: "Server configuration incomplete" }, 503);
-  const dispatchKey = Deno.env.get("NOTIFICATION_DISPATCH_KEY") || serviceKey;
-  if (req.headers.get("authorization") !== `Bearer ${dispatchKey}`) return json({ error: "Unauthorized" }, 401);
-
   const restHeaders = { apikey: serviceKey, authorization: `Bearer ${serviceKey}`, "content-type": "application/json" };
+  const authorization = req.headers.get("authorization") || "";
+  const suppliedDispatchKey = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  let authorized = false;
+  const configuredDispatchKey = Deno.env.get("NOTIFICATION_DISPATCH_KEY") || "";
+  if (configuredDispatchKey && suppliedDispatchKey === configuredDispatchKey) {
+    authorized = true;
+  } else if (suppliedDispatchKey) {
+    try {
+      const verification = await fetch(`${supabaseUrl}/rest/v1/rpc/verify_notification_dispatch_key`, {
+        method: "POST",
+        headers: restHeaders,
+        body: JSON.stringify({ p_secret: suppliedDispatchKey }),
+      });
+      if (verification.ok) authorized = (await verification.json()) === true;
+    } catch {
+      authorized = false;
+    }
+  }
+  if (!authorized) return json({ error: "Unauthorized" }, 401);
+
+  // Read provider credentials from server-side Vault only as a fallback. The verified
+  // sender address is intentionally not invented: email stays blocked until configured.
+  let runtimeConfig: Record<string, string> = {};
+  try {
+    const runtimeResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/get_klt_notification_runtime_config`, {
+      method: "POST",
+      headers: restHeaders,
+      body: "{}",
+    });
+    if (runtimeResponse.ok) runtimeConfig = await runtimeResponse.json();
+  } catch {
+    runtimeConfig = {};
+  }
+  const runtimeResendApiKey = runtimeConfig.resend_api_key || "";
+  const runtimeResendFromEmail = runtimeConfig.resend_from_email || "";
   const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/claim_notification_delivery_batch`, {
     method: "POST", headers: restHeaders, body: JSON.stringify({ p_limit: 20 }),
   });
@@ -36,8 +68,8 @@ Deno.serve(async (req: Request) => {
 
     try {
       if (item.channel === "email") {
-        const apiKey = Deno.env.get("RESEND_API_KEY");
-        const from = Deno.env.get("RESEND_FROM_EMAIL");
+        const apiKey = Deno.env.get("RESEND_API_KEY") || runtimeResendApiKey;
+        const from = Deno.env.get("RESEND_FROM_EMAIL") || runtimeResendFromEmail;
         if (!apiKey || !from) throw new Error("Missing RESEND_API_KEY or RESEND_FROM_EMAIL");
         response = await fetch("https://api.resend.com/emails", {
           method: "POST",
@@ -128,8 +160,8 @@ Deno.serve(async (req: Request) => {
     for (const item of customerRows as Array<{id:string;destination_email:string;message_title:string;message_body:string;attempt_count:number}>) {
       customerProcessed++;
       try {
-        const apiKey = Deno.env.get("RESEND_API_KEY");
-        const from = Deno.env.get("RESEND_FROM_EMAIL");
+        const apiKey = Deno.env.get("RESEND_API_KEY") || runtimeResendApiKey;
+        const from = Deno.env.get("RESEND_FROM_EMAIL") || runtimeResendFromEmail;
         if (!apiKey || !from) throw new Error("Missing RESEND_API_KEY or RESEND_FROM_EMAIL");
         const response = await fetch("https://api.resend.com/emails", {
           method: "POST",
