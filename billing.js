@@ -505,7 +505,7 @@
 
     const results=await Promise.all([
       sb.rpc('get_platform_commercial_register'),
-      sb.from('website_sales_orders').select('id,order_number,customer_user_id,customer_name,organisation,customer_email,customer_phone,product_code,product_name,amount_due,amount_paid,currency_code,payment_status,order_status,due_at,created_at').order('created_at',{ascending:false}).limit(150),
+      sb.from('website_sales_orders').select('id,order_number,customer_user_id,customer_name,organisation,customer_email,customer_phone,product_code,product_name,amount_due,amount_paid,currency_code,payment_status,order_status,due_at,delivery_due_at,service_started_at,service_completed_at,customer_confirmed_at,customer_rating,customer_feedback,created_at').order('created_at',{ascending:false}).limit(150),
       sb.from('website_sales_payments').select('id,order_id,provider,payer_name,payer_phone,transaction_reference,amount,currency_code,status,review_notes,receipt_path,submitted_at,reviewed_at').order('submitted_at',{ascending:false}).limit(200),
       sb.from('website_enquiries').select('id,full_name,organisation,email,phone,interest,status,created_at').order('created_at',{ascending:false}).limit(100),
       sb.rpc('get_klt_financial_intelligence',{p_months:12}),
