@@ -72,14 +72,21 @@
     refreshing=true;
     $('orders').innerHTML='<div class="empty">Refreshing your orders…</div>';
     try{
-      const [{data:orders,error:orderError},{data:payments,error:paymentError}]=await Promise.all([
-        db.from('website_sales_orders').select('id,order_number,customer_name,customer_email,customer_phone,product_name,description,quote_notes,amount_due,amount_paid,currency_code,payment_status,order_status,created_at,updated_at').order('created_at',{ascending:false}).limit(100),
-        db.from('website_sales_payments').select('id,order_id,provider,transaction_reference,amount,currency_code,status,review_notes,submitted_at,reviewed_at').order('submitted_at',{ascending:false}).limit(200)
+      const [
+        {data:orders,error:orderError},
+        {data:payments,error:paymentError},
+        {data:milestones,error:milestoneError}
+      ]=await Promise.all([
+        db.from('website_sales_orders').select('id,order_number,customer_name,customer_email,customer_phone,product_name,description,quote_notes,amount_due,amount_paid,currency_code,payment_status,order_status,service_started_at,service_completed_at,customer_confirmed_at,customer_rating,customer_feedback,created_at,updated_at').order('created_at',{ascending:false}).limit(100),
+        db.from('website_sales_payments').select('id,order_id,provider,transaction_reference,amount,currency_code,status,review_notes,submitted_at,reviewed_at').order('submitted_at',{ascending:false}).limit(200),
+        db.from('website_sales_delivery_milestones').select('id,order_id,title,description,status,due_at,completed_at,sort_order,created_at').order('sort_order').order('created_at')
       ]);
       if(orderError)throw orderError;
       if(paymentError)throw paymentError;
+      if(milestoneError)throw milestoneError;
       const rows=Array.isArray(orders)?orders:[];
       const paymentRows=Array.isArray(payments)?payments:[];
+      const milestoneRows=Array.isArray(milestones)?milestones:[];
       if(!rows.length){$('orders').innerHTML='<div class="empty">You have not placed an order yet. Choose a service above and submit your requirements.</div>';return;}
       $('orders').innerHTML=rows.map(o=>{
         const orderPayments=paymentRows.filter(p=>p.order_id===o.id);
@@ -97,21 +104,81 @@
         const statusMessage=o.order_status==='new'?'Your request is received. Koroma Leone Tech is reviewing the scope and will confirm the final quotation. Do not pay yet.'
           :o.order_status==='confirmed'?'Your quotation is confirmed. You can now submit payment evidence for the amount shown.'
           :o.order_status==='in_progress'?'Work is in progress. You can submit any outstanding agreed balance.'
-          :o.order_status==='fulfilled'?'This order has been marked fulfilled.'
+          :o.order_status==='fulfilled'?(o.customer_confirmed_at?'You confirmed delivery. Thank you for your feedback.':'This order has been marked fulfilled. Review the delivery milestones and confirm when you are satisfied.')
           :o.order_status==='cancelled'?'This order was cancelled. Contact Koroma Leone Tech if you need assistance.':'Order status: '+o.order_status;
+        const milestonesForOrder=milestoneRows.filter(m=>m.order_id===o.id);
+        const deliveryHtml=milestonesForOrder.length?'<div class="history"><b>Delivery milestones</b>'+milestonesForOrder.map(m=>'<div class="history-item">'+pill(m.status)+' <b>'+esc(m.title)+'</b><br>'+esc(m.description||'')+'<br><small>Target: '+esc(date(m.due_at))+' · Completed: '+esc(date(m.completed_at))+'</small></div>').join('')+'</div>':'';
+        const canConfirm=o.order_status==='fulfilled'&&['paid','waived'].includes(o.payment_status)&&!o.customer_confirmed_at;
+        const confirmForm=canConfirm?'<form class="pay-form" data-confirm-delivery="'+esc(o.id)+'">'
+          +'<label>Service rating<select name="rating"><option value="">No rating</option><option value="5">5 · Excellent</option><option value="4">4 · Good</option><option value="3">3 · Satisfactory</option><option value="2">2 · Needs improvement</option><option value="1">1 · Poor</option></select></label>'
+          +'<label class="full">Feedback (optional)<textarea name="feedback" maxlength="2000" placeholder="Tell us about your experience"></textarea></label>'
+          +'<button class="btn primary" type="submit">Confirm service delivery</button><div class="status full" role="status"></div></form>':'';
         return '<article class="order"><div class="order-head"><div><h3>'+esc(o.order_number)+' · '+esc(o.product_name)+'</h3><div class="order-meta">Placed '+esc(date(o.created_at))+' · '+esc(o.customer_email||'')+'</div></div><div>'+pill(o.order_status)+' '+pill(o.payment_status)+'</div></div>'
           +'<div class="order-meta">'+(o.order_status==='new'?'Starting estimate: ':'Confirmed quote: ')+'<b>'+amount(due,o.currency_code)+'</b> · Received: <b>'+amount(paid,o.currency_code)+'</b> · Balance: <b>'+amount(balance,o.currency_code)+'</b></div>'
           +'<div class="order-meta" style="margin-top:7px">'+esc(o.description||'')+'</div>'
           +(o.quote_notes?'<div class="notice success" style="margin:9px 0 0"><b>Confirmed quotation details:</b> '+esc(o.quote_notes)+'</div>':'')
+          +'<div class="order-meta">Work started: '+esc(date(o.service_started_at))+' · Completed: '+esc(date(o.service_completed_at))+' · Your confirmation: '+esc(date(o.customer_confirmed_at))+'</div>'
+          +deliveryHtml
           +'<div class="notice info" style="margin:10px 0 0">'+esc(statusMessage)+'</div>'
           +(orderPayments.length?'<div class="history">'+orderPayments.map(p=>'<div class="history-item">'+pill(p.status)+' '+esc(p.provider)+' · '+amount(p.amount,p.currency_code)+' · Reference '+esc(p.transaction_reference)+' · '+esc(date(p.submitted_at))+(p.review_notes?' · Review note: '+esc(p.review_notes):'')+'</div>').join('')+'</div>':'')
-          +paymentForm+'</article>';
+          +paymentForm+confirmForm+'</article>';
       }).join('');
       $('orders').querySelectorAll('[data-order-payment]').forEach(form=>form.addEventListener('submit',submitPayment));
+      $('orders').querySelectorAll('[data-confirm-delivery]').forEach(form=>form.addEventListener('submit',confirmDelivery));
     }catch(error){
       $('orders').innerHTML='<div class="empty">Orders could not be loaded: '+esc(error?.message||String(error))+'</div>';
     }finally{refreshing=false;}
   }
+  async function confirmDelivery(event){
+    event.preventDefault();
+    const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('[role="status]'),data=new FormData(form);
+    const ratingValue=String(data.get('rating')||'');
+    const rating=ratingValue?Number(ratingValue):null;
+    button.disabled=true;status.textContent='Saving your delivery confirmation…';
+    const {error}=await db.rpc('confirm_customer_website_sales_delivery',{
+      p_order_id:form.dataset.confirmDelivery,p_rating:rating,p_feedback:String(data.get('feedback')||'').trim()
+    });
+    if(error){status.textContent='Delivery confirmation failed: '+error.message;button.disabled=false;return;}
+    notice('Delivery confirmation saved. Thank you for your feedback.','success');
+    await renderOrders();
+    await renderCustomerNotifications();
+  }
+
+  async function loadNotificationPreferences(){
+    const {data,error}=await db.from('notification_channel_preferences')
+      .select('email_address,email_enabled,email_consent_at')
+      .eq('user_id',session.user.id).maybeSingle();
+    if(error){$('notificationPrefsStatus').textContent='Notification preference could not be loaded: '+error.message;return;}
+    $('emailNotificationsEnabled').checked=!!(data?.email_enabled&&data?.email_consent_at);
+  }
+
+  async function saveNotificationPreferences(event){
+    event.preventDefault();
+    const enabled=$('emailNotificationsEnabled').checked;
+    const status=$('notificationPrefsStatus'),button=event.currentTarget.querySelector('button[type="submit"]');
+    if(enabled&&!session.user.email){status.textContent='Your account does not have a confirmed email address.';return;}
+    button.disabled=true;status.textContent='Saving notification preference…';
+    const {error}=await db.from('notification_channel_preferences').upsert({
+      user_id:session.user.id,
+      email_address:session.user.email||null,
+      email_enabled:enabled,
+      email_consent_at:enabled?new Date().toISOString():null
+    },{onConflict:'user_id'});
+    if(error){status.textContent='Preference was not saved: '+error.message;button.disabled=false;return;}
+    status.textContent=enabled?'Email status updates enabled. You can turn them off here at any time.':'Email status updates disabled. In-app account notifications remain available.';
+    button.disabled=false;
+  }
+
+  async function renderCustomerNotifications(){
+    if(!session)return;
+    const {data,error}=await db.from('business_notifications')
+      .select('id,title,body,read_at,created_at')
+      .order('created_at',{ascending:false}).limit(12);
+    if(error){$('customerNotifications').innerHTML='<div class="empty">Notifications could not be loaded: '+esc(error.message)+'</div>';return;}
+    const rows=Array.isArray(data)?data:[];
+    $('customerNotifications').innerHTML=rows.length?rows.map(n=>'<div class="history-item"><b>'+esc(n.title)+'</b><br>'+esc(n.body)+'<br><small>'+esc(date(n.created_at))+(n.read_at?' · Read':' · New')+'</small></div>').join(''):'<div class="empty">No account notifications yet. Important order updates will appear here.</div>';
+  }
+
   async function submitPayment(event){
     event.preventDefault();
     const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('[role="status"]');
@@ -197,7 +264,7 @@
     const nameInput=$('orderForm').elements.customer_name,phoneInput=$('orderForm').elements.customer_phone;
     if(name&&!nameInput.value)nameInput.value=name;
     if(phone&&!phoneInput.value)phoneInput.value=phone;
-    await Promise.all([loadPaymentInstructions(),renderOrders()]);
+    await Promise.all([loadPaymentInstructions(),renderOrders(),loadNotificationPreferences(),renderCustomerNotifications()]);
     notice('Signed in as '+(session.user.email||'customer')+'. Your orders and payment records are private to this account.','success');
   }
   async function init(){
@@ -209,6 +276,7 @@
     $('signUpForm').addEventListener('submit',signUp);
     $('orderForm').addEventListener('submit',createOrder);
     $('refreshOrders').addEventListener('click',renderOrders);
+    $('notificationPrefsForm').addEventListener('submit',saveNotificationPreferences);
     $('signOutButton').addEventListener('click',async()=>{await db.auth.signOut();session=null;showAuth();notice('You have signed out.','info');});
     const {data,error}=await db.auth.getSession();
     if(error){notice('Session check failed: '+error.message,'error');return;}
