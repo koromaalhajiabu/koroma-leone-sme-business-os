@@ -3,3 +3,5 @@
 [functions.send-registration-alert]
 verify_jwt = false
 
+[functions.dispatch-notifications]
+verify_jwt = false
