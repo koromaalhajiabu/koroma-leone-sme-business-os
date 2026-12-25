@@ -61,7 +61,7 @@ function render(data){
  const top=d.vendors.filter(v=>v.spend>0&&String(v.name).toLowerCase()!=='unassigned supplier').slice(0,5);
  const topShareSpend=top.reduce((n,v)=>n+v.spend,0),otherSupplierSpend=Math.max(0,d.total-topShareSpend);
  const supplierMonthRows=Array.from({length:3},(_,i)=>{const date=new Date(d.now.getFullYear(),d.now.getMonth()-2+i,1);return{key:date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0'),label:date.toLocaleDateString(undefined,{month:'short'}),value:0};});
- d.recent.forEach(p=>{const row=supplierMonthRows.find(x=>x.key===String(p._date||'').slice(0,7));if(row)row.value+=p._total;});
+ d.recent.forEach(p=>{const date=p._date,monthKey=date?date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0'):'';const row=supplierMonthRows.find(x=>x.key===monthKey);if(row)row.value+=p._total;});
  const supplierChartMarkup=window.KLTAnalyticsCharts?window.KLTAnalyticsCharts.grid([
   window.KLTAnalyticsCharts.pie('Supplier spend distribution','Recorded 90-day purchase spend by supplier; smaller suppliers are grouped as Other.',[
    ...top.map(v=>({label:v.name,value:v.spend})),
