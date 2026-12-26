@@ -10,9 +10,19 @@ const money=n=>{try{return new Intl.NumberFormat('en-SL',{style:'currency',curre
 function message(id,text,error){const el=$(id);el.textContent=text;el.classList.remove('hidden','error');if(error)el.classList.add('error')}
 function hide(id){$(id).classList.add('hidden')}
 function showLogin(){ $('loginPanel').classList.remove('hidden');$('dashboard').classList.add('hidden');$('dashButtons').classList.add('hidden'); }
+function renderCampusLearning(ld){
+ const host=$('campusLearning');if(!host)return;
+ const lessons=(ld.lessons||[]).map(x=>'<div class="card"><b>'+esc(x.title)+'</b><p class="muted">'+esc(x.course_code)+' · '+esc(x.course_title)+' · '+esc(x.planned_date||'')+'</p><p>'+esc(x.objectives||'')+'</p>'+(x.completed?'<span class="pill">Completed</span>':'<button class="btn alt" type="button" data-campus-complete="'+esc(x.id)+'">Mark complete</button>')+'</div>').join('');
+ const resources=(ld.resources||[]).map(x=>{let u='';try{const z=new URL(x.url);if(z.protocol==='https:')u=z.href}catch(e){}return '<div class="card"><b>'+esc(x.title)+'</b><p>'+esc(x.description||'')+'</p><p class="muted">'+esc(x.course_code)+' · '+esc(x.course_title)+'</p>'+(u?'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">Open learning resource</a>':'')+'</div>';}).join('');
+ const assignments=(ld.assignments||[]).map(x=>'<div class="card"><b>'+esc(x.title)+'</b><p class="muted">'+esc(x.course_code)+' · '+esc(x.course_title)+' · '+esc(x.section_code||'')+'</p><p>'+esc(x.instructions||'')+'</p><p class="muted">Due: '+esc(x.due_at||'Not specified')+' · Max score: '+esc(x.max_score)+'</p>'+(x.submission_id?'<span class="pill">'+esc(x.submission_status)+(x.is_late?' · Late':'')+'</span>'+(x.graded_at||x.score!=null?'<p>Score: '+esc(x.score==null?'—':x.score)+' / '+esc(x.max_score)+'<br>'+esc(x.feedback||'')+'</p>':'<p class="muted">Awaiting lecturer marking.</p>'):'<form data-campus-submit="'+esc(x.id)+'"><label>Your assignment response</label><textarea name="submission_text" rows="4" required maxlength="12000"></textarea><div class="actions"><button class="btn">Submit assignment</button></div></form>')+'</div>').join('');
+ host.innerHTML='<div class="card"><h2>Published lessons</h2>'+(lessons||'<p class="muted">No published lessons for your enrolled sections yet.</p>')+'</div><div class="card"><h2>Course learning resources</h2>'+(resources||'<p class="muted">No resources have been published to your sections yet.</p>')+'</div><div class="card"><h2>Assignments and submissions</h2>'+(assignments||'<p class="muted">No published assignments for your enrolled sections yet.</p>')+'</div>';
+ host.querySelectorAll('[data-campus-complete]').forEach(btn=>btn.onclick=async()=>{btn.disabled=true;const {error}=await client.rpc('campus_student_complete_lesson',{p_lesson_plan_id:btn.dataset.campusComplete});if(error){btn.disabled=false;message('pageMessage',error.message,true);return}await load()});
+ host.querySelectorAll('[data-campus-submit]').forEach(form=>form.onsubmit=async e=>{e.preventDefault();const btn=form.querySelector('button');btn.disabled=true;const {error}=await client.rpc('campus_student_submit_assignment',{p_assignment_id:form.dataset.campusSubmit,p_submission_text:new FormData(form).get('submission_text')});if(error){btn.disabled=false;message('pageMessage',error.message,true);return}await load()});
+}
 async function load(){
  const {data:result,error}=await client.rpc('campus_student_portal_data');
  if(error)throw error;data=result;
+ const learningResult=await client.rpc('campus_student_learning_data');if(learningResult.error)throw learningResult.error;renderCampusLearning(learningResult.data||{});
  $('loginPanel').classList.add('hidden');$('dashboard').classList.remove('hidden');$('dashButtons').classList.remove('hidden');
  $('campusTitle').textContent=data.campus_name||'Student Portal';
  if(data.campus_crest){$('campusCrest').src=data.campus_crest;$('campusCrest').style.display='block'}

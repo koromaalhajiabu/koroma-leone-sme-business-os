@@ -9,6 +9,15 @@ const client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,aut
 let profile=null;
 function msg(id,s){$(id).textContent=s}
 function table(headers,rows){return '<table><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+headers.length+'">No records available yet.</td></tr>')+'</tbody></table>'}
+function renderLearningContent(ld){
+ const host=$('learningContent');if(!host)return;
+ const lessons=(ld.lessons||[]).map(x=>'<div class="status"><b>'+esc(x.title)+'</b> · '+esc(x.subject||'Subject')+'<br>'+esc(x.objectives||'')+'<br><small>'+esc(x.planned_date||'')+' · '+esc(x.duration_minutes)+' minutes</small>'+(x.completed?'<p><span class="pill">Completed</span></p>':'<button type="button" class="secondary" data-school-complete="'+esc(x.id)+'">Mark lesson complete</button>')+'</div>').join('');
+ const resources=(ld.resources||[]).map(x=>{let u='';try{const z=new URL(x.url);if(z.protocol==='https:')u=z.href}catch(e){}return '<div class="status"><b>'+esc(x.title)+'</b> · '+esc(x.type)+'<br>'+esc(x.description||'')+(u?'<br><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">Open resource</a>':'')+'</div>';}).join('');
+ const assignments=(ld.assignments||[]).map(x=>'<div class="status"><b>'+esc(x.title)+'</b> · '+esc(x.subject||'')+'<br>'+esc(x.instructions||'')+'<br><small>Due: '+esc(x.due_at||'Not specified')+' · Maximum: '+esc(x.max_score)+'</small>'+(x.submission_id?'<p><span class="pill">'+esc(x.submission_status||'Submitted')+(x.is_late?' · Late':'')+'</span>'+(x.graded_by||x.score!=null?'<br>Score: '+esc(x.score==null?'Pending':x.score)+' / '+esc(x.max_score)+'<br>'+esc(x.feedback||''):'<br>Awaiting teacher marking')+'</p>':'<form data-school-submit="'+esc(x.id)+'"><label>Your response</label><textarea name="submission_text" required maxlength="12000" rows="4" style="width:100%"></textarea><button type="submit" class="secondary">Submit assignment</button></form>')+'</div>').join('');
+ host.innerHTML='<div><h4>Published lessons</h4>'+(lessons||'<p class="muted">No published lesson plans yet.</p>')+'</div><div><h4>Class learning resources</h4>'+(resources||'<p class="muted">No published learning resources yet.</p>')+'</div><div><h4>Assignments and submissions</h4>'+(assignments||'<p class="muted">No published assignments yet.</p>')+'</div>';
+ host.querySelectorAll('[data-school-complete]').forEach(btn=>btn.onclick=async()=>{btn.disabled=true;const {error}=await client.rpc('school_student_complete_lesson',{p_lesson_plan_id:btn.dataset.schoolComplete});if(error){btn.disabled=false;msg('loginStatus',error.message);return}await load()});
+ host.querySelectorAll('[data-school-submit]').forEach(form=>form.onsubmit=async e=>{e.preventDefault();const btn=form.querySelector('button');btn.disabled=true;const textValue=new FormData(form).get('submission_text');const {error}=await client.rpc('school_student_submit_assignment',{p_assignment_id:form.dataset.schoolSubmit,p_submission_text:textValue});if(error){btn.disabled=false;msg('loginStatus',error.message);return}await load()});
+}
 async function load(){
  const {data,error}=await client.rpc('school_student_portal_data');if(error)throw error;
  const d=data||{},s=d.student||{};
@@ -24,6 +33,7 @@ async function load(){
  $('assignments').innerHTML=(d.assignments||[]).length?(d.assignments||[]).map(x=>'<div class="status"><b>'+esc(x.title)+'</b> · '+esc(x.subject)+'<br>'+esc(x.instructions||'')+'<br>Due: '+esc(x.due_at||'Not specified')+'</div>').join(''):'<p class="muted">No published assignments yet.</p>';
  $('library').innerHTML=table(['Book','Issued','Due','Returned','Status'],(d.library_loans||[]).map(x=>[x.book,x.issued_on,x.due_on,x.returned_on,x.status]));
  $('fees').innerHTML=table(['Invoice','Description','Term','Amount','Due date','Status'],(d.fees||[]).map(x=>[x.invoice,x.description,x.term,x.amount,x.due_date,x.status]));
+ const learning={data:null,error:null};const learningResult=await client.rpc('school_student_learning_data');if(learningResult.error)throw learningResult.error;renderLearningContent(learningResult.data||{});
  $('loginCard').classList.add('hidden');$('dashboard').classList.remove('hidden');
  const user=(await client.auth.getUser()).data.user;
  if(user?.user_metadata?.must_change_password){$('dashboard').classList.add('hidden');$('passwordCard').classList.remove('hidden')}
