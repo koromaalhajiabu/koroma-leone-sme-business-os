@@ -182,9 +182,21 @@ jobs:
           for required_file in roles.sql schema.sql data.sql; do
             test -s "$DB_DIR/$required_file" || (echo "Required PostgreSQL export is missing: $required_file" && exit 1)
           done
+          # Restore roles and the application schema first.
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
             --file "$DB_DIR/roles.sql" \
-            --file "$DB_DIR/schema.sql" \
+            --file "$DB_DIR/schema.sql"
+
+          # The application schema dump may recreate managed Storage tables.
+          # Reapply current Auth/Storage compatibility columns after schema import
+          # and immediately before COPY-ing the matching data export.
+          python3 scripts/prepare_local_recovery.py \
+            --root /tmp/recovery-package/backup \
+            --output /tmp/local-recovery-post-schema.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+            --file /tmp/local-recovery-post-schema.sql
+
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
             --command 'SET session_replication_role = replica' \
             --file "$DB_DIR/data.sql"
           python3 scripts/seed_local_recovery_storage.py \
@@ -281,4 +293,4 @@ jobs:
       - name: Remove decrypted recovery material
         if: always()
         run: |
-          rm -rf /tmp/recovery-package /tmp/recovery-backup.tar.gz /tmp/local-recovery-bootstrap.sql /tmp/local-recovery-storage-buckets.sql recovery-artifact
+          rm -rf /tmp/recovery-package /tmp/recovery-backup.tar.gz /tmp/local-recovery-bootstrap.sql /tmp/local-recovery-post-schema.sql /tmp/local-recovery-storage-buckets.sql recovery-artifact

@@ -65,6 +65,12 @@ for (const table of [
   }
 }
 if (!recovery.includes('auth.refresh_tokens_id_seq')) fail('Auth refresh-token sequence compatibility is missing.');
+const recoveryWorkflow = read('.github/workflows/supabase-local-recovery-drill.yml');
+if (!recoveryWorkflow.includes('local-recovery-post-schema.sql') ||
+    !recoveryWorkflow.includes('--file "$DB_DIR/schema.sql"') ||
+    !recoveryWorkflow.includes('--file "$DB_DIR/data.sql"')) {
+  fail('Recovery drill must reapply the compatibility schema after the application schema and before data import.');
+}
 if (!recovery.includes('STORAGE_COMPAT_COLUMNS = {')) {
   fail('Disposable recovery target is missing the live Storage schema compatibility map.');
 }
