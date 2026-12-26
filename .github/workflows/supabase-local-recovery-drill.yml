@@ -241,8 +241,8 @@ jobs:
             FOR fk IN
               SELECT con.conname, child_ns.nspname AS child_schema, child.relname AS child_table,
                 parent_ns.nspname AS parent_schema, parent.relname AS parent_table, con.confmatchtype,
-                array_agg(child_att.attname ORDER BY key_pair.ord) AS child_columns,
-                array_agg(parent_att.attname ORDER BY key_pair.ord) AS parent_columns
+                array_agg(child_att.attname::text ORDER BY key_pair.ord) AS child_columns,
+                array_agg(parent_att.attname::text ORDER BY key_pair.ord) AS parent_columns
               FROM pg_constraint con
               JOIN pg_class child ON child.oid = con.conrelid
               JOIN pg_namespace child_ns ON child_ns.oid = child.relnamespace
