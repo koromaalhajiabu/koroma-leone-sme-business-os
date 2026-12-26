@@ -6,7 +6,7 @@ var URL='https://nclncqlgnxnijlumznnt.supabase.co';
 var KEY='sb_publishable_iPIsAysPnlvPCAoqntoNRg_dKcSZxKX';
 var mode=document.getElementById('attendanceForm')?'school':document.getElementById('gradeSection')?'campus':'';
 if(!mode||!window.supabase)return;
-var client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+var client=mode==='school'?window.KLTSchoolTeacherClient:window.KLTCampusLecturerClient;if(!client)return;
 var state={data:null,section:'overview',host:null,loading:false};
 function $(id){return document.getElementById(id);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
