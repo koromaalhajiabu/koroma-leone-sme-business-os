@@ -15,6 +15,20 @@ function skip(result, name, reason) {
   result.checks.push({ name, skipped: true, reason });
 }
 
+async function evaluateStable(page, fn) {
+  let lastError;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try { return await page.evaluate(fn); }
+    catch (error) {
+      lastError = error;
+      if (!/Execution context was destroyed|Cannot find context/i.test(String(error))) throw error;
+      await page.waitForLoadState('domcontentloaded', { timeout: 12000 }).catch(() => {});
+      await page.waitForTimeout(250);
+    }
+  }
+  throw new Error('Page kept navigating while the browser smoke test was reading it: ' + String(lastError));
+}
+
 async function runViewport(name, viewport) {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport, serviceWorkers: 'allow' });
@@ -27,7 +41,7 @@ async function runViewport(name, viewport) {
   try {
     await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(3500);
-    await page.evaluate(async () => {
+    await evaluateStable(page, async () => {
       if ('serviceWorker' in navigator) {
         try { await navigator.serviceWorker.ready; } catch (_) {}
       }
@@ -35,7 +49,7 @@ async function runViewport(name, viewport) {
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(3500);
 
-    result.startup = await page.evaluate(() => {
+    result.startup = await evaluateStable(page, () => {
       const app = document.querySelector('.app');
       const auth = document.querySelector('#wlCloudAuth');
       const sidebar = document.querySelector('#sidebar');
