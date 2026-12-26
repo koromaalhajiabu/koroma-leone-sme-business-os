@@ -217,5 +217,5 @@ db.auth.getSession().then(({data,error})=>{if(error)say('auth-status',error.mess
 db.auth.onAuthStateChange((event,s)=>{if(event==='INITIAL_SESSION')return;setAuthState(s);});
 })();
 </script>
-</body>
+<script src="customer-navigation.js?v=1" defer></script></body>
 </html>

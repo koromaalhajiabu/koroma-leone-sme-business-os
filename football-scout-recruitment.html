@@ -112,4 +112,4 @@ $('add-partnership').onclick=()=>addPartnership(null);$('refresh-network').oncli
 $('lead-form').addEventListener('submit',save);$('reset').onclick=reset;$('refresh').onclick=load;$('search').oninput=render;$('filter').onchange=render;
 (async()=>{const {data,error}=await sb.auth.getSession();if(error||!data.session){say('Sign in to the SME Business OS developer account first, then reopen this centre.',true);return;}const {data:ok,error:authErr}=await sb.rpc('is_platform_developer');if(authErr||ok!==true){say('Access denied. This centre is restricted to the Koroma Leone Tech platform developer.',true);return;}$('app').classList.remove('hidden');say('Private developer session verified. Recruitment records are stored in the connected Supabase project.');await load();await loadNetwork();})();
 })();
-</script></body></html>
+</script><script src="customer-navigation.js?v=1" defer></script></body></html>
