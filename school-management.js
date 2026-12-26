@@ -24,7 +24,21 @@ function css(){if(document.getElementById('wls-premium-css'))return;var s=docume
 @media(max-width:900px){.wls-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wls-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}@media(max-width:620px){.wls-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wls-admin-links{grid-template-columns:1fr}.wls{padding-bottom:18px}.wls-hero{border-radius:17px;padding:20px;margin-bottom:13px}.wls-hero-row{display:block}.wls-hero-row button{margin-top:16px;width:100%;min-height:43px}.wls-hero h1{font-size:25px}.wls-tabs{display:flex;flex-direction:column;gap:8px;overflow:visible;padding:5px 0 12px}.wls-tab{display:block;width:100%;min-height:42px;text-align:left;padding:12px 14px;font-size:12px;border-radius:10px}.wls-tab.active{box-shadow:0 3px 9px #126b4820}.wls-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wls-stat,.wls-panel{padding:13px;border-radius:13px}.wls-stat{min-height:100px}.wls-stat strong{font-size:22px}.wls-panel-head{align-items:flex-start;flex-direction:column}.wls-search{width:100%}.wls-search-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}.wls-search-row input{grid-column:1/-1}.wls-form{grid-template-columns:1fr}.wls-field.full{grid-column:auto}.wls-actions{flex-wrap:wrap}.wls-actions button{flex:1}.wls-school-meta span{font-size:9px}}
 @media(prefers-reduced-motion:no-preference){.wls-hero,.wls-stat,.wls-panel{animation:wlsRise .35s ease both}@keyframes wlsRise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}}
 `;document.head.appendChild(s)}
-function loadOne(k){var b=biz();var q=sb().from(T[k]).select('*').eq('business_id',b.id);if(k==='curriculum'||k==='school_profile')return q.maybeSingle().then(function(r){if(r.error)throw r.error;data[k]=r.data||null});return q.order('created_at',{ascending:false}).limit(500).then(function(r){if(r.error)throw r.error;data[k]=r.data||[]}).catch(function(err){if(k==='progression'&&(err.code==='42P01'||err.code==='PGRST205'||/school_student_movements|schema cache/i.test(err.message||''))){data[k]=[];return}throw err})}
+function fetchAllPages(query,pageSize){
+ var rows=[],offset=0;
+ function next(){
+  return query.range(offset,offset+pageSize-1).then(function(r){
+   if(r.error)throw r.error;
+   var batch=Array.isArray(r.data)?r.data:[];
+   rows=rows.concat(batch);
+   if(batch.length<pageSize)return rows;
+   offset+=pageSize;
+   return next();
+  });
+ }
+ return next();
+}
+function loadOne(k){var b=biz();var q=sb().from(T[k]).select('*').eq('business_id',b.id);if(k==='curriculum'||k==='school_profile')return q.maybeSingle().then(function(r){if(r.error)throw r.error;data[k]=r.data||null});return fetchAllPages(q.order('created_at',{ascending:false}).order('id',{ascending:true}),500).then(function(rows){data[k]=rows}).catch(function(err){if(k==='progression'&&(err.code==='42P01'||err.code==='PGRST205'||/school_student_movements|schema cache/i.test(err.message||''))){data[k]=[];return}throw err})}
 function load(){return Promise.all(Object.keys(T).map(loadOne)).then(function(){var client=sb();return Promise.all(['students','staff'].map(function(k){return Promise.all((data[k]||[]).map(function(row){if(!row.photo_path)return Promise.resolve();return client.storage.from('school-people-photos').createSignedUrl(row.photo_path,3600).then(function(res){if(!res.error&&res.data)row.photo_url=res.data.signedUrl})}))}).concat([Promise.all((data.admissions||[]).map(function(row){var tasks=[];if(row.photo_path)tasks.push(client.storage.from('school-admission-documents').createSignedUrl(row.photo_path,3600).then(function(res){if(!res.error&&res.data)row.photo_url=res.data.signedUrl}));var docs=row.supporting_documents||{};Object.keys(docs).forEach(function(key){if(docs[key]&&docs[key].path)tasks.push(client.storage.from('school-admission-documents').createSignedUrl(docs[key].path,3600).then(function(res){if(!res.error&&res.data)docs[key].url=res.data.signedUrl}))});return Promise.all(tasks)}))]))})}
 function tbl(head,rows){return '<div class="wls-table-wrap"><table class="wls-table"><thead><tr>'+head.map(function(x){return '<th>'+x+'</th>'}).join('')+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+head.length+'" class="wls-empty">No records yet. Add your first record to get started.</td></tr>')+'</tbody></table></div>'}
 function openAdmissionLetterPreview(app){

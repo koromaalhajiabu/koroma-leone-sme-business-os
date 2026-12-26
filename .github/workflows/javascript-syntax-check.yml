@@ -39,6 +39,8 @@ jobs:
           done
       - name: Check release and migration integrity
         run: node scripts/release-integrity.mjs
+      - name: Validate education core reliability
+        run: node scripts/education-core-reliability-check.mjs
       - name: Validate Python backup and recovery utilities
         run: |
           python3 -m py_compile \

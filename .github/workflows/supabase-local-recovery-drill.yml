@@ -1,6 +1,11 @@
 name: Local PostgreSQL recovery drill
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/prepare_local_recovery.py'
+      - '.github/workflows/supabase-local-recovery-drill.yml'
   workflow_run:
     workflows:
       - Supabase off-site backup

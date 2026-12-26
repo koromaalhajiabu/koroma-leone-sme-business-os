@@ -167,6 +167,12 @@ CREATE INDEX IF NOT EXISTS custom_oauth_providers_identifier_idx ON auth.custom_
 CREATE INDEX IF NOT EXISTS custom_oauth_providers_provider_type_idx ON auth.custom_oauth_providers(provider_type);
 """,
         """
+-- Match the production Auth audit table export in the disposable recovery target.
+-- The Supabase postgres container may not yet include this Auth-managed column.
+ALTER TABLE auth.audit_log_entries
+  ADD COLUMN IF NOT EXISTS ip_address varchar;
+""",
+        """
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
 AS $fn$
