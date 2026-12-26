@@ -167,191 +167,9 @@ CREATE INDEX IF NOT EXISTS custom_oauth_providers_identifier_idx ON auth.custom_
 CREATE INDEX IF NOT EXISTS custom_oauth_providers_provider_type_idx ON auth.custom_oauth_providers(provider_type);
 """,
         """
--- Match the production Auth audit table export in the disposable recovery target.
--- The Supabase postgres container may not yet include this Auth-managed column.
-ALTER TABLE auth.audit_log_entries
-  ADD COLUMN IF NOT EXISTS ip_address varchar;
-""",
-        """
--- Supabase Auth schema compatibility for managed tables introduced after
--- the pinned disposable Postgres image. These are empty schema stubs only;
--- the PostgreSQL data.sql export remains the source of truth for their rows.
-CREATE TABLE IF NOT EXISTS auth.flow_state (
-  id uuid, user_id uuid, auth_code text, code_challenge_method text,
-  code_challenge text, provider_type text, provider_access_token text,
-  provider_refresh_token text, created_at timestamptz, updated_at timestamptz,
-  authentication_method text, auth_code_issued_at timestamptz,
-  invite_token text, referrer text, oauth_client_state_id uuid,
-  linking_target_id uuid, email_optional boolean
-);
-ALTER TABLE auth.flow_state
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS user_id uuid,
-  ADD COLUMN IF NOT EXISTS auth_code text,
-  ADD COLUMN IF NOT EXISTS code_challenge_method text,
-  ADD COLUMN IF NOT EXISTS code_challenge text,
-  ADD COLUMN IF NOT EXISTS provider_type text,
-  ADD COLUMN IF NOT EXISTS provider_access_token text,
-  ADD COLUMN IF NOT EXISTS provider_refresh_token text,
-  ADD COLUMN IF NOT EXISTS created_at timestamptz,
-  ADD COLUMN IF NOT EXISTS updated_at timestamptz,
-  ADD COLUMN IF NOT EXISTS authentication_method text,
-  ADD COLUMN IF NOT EXISTS auth_code_issued_at timestamptz,
-  ADD COLUMN IF NOT EXISTS invite_token text,
-  ADD COLUMN IF NOT EXISTS referrer text,
-  ADD COLUMN IF NOT EXISTS oauth_client_state_id uuid,
-  ADD COLUMN IF NOT EXISTS linking_target_id uuid,
-  ADD COLUMN IF NOT EXISTS email_optional boolean;
-
-CREATE TABLE IF NOT EXISTS auth.oauth_authorizations (
-  id uuid, authorization_id text, client_id uuid, user_id uuid,
-  redirect_uri text, scope text, state text, resource text,
-  code_challenge text, code_challenge_method text, response_type text,
-  status text, authorization_code text, created_at timestamptz,
-  expires_at timestamptz, approved_at timestamptz, nonce text
-);
-ALTER TABLE auth.oauth_authorizations
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS authorization_id text,
-  ADD COLUMN IF NOT EXISTS client_id uuid,
-  ADD COLUMN IF NOT EXISTS user_id uuid,
-  ADD COLUMN IF NOT EXISTS redirect_uri text,
-  ADD COLUMN IF NOT EXISTS scope text,
-  ADD COLUMN IF NOT EXISTS state text,
-  ADD COLUMN IF NOT EXISTS resource text,
-  ADD COLUMN IF NOT EXISTS code_challenge text,
-  ADD COLUMN IF NOT EXISTS code_challenge_method text,
-  ADD COLUMN IF NOT EXISTS response_type text,
-  ADD COLUMN IF NOT EXISTS status text,
-  ADD COLUMN IF NOT EXISTS authorization_code text,
-  ADD COLUMN IF NOT EXISTS created_at timestamptz,
-  ADD COLUMN IF NOT EXISTS expires_at timestamptz,
-  ADD COLUMN IF NOT EXISTS approved_at timestamptz,
-  ADD COLUMN IF NOT EXISTS nonce text;
-
-CREATE TABLE IF NOT EXISTS auth.oauth_client_states (
-  id uuid, provider_type text, code_verifier text, created_at timestamptz
-);
-ALTER TABLE auth.oauth_client_states
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS provider_type text,
-  ADD COLUMN IF NOT EXISTS code_verifier text,
-  ADD COLUMN IF NOT EXISTS created_at timestamptz;
-
-CREATE TABLE IF NOT EXISTS auth.oauth_clients (
-  id uuid, client_secret_hash text, registration_type text,
-  redirect_uris text, grant_types text, client_name text, client_uri text,
-  logo_uri text, created_at timestamptz, updated_at timestamptz,
-  deleted_at timestamptz, client_type text, token_endpoint_auth_method text
-);
-ALTER TABLE auth.oauth_clients
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS client_secret_hash text,
-  ADD COLUMN IF NOT EXISTS registration_type text,
-  ADD COLUMN IF NOT EXISTS redirect_uris text,
-  ADD COLUMN IF NOT EXISTS grant_types text,
-  ADD COLUMN IF NOT EXISTS client_name text,
-  ADD COLUMN IF NOT EXISTS client_uri text,
-  ADD COLUMN IF NOT EXISTS logo_uri text,
-  ADD COLUMN IF NOT EXISTS created_at timestamptz,
-  ADD COLUMN IF NOT EXISTS updated_at timestamptz,
-  ADD COLUMN IF NOT EXISTS deleted_at timestamptz,
-  ADD COLUMN IF NOT EXISTS client_type text,
-  ADD COLUMN IF NOT EXISTS token_endpoint_auth_method text;
-
-CREATE TABLE IF NOT EXISTS auth.oauth_consents (
-  id uuid, user_id uuid, client_id uuid, scopes text,
-  granted_at timestamptz, revoked_at timestamptz
-);
-ALTER TABLE auth.oauth_consents
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS user_id uuid,
-  ADD COLUMN IF NOT EXISTS client_id uuid,
-  ADD COLUMN IF NOT EXISTS scopes text,
-  ADD COLUMN IF NOT EXISTS granted_at timestamptz,
-  ADD COLUMN IF NOT EXISTS revoked_at timestamptz;
-
-CREATE TABLE IF NOT EXISTS auth.one_time_tokens (
-  id uuid, user_id uuid, token_type text, token_hash text, relates_to text,
-  created_at timestamp without time zone, updated_at timestamp without time zone,
-  expires_at timestamptz, link_token_hash text
-);
-ALTER TABLE auth.one_time_tokens
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS user_id uuid,
-  ADD COLUMN IF NOT EXISTS token_type text,
-  ADD COLUMN IF NOT EXISTS token_hash text,
-  ADD COLUMN IF NOT EXISTS relates_to text,
-  ADD COLUMN IF NOT EXISTS created_at timestamp without time zone,
-  ADD COLUMN IF NOT EXISTS updated_at timestamp without time zone,
-  ADD COLUMN IF NOT EXISTS expires_at timestamptz,
-  ADD COLUMN IF NOT EXISTS link_token_hash text;
-
-CREATE TABLE IF NOT EXISTS auth.scim_tokens (
-  id uuid, sso_provider_id uuid, token_hash text, prefix text,
-  created_at timestamptz, expires_at timestamptz, revoked_at timestamptz,
-  last_used_at timestamptz
-);
-ALTER TABLE auth.scim_tokens
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS sso_provider_id uuid,
-  ADD COLUMN IF NOT EXISTS token_hash text,
-  ADD COLUMN IF NOT EXISTS prefix text,
-  ADD COLUMN IF NOT EXISTS created_at timestamptz,
-  ADD COLUMN IF NOT EXISTS expires_at timestamptz,
-  ADD COLUMN IF NOT EXISTS revoked_at timestamptz,
-  ADD COLUMN IF NOT EXISTS last_used_at timestamptz;
-
-CREATE TABLE IF NOT EXISTS auth.scim_users (
-  id uuid, sso_provider_id uuid, user_id uuid, resource jsonb,
-  user_name text, external_id text, active boolean,
-  created_at timestamptz, updated_at timestamptz, deleted_at timestamptz
-);
-ALTER TABLE auth.scim_users
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS sso_provider_id uuid,
-  ADD COLUMN IF NOT EXISTS user_id uuid,
-  ADD COLUMN IF NOT EXISTS resource jsonb,
-  ADD COLUMN IF NOT EXISTS user_name text,
-  ADD COLUMN IF NOT EXISTS external_id text,
-  ADD COLUMN IF NOT EXISTS active boolean,
-  ADD COLUMN IF NOT EXISTS created_at timestamptz,
-  ADD COLUMN IF NOT EXISTS updated_at timestamptz,
-  ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
-
-CREATE TABLE IF NOT EXISTS auth.webauthn_challenges (
-  id uuid, user_id uuid, challenge_type text, session_data jsonb,
-  created_at timestamptz, expires_at timestamptz
-);
-ALTER TABLE auth.webauthn_challenges
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS user_id uuid,
-  ADD COLUMN IF NOT EXISTS challenge_type text,
-  ADD COLUMN IF NOT EXISTS session_data jsonb,
-  ADD COLUMN IF NOT EXISTS created_at timestamptz,
-  ADD COLUMN IF NOT EXISTS expires_at timestamptz;
-
-CREATE TABLE IF NOT EXISTS auth.webauthn_credentials (
-  id uuid, user_id uuid, credential_id bytea, public_key bytea,
-  attestation_type text, aaguid uuid, sign_count bigint, transports jsonb,
-  backup_eligible boolean, backed_up boolean, friendly_name text,
-  created_at timestamptz, updated_at timestamptz, last_used_at timestamptz
-);
-ALTER TABLE auth.webauthn_credentials
-  ADD COLUMN IF NOT EXISTS id uuid,
-  ADD COLUMN IF NOT EXISTS user_id uuid,
-  ADD COLUMN IF NOT EXISTS credential_id bytea,
-  ADD COLUMN IF NOT EXISTS public_key bytea,
-  ADD COLUMN IF NOT EXISTS attestation_type text,
-  ADD COLUMN IF NOT EXISTS aaguid uuid,
-  ADD COLUMN IF NOT EXISTS sign_count bigint,
-  ADD COLUMN IF NOT EXISTS transports jsonb,
-  ADD COLUMN IF NOT EXISTS backup_eligible boolean,
-  ADD COLUMN IF NOT EXISTS backed_up boolean,
-  ADD COLUMN IF NOT EXISTS friendly_name text,
-  ADD COLUMN IF NOT EXISTS created_at timestamptz,
-  ADD COLUMN IF NOT EXISTS updated_at timestamptz,
-  ADD COLUMN IF NOT EXISTS last_used_at timestamptz;
+-- Auth managed schemas are omitted from Supabase application schema dumps.
+-- Restore the complete production Auth table/column shape before importing
+-- the corresponding Auth rows from database/data.sql.
 """,
         """
 CREATE OR REPLACE FUNCTION auth.uid()
@@ -425,6 +243,356 @@ $fn$;""",
         "GRANT USAGE ON SCHEMA auth, storage TO PUBLIC;",
         "GRANT SELECT ON auth.users, storage.buckets, storage.objects TO PUBLIC;",
     ]
+
+    AUTH_COMPAT_COLUMNS = {
+        'audit_log_entries': [
+            ('instance_id', 'uuid'),
+            ('id', 'uuid'),
+            ('payload', 'json'),
+            ('created_at', 'timestamptz'),
+            ('ip_address', 'varchar'),
+        ],
+        'custom_oauth_providers': [
+            ('id', 'uuid'),
+            ('provider_type', 'text'),
+            ('identifier', 'text'),
+            ('name', 'text'),
+            ('client_id', 'text'),
+            ('client_secret', 'text'),
+            ('acceptable_client_ids', 'text[]'),
+            ('scopes', 'text[]'),
+            ('pkce_enabled', 'boolean'),
+            ('attribute_mapping', 'jsonb'),
+            ('authorization_params', 'jsonb'),
+            ('enabled', 'boolean'),
+            ('email_optional', 'boolean'),
+            ('issuer', 'text'),
+            ('discovery_url', 'text'),
+            ('skip_nonce_check', 'boolean'),
+            ('cached_discovery', 'jsonb'),
+            ('discovery_cached_at', 'timestamptz'),
+            ('authorization_url', 'text'),
+            ('token_url', 'text'),
+            ('userinfo_url', 'text'),
+            ('jwks_uri', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('custom_claims_allowlist', 'text[]'),
+            ('client_auth_method', 'text'),
+            ('client_assertion_audience', 'text'),
+        ],
+        'flow_state': [
+            ('id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('auth_code', 'text'),
+            ('code_challenge_method', 'text'),
+            ('code_challenge', 'text'),
+            ('provider_type', 'text'),
+            ('provider_access_token', 'text'),
+            ('provider_refresh_token', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('authentication_method', 'text'),
+            ('auth_code_issued_at', 'timestamptz'),
+            ('invite_token', 'text'),
+            ('referrer', 'text'),
+            ('oauth_client_state_id', 'uuid'),
+            ('linking_target_id', 'uuid'),
+            ('email_optional', 'boolean'),
+        ],
+        'identities': [
+            ('provider_id', 'text'),
+            ('user_id', 'uuid'),
+            ('identity_data', 'jsonb'),
+            ('provider', 'text'),
+            ('last_sign_in_at', 'timestamptz'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('email', 'text'),
+            ('id', 'uuid'),
+        ],
+        'instances': [
+            ('id', 'uuid'),
+            ('uuid', 'uuid'),
+            ('raw_base_config', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+        ],
+        'mfa_amr_claims': [
+            ('session_id', 'uuid'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('authentication_method', 'text'),
+            ('id', 'uuid'),
+        ],
+        'mfa_challenges': [
+            ('id', 'uuid'),
+            ('factor_id', 'uuid'),
+            ('created_at', 'timestamptz'),
+            ('verified_at', 'timestamptz'),
+            ('ip_address', 'inet'),
+            ('otp_code', 'text'),
+            ('web_authn_session_data', 'jsonb'),
+        ],
+        'mfa_factors': [
+            ('id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('friendly_name', 'text'),
+            ('factor_type', 'text'),
+            ('status', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('secret', 'text'),
+            ('phone', 'text'),
+            ('last_challenged_at', 'timestamptz'),
+            ('web_authn_credential', 'jsonb'),
+            ('web_authn_aaguid', 'uuid'),
+            ('last_webauthn_challenge_data', 'jsonb'),
+        ],
+        'mfa_recovery_code_sets': [
+            ('id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('mfa_factor_id', 'uuid'),
+            ('failed_verification_count', 'integer'),
+            ('verification_locked_until', 'timestamptz'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+        ],
+        'mfa_recovery_codes': [
+            ('id', 'uuid'),
+            ('mfa_recovery_code_set_id', 'uuid'),
+            ('code_hash', 'text'),
+            ('consumed_at', 'timestamptz'),
+            ('created_at', 'timestamptz'),
+        ],
+        'oauth_authorizations': [
+            ('id', 'uuid'),
+            ('authorization_id', 'text'),
+            ('client_id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('redirect_uri', 'text'),
+            ('scope', 'text'),
+            ('state', 'text'),
+            ('resource', 'text'),
+            ('code_challenge', 'text'),
+            ('code_challenge_method', 'text'),
+            ('response_type', 'text'),
+            ('status', 'text'),
+            ('authorization_code', 'text'),
+            ('created_at', 'timestamptz'),
+            ('expires_at', 'timestamptz'),
+            ('approved_at', 'timestamptz'),
+            ('nonce', 'text'),
+        ],
+        'oauth_client_states': [
+            ('id', 'uuid'),
+            ('provider_type', 'text'),
+            ('code_verifier', 'text'),
+            ('created_at', 'timestamptz'),
+        ],
+        'oauth_clients': [
+            ('id', 'uuid'),
+            ('client_secret_hash', 'text'),
+            ('registration_type', 'text'),
+            ('redirect_uris', 'text'),
+            ('grant_types', 'text'),
+            ('client_name', 'text'),
+            ('client_uri', 'text'),
+            ('logo_uri', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('deleted_at', 'timestamptz'),
+            ('client_type', 'text'),
+            ('token_endpoint_auth_method', 'text'),
+        ],
+        'oauth_consents': [
+            ('id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('client_id', 'uuid'),
+            ('scopes', 'text'),
+            ('granted_at', 'timestamptz'),
+            ('revoked_at', 'timestamptz'),
+        ],
+        'one_time_tokens': [
+            ('id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('token_type', 'text'),
+            ('token_hash', 'text'),
+            ('relates_to', 'text'),
+            ('created_at', 'timestamp without time zone'),
+            ('updated_at', 'timestamp without time zone'),
+            ('expires_at', 'timestamptz'),
+            ('link_token_hash', 'text'),
+        ],
+        'refresh_tokens': [
+            ('instance_id', 'uuid'),
+            ('id', 'bigint'),
+            ('token', 'varchar'),
+            ('user_id', 'varchar'),
+            ('revoked', 'boolean'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('parent', 'varchar'),
+            ('session_id', 'uuid'),
+        ],
+        'saml_providers': [
+            ('id', 'uuid'),
+            ('sso_provider_id', 'uuid'),
+            ('entity_id', 'text'),
+            ('metadata_xml', 'text'),
+            ('metadata_url', 'text'),
+            ('attribute_mapping', 'jsonb'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('name_id_format', 'text'),
+            ('dedicated_scope', 'boolean'),
+        ],
+        'saml_relay_states': [
+            ('id', 'uuid'),
+            ('sso_provider_id', 'uuid'),
+            ('request_id', 'text'),
+            ('for_email', 'text'),
+            ('redirect_to', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('flow_state_id', 'uuid'),
+        ],
+        'schema_migrations': [
+            ('version', 'varchar'),
+        ],
+        'scim_tokens': [
+            ('id', 'uuid'),
+            ('sso_provider_id', 'uuid'),
+            ('token_hash', 'text'),
+            ('prefix', 'text'),
+            ('created_at', 'timestamptz'),
+            ('expires_at', 'timestamptz'),
+            ('revoked_at', 'timestamptz'),
+            ('last_used_at', 'timestamptz'),
+        ],
+        'scim_users': [
+            ('id', 'uuid'),
+            ('sso_provider_id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('resource', 'jsonb'),
+            ('user_name', 'text'),
+            ('external_id', 'text'),
+            ('active', 'boolean'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('deleted_at', 'timestamptz'),
+        ],
+        'sessions': [
+            ('id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('factor_id', 'uuid'),
+            ('aal', 'text'),
+            ('not_after', 'timestamptz'),
+            ('refreshed_at', 'timestamp without time zone'),
+            ('user_agent', 'text'),
+            ('ip', 'inet'),
+            ('tag', 'text'),
+            ('oauth_client_id', 'uuid'),
+            ('refresh_token_hmac_key', 'text'),
+            ('refresh_token_counter', 'bigint'),
+            ('scopes', 'text'),
+        ],
+        'sso_domains': [
+            ('id', 'uuid'),
+            ('sso_provider_id', 'uuid'),
+            ('domain', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+        ],
+        'sso_providers': [
+            ('id', 'uuid'),
+            ('resource_id', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('disabled', 'boolean'),
+        ],
+        'users': [
+            ('instance_id', 'uuid'),
+            ('id', 'uuid'),
+            ('aud', 'varchar'),
+            ('role', 'varchar'),
+            ('email', 'varchar'),
+            ('encrypted_password', 'varchar'),
+            ('email_confirmed_at', 'timestamptz'),
+            ('invited_at', 'timestamptz'),
+            ('confirmation_token', 'varchar'),
+            ('confirmation_sent_at', 'timestamptz'),
+            ('recovery_token', 'varchar'),
+            ('recovery_sent_at', 'timestamptz'),
+            ('email_change_token_new', 'varchar'),
+            ('email_change', 'varchar'),
+            ('email_change_sent_at', 'timestamptz'),
+            ('last_sign_in_at', 'timestamptz'),
+            ('raw_app_meta_data', 'jsonb'),
+            ('raw_user_meta_data', 'jsonb'),
+            ('is_super_admin', 'boolean'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('phone', 'text'),
+            ('phone_confirmed_at', 'timestamptz'),
+            ('phone_change', 'text'),
+            ('phone_change_token', 'varchar'),
+            ('phone_change_sent_at', 'timestamptz'),
+            ('confirmed_at', 'timestamptz'),
+            ('email_change_token_current', 'varchar'),
+            ('email_change_confirm_status', 'smallint'),
+            ('banned_until', 'timestamptz'),
+            ('reauthentication_token', 'varchar'),
+            ('reauthentication_sent_at', 'timestamptz'),
+            ('is_sso_user', 'boolean'),
+            ('deleted_at', 'timestamptz'),
+            ('is_anonymous', 'boolean'),
+        ],
+        'webauthn_challenges': [
+            ('id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('challenge_type', 'text'),
+            ('session_data', 'jsonb'),
+            ('created_at', 'timestamptz'),
+            ('expires_at', 'timestamptz'),
+        ],
+        'webauthn_credentials': [
+            ('id', 'uuid'),
+            ('user_id', 'uuid'),
+            ('credential_id', 'bytea'),
+            ('public_key', 'bytea'),
+            ('attestation_type', 'text'),
+            ('aaguid', 'uuid'),
+            ('sign_count', 'bigint'),
+            ('transports', 'jsonb'),
+            ('backup_eligible', 'boolean'),
+            ('backed_up', 'boolean'),
+            ('friendly_name', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('last_used_at', 'timestamptz'),
+        ],
+    }
+
+    for table, columns in AUTH_COMPAT_COLUMNS.items():
+        if not table.replace("_", "").isalnum():
+            raise SystemExit(f"Unsafe Auth table name in compatibility map: {table!r}")
+        definitions = ", ".join(f'"{column}" {column_type}' for column, column_type in columns)
+        statements.append(f'CREATE TABLE IF NOT EXISTS auth."{table}" ({definitions});')
+        for column, column_type in columns:
+            if not column.replace("_", "").isalnum():
+                raise SystemExit(f"Unsafe Auth column name in compatibility map: {column!r}")
+            statements.append(
+                f'ALTER TABLE auth."{table}" ADD COLUMN IF NOT EXISTS "{column}" {column_type};'
+            )
+
+    statements.extend([
+        "CREATE SEQUENCE IF NOT EXISTS auth.refresh_tokens_id_seq;",
+        "ALTER TABLE auth.refresh_tokens ALTER COLUMN id SET DEFAULT nextval('auth.refresh_tokens_id_seq'::regclass);",
+        "ALTER SEQUENCE auth.refresh_tokens_id_seq OWNED BY auth.refresh_tokens.id;",
+    ])
 
     # Validate the Auth and Storage manifests, but do not pre-seed their rows here.
     # The PostgreSQL logical data.sql export is the single source of truth for Auth

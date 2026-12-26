@@ -47,20 +47,24 @@ for (const marker of [
 ]) {
   if (!migration.includes(marker)) fail('Education SQL migration is missing: ' + marker);
 }
-if (!recovery.includes('ALTER TABLE auth.audit_log_entries') ||
-    !recovery.includes('ADD COLUMN IF NOT EXISTS ip_address varchar')) {
-  fail('Disposable recovery target does not model the production Auth audit-log ip_address column.');
+if (!recovery.includes('AUTH_COMPAT_COLUMNS = {') ||
+    !recovery.includes("'audit_log_entries': [") ||
+    !recovery.includes("('ip_address', 'varchar')")) {
+  fail('Disposable recovery target does not model the current production Auth schema.');
 }
 for (const table of [
-  'auth.flow_state','auth.oauth_authorizations','auth.oauth_client_states',
-  'auth.oauth_clients','auth.oauth_consents','auth.one_time_tokens',
-  'auth.scim_tokens','auth.scim_users','auth.webauthn_challenges',
-  'auth.webauthn_credentials'
+  'audit_log_entries','custom_oauth_providers','flow_state','identities','instances',
+  'mfa_amr_claims','mfa_challenges','mfa_factors','mfa_recovery_code_sets',
+  'mfa_recovery_codes','oauth_authorizations','oauth_client_states','oauth_clients',
+  'oauth_consents','one_time_tokens','refresh_tokens','saml_providers',
+  'saml_relay_states','schema_migrations','scim_tokens','scim_users','sessions',
+  'sso_domains','sso_providers','users','webauthn_challenges','webauthn_credentials'
 ]) {
-  if (!recovery.includes('CREATE TABLE IF NOT EXISTS ' + table)) {
-    fail('Disposable recovery target is missing a managed Auth compatibility table: ' + table);
+  if (!recovery.includes("'" + table + "': [")) {
+    fail('Auth compatibility map is missing a live table: ' + table);
   }
 }
+if (!recovery.includes('auth.refresh_tokens_id_seq')) fail('Auth refresh-token sequence compatibility is missing.');
 const expectedAssets = [
   './school-management.js?v=78',
   './school-analytics.js?v=3',
