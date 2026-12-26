@@ -76,6 +76,9 @@ for (const marker of [
   'a2200000-0000-4000-8000-000000000001',
   'a2200000-0000-4000-8000-000000000002',
   'known_fixture_valid IS TRUE',
+  'business_industry_modules',
+  'chart_of_accounts',
+  'platform_business_registration_notifications',
   'outside the exact documented legacy-fixture exception'
 ]) {
   if (!recoveryWorkflow.includes(marker)) fail('Recovery drill is missing the strict legacy-orphan allowlist check: ' + marker);
