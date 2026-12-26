@@ -594,6 +594,133 @@ $fn$;""",
         "ALTER SEQUENCE auth.refresh_tokens_id_seq OWNED BY auth.refresh_tokens.id;",
     ])
 
+
+    STORAGE_COMPAT_COLUMNS = {
+        'bucket_lifecycle_states': [
+            ('bucket_id', 'text'),
+            ('generation', 'uuid'),
+            ('next_run_at', 'timestamptz'),
+            ('claim_id', 'uuid'),
+            ('claim_until', 'timestamptz'),
+            ('continuation', 'jsonb'),
+            ('last_started_at', 'timestamptz'),
+            ('last_completed_at', 'timestamptz'),
+            ('last_success_at', 'timestamptz'),
+            ('last_result', 'jsonb'),
+            ('failure_count', 'integer'),
+            ('last_error', 'jsonb'),
+            ('updated_at', 'timestamptz'),
+        ],
+        'buckets': [
+            ('id', 'text'),
+            ('name', 'text'),
+            ('owner', 'uuid'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('public', 'boolean'),
+            ('avif_autodetection', 'boolean'),
+            ('file_size_limit', 'bigint'),
+            ('allowed_mime_types', 'text[]'),
+            ('owner_id', 'text'),
+            ('type', 'text'),
+            ('versioning_status', 'text'),
+            ('lifecycle_configuration', 'jsonb'),
+            ('lifecycle_configuration_generation', 'uuid'),
+        ],
+        'buckets_analytics': [
+            ('name', 'text'),
+            ('type', 'text'),
+            ('format', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('id', 'uuid'),
+            ('deleted_at', 'timestamptz'),
+        ],
+        'buckets_vectors': [
+            ('id', 'text'),
+            ('type', 'text'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+        ],
+        'lifecycle_abandoned_artifacts': [
+            ('bucket_id', 'text'),
+            ('key', 'text'),
+            ('name', 'text'),
+            ('version', 'text'),
+            ('attempted_at', 'timestamptz'),
+        ],
+        'migrations': [
+            ('id', 'integer'),
+            ('name', 'varchar'),
+            ('hash', 'varchar'),
+            ('executed_at', 'timestamp without time zone'),
+        ],
+        'objects': [
+            ('id', 'uuid'),
+            ('bucket_id', 'text'),
+            ('name', 'text'),
+            ('owner', 'uuid'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+            ('last_accessed_at', 'timestamptz'),
+            ('metadata', 'jsonb'),
+            ('path_tokens', 'text[]'),
+            ('version', 'text'),
+            ('owner_id', 'text'),
+            ('user_metadata', 'jsonb'),
+            ('archived_at', 'timestamptz'),
+            ('is_delete_marker', 'boolean'),
+            ('is_versioned', 'boolean'),
+        ],
+        's3_multipart_uploads': [
+            ('id', 'text'),
+            ('in_progress_size', 'bigint'),
+            ('upload_signature', 'text'),
+            ('bucket_id', 'text'),
+            ('key', 'text'),
+            ('version', 'text'),
+            ('owner_id', 'text'),
+            ('created_at', 'timestamptz'),
+            ('user_metadata', 'jsonb'),
+            ('metadata', 'jsonb'),
+        ],
+        's3_multipart_uploads_parts': [
+            ('id', 'uuid'),
+            ('upload_id', 'text'),
+            ('size', 'bigint'),
+            ('part_number', 'integer'),
+            ('bucket_id', 'text'),
+            ('key', 'text'),
+            ('etag', 'text'),
+            ('owner_id', 'text'),
+            ('version', 'text'),
+            ('created_at', 'timestamptz'),
+        ],
+        'vector_indexes': [
+            ('id', 'text'),
+            ('name', 'text'),
+            ('bucket_id', 'text'),
+            ('data_type', 'text'),
+            ('dimension', 'integer'),
+            ('distance_metric', 'text'),
+            ('metadata_configuration', 'jsonb'),
+            ('created_at', 'timestamptz'),
+            ('updated_at', 'timestamptz'),
+        ],
+    }
+
+    for table, columns in STORAGE_COMPAT_COLUMNS.items():
+        if not table.replace("_", "").isalnum():
+            raise SystemExit(f"Unsafe Storage table name in compatibility map: {table!r}")
+        definitions = ", ".join(f'"{column}" {column_type}' for column, column_type in columns)
+        statements.append(f'CREATE TABLE IF NOT EXISTS storage."{table}" ({definitions});')
+        for column, column_type in columns:
+            if not column.replace("_", "").isalnum():
+                raise SystemExit(f"Unsafe Storage column name in compatibility map: {column!r}")
+            statements.append(
+                f'ALTER TABLE storage."{table}" ADD COLUMN IF NOT EXISTS "{column}" {column_type};'
+            )
+
     # Validate the Auth and Storage manifests, but do not pre-seed their rows here.
     # The PostgreSQL logical data.sql export is the single source of truth for Auth
     # user records. Pre-seeding user IDs creates duplicate primary keys during COPY.

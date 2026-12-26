@@ -65,6 +65,18 @@ for (const table of [
   }
 }
 if (!recovery.includes('auth.refresh_tokens_id_seq')) fail('Auth refresh-token sequence compatibility is missing.');
+if (!recovery.includes('STORAGE_COMPAT_COLUMNS = {')) {
+  fail('Disposable recovery target is missing the live Storage schema compatibility map.');
+}
+for (const table of [
+  'bucket_lifecycle_states','buckets','buckets_analytics','buckets_vectors',
+  'lifecycle_abandoned_artifacts','migrations','objects','s3_multipart_uploads',
+  's3_multipart_uploads_parts','vector_indexes'
+]) {
+  if (!recovery.includes("'" + table + "': [")) {
+    fail('Storage compatibility map is missing a live table: ' + table);
+  }
+}
 const expectedAssets = [
   './school-management.js?v=78',
   './school-analytics.js?v=3',
