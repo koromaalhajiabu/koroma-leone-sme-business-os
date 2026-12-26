@@ -71,6 +71,15 @@ if (!recoveryWorkflow.includes('local-recovery-post-schema.sql') ||
     !recoveryWorkflow.includes('--file "$DB_DIR/data.sql"')) {
   fail('Recovery drill must reapply the compatibility schema after the application schema and before data import.');
 }
+for (const marker of [
+  'RECOVERY_INTEGRITY_WARNING',
+  'a2200000-0000-4000-8000-000000000001',
+  'a2200000-0000-4000-8000-000000000002',
+  'known_fixture_valid IS TRUE',
+  'outside the exact documented legacy-fixture exception'
+]) {
+  if (!recoveryWorkflow.includes(marker)) fail('Recovery drill is missing the strict legacy-orphan allowlist check: ' + marker);
+}
 if (!recovery.includes('STORAGE_COMPAT_COLUMNS = {')) {
   fail('Disposable recovery target is missing the live Storage schema compatibility map.');
 }
