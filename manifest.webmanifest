@@ -1,8 +1,8 @@
 {
   "id": "./?app=koroma-leone-tech-v6",
   "name": "Koroma Leone Tech SME Business OS",
-  "short_name": "Koroma Leone Tech",
-  "description": "Multi-industry business operating system by Koroma Leone Tech.",
+  "short_name": "SME Business OS",
+  "description": "Koroma Leone Tech SME Business OS — business workspaces, operations, finance and education administration.",
   "start_url": "./?app=koroma-leone-tech-v6",
   "scope": "./",
   "display": "standalone",

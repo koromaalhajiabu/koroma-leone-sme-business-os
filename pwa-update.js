@@ -94,7 +94,7 @@
     if (applyRequested) location.reload();
   });
 
-  navigator.serviceWorker.register("./sw.js?v=600", { scope: "./", updateViaCache: "none" })
+  navigator.serviceWorker.register("./sw.js?v=601", { scope: "./", updateViaCache: "none" })
     .then(reg => { watch(reg); check(); })
     .catch(error => console.warn("Service worker registration failed:", error));
 

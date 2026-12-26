@@ -47,7 +47,7 @@ setTimeout(function () {
 <script src="./i18n.js?v=42" defer></script>
 
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Koroma Leone Tech SME Business OS">
+<meta name="apple-mobile-web-app-title" content="SME Business OS">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Koroma Leone Tech SME Business OS</title>
 <style>
@@ -1974,7 +1974,7 @@ function csv(rows){const keys=['receipt','date','customer','payment','total'];co
 window.addEventListener('whiteLionBranchChanged',()=>{if(['sales','purchases','intelligence','executive','customerintel','supplierintel','stockcontrol'].includes(state.page))render()});
 (async()=>{const v=document.getElementById('view');try{db=await openDB();state.business=await setting('business')||state.business;await setting('business',state.business);await render();window.__wlStartupComplete=true}catch(e){window.__wlStartupComplete=true;console.error('Koroma Leone startup failed:',e);v.innerHTML='<div class="panel"><h2>Koroma Leone could not finish starting</h2><p class="panel-sub">Your saved local records have not been deleted. The startup error is: '+esc(e&&e.message?e.message:String(e))+'</p><button class="btn primary" id="wlRetryStartup" type="button">Try again</button></div>';const b=document.getElementById('wlRetryStartup');if(b)b.onclick=()=>location.reload()}})();
 
-if('serviceWorker'in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=600',{scope:'./',updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{}))}
+if('serviceWorker'in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=601',{scope:'./',updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{}))}
 </script>
 <script id="wl-simple-pwa-install">
 (function(){
