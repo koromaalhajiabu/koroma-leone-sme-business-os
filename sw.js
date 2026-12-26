@@ -14,7 +14,7 @@ const APP_SHELL=[
   './klt-visual-2027.css?v=2',
   './education-hub.css?v=1',
   './install.html',
-  './pwa-update.js?v=2',
+  './pwa-update.js?v=3',
   './release.json',
   './release-dashboard.html',
   './login-premium.css?v=3',
