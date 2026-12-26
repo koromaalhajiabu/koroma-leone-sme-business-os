@@ -38,6 +38,7 @@
   function course(d,id){return (d.courses||[]).find(function(x){return x.id===id;})||{};}
   function student(d,id){return (d.students||[]).find(function(x){return x.id===id;})||{};}
   function section(d,id){return (d.sections||[]).find(function(x){return x.id===id;})||{};}
+  function isPublished(d,enrollment){var approval=(d.approvals||[]).find(function(x){return x.section_id===enrollment.section_id&&x.term_id===enrollment.term_id;});return !!approval&&approval.status==='published';}
   function term(d,id){return (d.terms||[]).find(function(x){return x.id===id;})||{};}
   function program(d,id){return (d.programs||[]).find(function(x){return x.id===id;})||{};}
   function courseTitle(d,id){var c=course(d,id);return (c.course_code||'')+' · '+(c.title||'Course');}
@@ -58,7 +59,7 @@
   }
   function auditForStudent(d,st){
     var p=program(d,st.program_id),rules=(d.requirements||[]).filter(function(x){return x.program_id===st.program_id&&x.is_required;});
-    var attempts=(d.enrollments||[]).filter(function(e){return e.student_id===st.id&&e.status==='completed'&&e.gpa_points!=null;});
+    var attempts=(d.enrollments||[]).filter(function(e){return e.student_id===st.id&&e.status==='completed'&&e.gpa_points!=null&&isPublished(d,e);});
     var courseBest={},creditTotal=0,gpaWeighted=0,gpaCredits=0;
     attempts.forEach(function(e){var sec=section(d,e.section_id),c=course(d,sec.course_id);if(!c.id)return;var old=courseBest[c.id];if(!old||Number(e.gpa_points)>Number(old.gpa_points))courseBest[c.id]=Object.assign({course_id:c.id,course_code:c.course_code,title:c.title,credit_hours:Number(c.credit_hours||0)},e);gpaWeighted+=Number(e.gpa_points)*Number(c.credit_hours||0);gpaCredits+=Number(c.credit_hours||0);});
     Object.keys(courseBest).forEach(function(id){creditTotal+=courseBest[id].credit_hours;});
@@ -108,7 +109,7 @@
     return '<div class="kcr-head"><div><h3>Examination result approval</h3><p class="kcr-muted">Lecturer-entered grades are submitted, reviewed and released section by section.</p></div></div><div class="kcr-note">Grades are locked when submitted and remain locked after approval or publication. A return action reopens the section for correction. Student transcripts expose marks and GPA only after publication.</div><div class="kcr-panel"><div class="kcr-table-wrap"><table class="kcr-table"><thead><tr><th>Course section</th><th>Academic term</th><th>Approval status</th><th>Completed grades</th><th>Review note</th><th>Action</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6"><div class="kcr-empty">No course sections exist yet. Create course sections before exam approvals.</div></td></tr>')+'</tbody></table></div></div>';
   }
   function standingData(d,st){
-    var attempts=(d.enrollments||[]).filter(function(e){return e.student_id===st.id&&e.status==='completed'&&e.gpa_points!=null;});
+    var attempts=(d.enrollments||[]).filter(function(e){return e.student_id===st.id&&e.status==='completed'&&e.gpa_points!=null&&isPublished(d,e);});
     var credits=0,weighted=0,weight=0,seen={};
     attempts.forEach(function(e){var s=section(d,e.section_id),c=course(d,s.course_id);var ch=Number(c.credit_hours||0);if(!c.id)return;weighted+=Number(e.gpa_points)*ch;weight+=ch;if(!seen[c.id]){credits+=ch;seen[c.id]=true;}});
     var gpa=weight?weighted/weight:null,r=d.standing||{},good=Number(r.good_standing_min_gpa==null?2:r.good_standing_min_gpa),warning=Number(r.warning_min_gpa==null?1.5:r.warning_min_gpa);
@@ -141,7 +142,7 @@
     panel.querySelectorAll('[data-kcr-delete-requirement]').forEach(function(btn){btn.onclick=function(){if(!canManage()||!confirm('Remove this degree requirement?'))return;c.from('campus_program_course_requirements').delete().eq('id',btn.getAttribute('data-kcr-delete-requirement')).eq('business_id',b.id).then(function(r){if(r.error)throw r.error;return fetchData();}).then(function(){renderPanel(panel);}).catch(function(e){alert(e.message||'Unable to remove requirement');});};});
     panel.querySelectorAll('[data-kcr-exam-action]').forEach(function(btn){btn.onclick=function(){var action=btn.getAttribute('data-kcr-exam-action'),note='';if(action==='return'){note=window.prompt('Reason for returning these examination results:','Please review and correct the results.');if(note===null)return;}btn.disabled=true;c.rpc('campus_registrar_transition_exam',{p_section_id:btn.getAttribute('data-kcr-section'),p_term_id:btn.getAttribute('data-kcr-term'),p_action:action,p_note:note||null}).then(function(r){if(r.error)throw r.error;return fetchData();}).then(function(){renderPanel(panel);}).catch(function(e){alert(e.message||'Examination approval action failed');btn.disabled=false;});};});
     var standing=panel.querySelector('#kcr-standing-form');
-    if(standing)standing.onsubmit=function(ev){ev.preventDefault();if(!canManage())return;var fd=new FormData(standing),good=Number(fd.get('good_standing_min_gpa')),warning=Number(fd.get('warning_min_gpa'));if(!Number.isFinite(good)||!Number.isFinite(warning)||good<0||good>4||warning<0||warning>=good){alert('Enter valid thresholds between 0 and 4. Warning must be lower than good standing.');return;}var btn=standing.querySelector('button');btn.disabled=true;c.from('campus_academic_standing_rules').upsert({business_id:b.id,good_standing_min_gpa:good,warning_min_gpa:warning,updated_by:(c.auth.getUser?undefined:undefined),updated_at:new Date().toISOString()},{onConflict:'business_id'}).then(function(r){if(r.error)throw r.error;return fetchData();}).then(function(){renderPanel(panel);}).catch(function(e){alert(e.message||'Unable to save standing thresholds');btn.disabled=false;});};
+    if(standing)standing.onsubmit=function(ev){ev.preventDefault();if(!canManage())return;var fd=new FormData(standing),good=Number(fd.get('good_standing_min_gpa')),warning=Number(fd.get('warning_min_gpa'));if(!Number.isFinite(good)||!Number.isFinite(warning)||good<0||good>4||warning<0||warning>=good){alert('Enter valid thresholds between 0 and 4. Warning must be lower than good standing.');return;}var btn=standing.querySelector('button');btn.disabled=true;c.from('campus_academic_standing_rules').upsert({business_id:b.id,good_standing_min_gpa:good,warning_min_gpa:warning,updated_at:new Date().toISOString()},{onConflict:'business_id'}).then(function(r){if(r.error)throw r.error;return fetchData();}).then(function(){renderPanel(panel);}).catch(function(e){alert(e.message||'Unable to save standing thresholds');btn.disabled=false;});};
   }
   function activate(host,button){
     var tabs=host.querySelector('.wls-tabs');if(!tabs)return;tabs.querySelectorAll('.wls-tab').forEach(function(x){x.classList.toggle('active',x===button);});
@@ -149,7 +150,7 @@
     style();state.section='registration';state.data=null;fetchData().then(function(){renderPanel(panel);}).catch(function(e){panel.innerHTML='<div class="kcr-empty">'+esc(e.message||'Registrar workspace could not load')+'</div>';});
   }
   function install(host){
-    if(!host)return;var tabs=host.querySelector('.wls-tabs');if(!tabs||tabs.querySelector('[data-klt-campus-registrar]'))return;
+    if(!host)return;var tabs=host.querySelector('.wls-tabs');if(!tabs||tabs.querySelector('[data-klt-campus-registrar]'))return;var labels=Array.from(tabs.querySelectorAll('.wls-tab')).map(function(x){return String(x.textContent||'').trim().toLowerCase();});if(!labels.some(function(x){return x==='course catalogue'||x==='course sections'||x==='enrollments & grades';}))return;
     var btn=document.createElement('button');btn.type='button';btn.className='wls-tab';btn.textContent='Registrar 2.0';btn.setAttribute('data-klt-campus-registrar','1');btn.addEventListener('click',function(){activate(host,btn);});tabs.appendChild(btn);
   }
   function start(){var host=document.getElementById('view');if(!host)return;install(host);if(window.__kltCampusRegistrarObserver)return;window.__kltCampusRegistrarObserver=new MutationObserver(function(){install(document.getElementById('view'));});window.__kltCampusRegistrarObserver.observe(host,{childList:true,subtree:true});}
