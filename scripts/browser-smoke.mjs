@@ -87,7 +87,7 @@ async function runViewport(name, viewport) {
       script: result.startup.serviceWorkerScript
     });
 
-    const financialCentreStartup = await page.evaluate(() => ({
+    const financialCentreStartup = await evaluateStable(page, () => ({
       moduleReady: typeof window.KoromaFinancialIntegrity?.open === 'function',
       navigationPresent: !!document.getElementById('financialIntegrityNavLink'),
       navigationHiddenUntilOwnerCheck: !!document.getElementById('financialIntegrityNavLink')?.hidden,
@@ -99,7 +99,7 @@ async function runViewport(name, viewport) {
       financialCentreStartup.navigationHiddenUntilOwnerCheck && financialCentreStartup.assetLoaded &&
       !financialCentreStartup.recordedLoadFailure, financialCentreStartup);
 
-    const healthCentreStartup = await page.evaluate(() => ({
+    const healthCentreStartup = await evaluateStable(page, () => ({
       moduleReady: typeof window.KoromaBusinessHealth?.open === 'function',
       navigationPresent: !!document.getElementById('healthReliabilityNavLink'),
       navigationHiddenUntilOwnerCheck: !!document.getElementById('healthReliabilityNavLink')?.hidden,
@@ -112,7 +112,7 @@ async function runViewport(name, viewport) {
       !healthCentreStartup.recordedLoadFailure, healthCentreStartup);
 
     // Verify that both language controls translate the current screen and later-added UI.
-    const languageCheck = await page.evaluate(async () => {
+    const languageCheck = await evaluateStable(page, async () => {
       const top = document.querySelector('#wlLanguage');
       const side = document.querySelector('#wlLanguageSidebar');
       if (!top) return { error: 'The primary language selector is missing.' };
@@ -399,7 +399,7 @@ async function runViewport(name, viewport) {
       });
 
     if (viewport.isMobile) {
-      const mobileDockCheck = await page.evaluate(() => {
+      const mobileDockCheck = await evaluateStable(page, () => {
         const app=document.querySelector('.app');
         const dock=document.querySelector('#wlPeDock');
         const topAlerts=document.querySelector('#wlPeAlerts');
@@ -424,7 +424,7 @@ async function runViewport(name, viewport) {
         return {pass,dockVisible,labels,destinations,alertsOnlyAtTop,topAlertsVisible:getComputedStyle(topAlerts).display!=='none'};
       });
       record(result,'mobile dock shows Overview instead of duplicate Alerts and retains one top Alerts control',mobileDockCheck.pass,mobileDockCheck);
-      const mobileLayout = await page.evaluate(() => {
+      const mobileLayout = await evaluateStable(page, () => {
         const viewportMeta = document.querySelector('meta[name="viewport"]')?.content || '';
         const width = document.documentElement.clientWidth;
         const screenWidth = window.innerWidth;
@@ -444,7 +444,7 @@ async function runViewport(name, viewport) {
     }
 
     // Simulate the authenticated visual state to verify Workspace Tools cannot overlap Overview.
-    const workspacePanelLayout = await page.evaluate(() => {
+    const workspacePanelLayout = await evaluateStable(page, () => {
       const app = document.querySelector('.app');
       const panel = document.querySelector('#wlCloudBox');
       const view = document.querySelector('#view');
@@ -478,7 +478,7 @@ async function runViewport(name, viewport) {
         viewBottom:Math.round(viewRect.bottom), panelBottom:Math.round(panelRect.bottom), footerTop:Math.round(footerRect.top) };
     });
     record(result, 'Overview remains visible and Workspace Tools stays below it', workspacePanelLayout.pass, workspacePanelLayout);
-    const mobileDockCheck = await page.evaluate(() => {
+    const mobileDockCheck = await evaluateStable(page, () => {
       const dock = document.querySelector('#wlPeDock');
       const buttons = dock ? [...dock.querySelectorAll('button')] : [];
       const labels = buttons.map(button => button.getAttribute('aria-label') || button.textContent.trim());
@@ -539,7 +539,7 @@ async function runViewport(name, viewport) {
     }
 
     if (authenticatedWorkspace) {
-      const workspaceState = await page.evaluate(() => {
+      const workspaceState = await evaluateStable(page, () => {
         const app = document.querySelector('.app');
         const sidebar = document.querySelector('#sidebar');
         const active = window.whiteLionCloud?.getActiveBusiness?.();
@@ -582,7 +582,7 @@ async function runViewport(name, viewport) {
         try {
           await button.click({ timeout: 8000 });
           await page.waitForTimeout(450);
-          const state = await page.evaluate(() => ({
+          const state = await evaluateStable(page, () => ({
             crumb: document.querySelector('#crumb')?.textContent || '',
             title: document.querySelector('#view h1')?.textContent || '',
             view: (document.querySelector('#view')?.innerText || '').slice(0, 220)
@@ -653,7 +653,7 @@ async function runViewport(name, viewport) {
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 })
       .catch(error => { offlineReloadError = String(error.message || error); });
     await page.waitForTimeout(1200);
-    const offlineState = await page.evaluate(() => ({
+    const offlineState = await evaluateStable(page, () => ({
       title: document.title,
       startupComplete: !!window.__wlStartupComplete,
       loginFormPresent: !!document.querySelector('#wlCloudEmail'),
@@ -666,7 +666,7 @@ async function runViewport(name, viewport) {
       });
     await context.setOffline(false);
 
-    result.final = await page.evaluate(() => ({
+    result.final = await evaluateStable(page, () => ({
       publicMode: !!document.querySelector('.app')?.classList.contains('wl-public-mode'),
       activeBusiness: window.whiteLionCloud?.getActiveBusiness?.()?.id || null,
       startupError: window.__wlStartupError || null
