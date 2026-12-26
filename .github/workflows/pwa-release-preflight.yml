@@ -78,7 +78,7 @@ jobs:
             }
           }
           const coordinator = fs.readFileSync('pwa-update.js','utf8');
-          if (!coordinator.includes('KLT_SKIP_WAITING') || !coordinator.includes('Update now') || !coordinator.includes('Later')) errors.push('Safe update coordinator is incomplete.');
+          if (!coordinator.includes('KLT_SKIP_WAITING') || !coordinator.includes('Update now') || !coordinator.includes('Keep browsing')) errors.push('Safe update coordinator is incomplete.');
           for (const file of ['index.html','academy.html','wassce.html','parent-portal.html','public-leagues.html','release-dashboard.html']) {
             const html = fs.readFileSync(file,'utf8');
             if (!html.includes('pwa-update.js?v=2')) errors.push(file + ': missing safe update coordinator.');
