@@ -173,6 +173,187 @@ ALTER TABLE auth.audit_log_entries
   ADD COLUMN IF NOT EXISTS ip_address varchar;
 """,
         """
+-- Supabase Auth schema compatibility for managed tables introduced after
+-- the pinned disposable Postgres image. These are empty schema stubs only;
+-- the PostgreSQL data.sql export remains the source of truth for their rows.
+CREATE TABLE IF NOT EXISTS auth.flow_state (
+  id uuid, user_id uuid, auth_code text, code_challenge_method text,
+  code_challenge text, provider_type text, provider_access_token text,
+  provider_refresh_token text, created_at timestamptz, updated_at timestamptz,
+  authentication_method text, auth_code_issued_at timestamptz,
+  invite_token text, referrer text, oauth_client_state_id uuid,
+  linking_target_id uuid, email_optional boolean
+);
+ALTER TABLE auth.flow_state
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS user_id uuid,
+  ADD COLUMN IF NOT EXISTS auth_code text,
+  ADD COLUMN IF NOT EXISTS code_challenge_method text,
+  ADD COLUMN IF NOT EXISTS code_challenge text,
+  ADD COLUMN IF NOT EXISTS provider_type text,
+  ADD COLUMN IF NOT EXISTS provider_access_token text,
+  ADD COLUMN IF NOT EXISTS provider_refresh_token text,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz,
+  ADD COLUMN IF NOT EXISTS authentication_method text,
+  ADD COLUMN IF NOT EXISTS auth_code_issued_at timestamptz,
+  ADD COLUMN IF NOT EXISTS invite_token text,
+  ADD COLUMN IF NOT EXISTS referrer text,
+  ADD COLUMN IF NOT EXISTS oauth_client_state_id uuid,
+  ADD COLUMN IF NOT EXISTS linking_target_id uuid,
+  ADD COLUMN IF NOT EXISTS email_optional boolean;
+
+CREATE TABLE IF NOT EXISTS auth.oauth_authorizations (
+  id uuid, authorization_id text, client_id uuid, user_id uuid,
+  redirect_uri text, scope text, state text, resource text,
+  code_challenge text, code_challenge_method text, response_type text,
+  status text, authorization_code text, created_at timestamptz,
+  expires_at timestamptz, approved_at timestamptz, nonce text
+);
+ALTER TABLE auth.oauth_authorizations
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS authorization_id text,
+  ADD COLUMN IF NOT EXISTS client_id uuid,
+  ADD COLUMN IF NOT EXISTS user_id uuid,
+  ADD COLUMN IF NOT EXISTS redirect_uri text,
+  ADD COLUMN IF NOT EXISTS scope text,
+  ADD COLUMN IF NOT EXISTS state text,
+  ADD COLUMN IF NOT EXISTS resource text,
+  ADD COLUMN IF NOT EXISTS code_challenge text,
+  ADD COLUMN IF NOT EXISTS code_challenge_method text,
+  ADD COLUMN IF NOT EXISTS response_type text,
+  ADD COLUMN IF NOT EXISTS status text,
+  ADD COLUMN IF NOT EXISTS authorization_code text,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS approved_at timestamptz,
+  ADD COLUMN IF NOT EXISTS nonce text;
+
+CREATE TABLE IF NOT EXISTS auth.oauth_client_states (
+  id uuid, provider_type text, code_verifier text, created_at timestamptz
+);
+ALTER TABLE auth.oauth_client_states
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS provider_type text,
+  ADD COLUMN IF NOT EXISTS code_verifier text,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS auth.oauth_clients (
+  id uuid, client_secret_hash text, registration_type text,
+  redirect_uris text, grant_types text, client_name text, client_uri text,
+  logo_uri text, created_at timestamptz, updated_at timestamptz,
+  deleted_at timestamptz, client_type text, token_endpoint_auth_method text
+);
+ALTER TABLE auth.oauth_clients
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS client_secret_hash text,
+  ADD COLUMN IF NOT EXISTS registration_type text,
+  ADD COLUMN IF NOT EXISTS redirect_uris text,
+  ADD COLUMN IF NOT EXISTS grant_types text,
+  ADD COLUMN IF NOT EXISTS client_name text,
+  ADD COLUMN IF NOT EXISTS client_uri text,
+  ADD COLUMN IF NOT EXISTS logo_uri text,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz,
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz,
+  ADD COLUMN IF NOT EXISTS client_type text,
+  ADD COLUMN IF NOT EXISTS token_endpoint_auth_method text;
+
+CREATE TABLE IF NOT EXISTS auth.oauth_consents (
+  id uuid, user_id uuid, client_id uuid, scopes text,
+  granted_at timestamptz, revoked_at timestamptz
+);
+ALTER TABLE auth.oauth_consents
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS user_id uuid,
+  ADD COLUMN IF NOT EXISTS client_id uuid,
+  ADD COLUMN IF NOT EXISTS scopes text,
+  ADD COLUMN IF NOT EXISTS granted_at timestamptz,
+  ADD COLUMN IF NOT EXISTS revoked_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS auth.one_time_tokens (
+  id uuid, user_id uuid, token_type text, token_hash text, relates_to text,
+  created_at timestamp without time zone, updated_at timestamp without time zone,
+  expires_at timestamptz, link_token_hash text
+);
+ALTER TABLE auth.one_time_tokens
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS user_id uuid,
+  ADD COLUMN IF NOT EXISTS token_type text,
+  ADD COLUMN IF NOT EXISTS token_hash text,
+  ADD COLUMN IF NOT EXISTS relates_to text,
+  ADD COLUMN IF NOT EXISTS created_at timestamp without time zone,
+  ADD COLUMN IF NOT EXISTS updated_at timestamp without time zone,
+  ADD COLUMN IF NOT EXISTS expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS link_token_hash text;
+
+CREATE TABLE IF NOT EXISTS auth.scim_tokens (
+  id uuid, sso_provider_id uuid, token_hash text, prefix text,
+  created_at timestamptz, expires_at timestamptz, revoked_at timestamptz,
+  last_used_at timestamptz
+);
+ALTER TABLE auth.scim_tokens
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS sso_provider_id uuid,
+  ADD COLUMN IF NOT EXISTS token_hash text,
+  ADD COLUMN IF NOT EXISTS prefix text,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS revoked_at timestamptz,
+  ADD COLUMN IF NOT EXISTS last_used_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS auth.scim_users (
+  id uuid, sso_provider_id uuid, user_id uuid, resource jsonb,
+  user_name text, external_id text, active boolean,
+  created_at timestamptz, updated_at timestamptz, deleted_at timestamptz
+);
+ALTER TABLE auth.scim_users
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS sso_provider_id uuid,
+  ADD COLUMN IF NOT EXISTS user_id uuid,
+  ADD COLUMN IF NOT EXISTS resource jsonb,
+  ADD COLUMN IF NOT EXISTS user_name text,
+  ADD COLUMN IF NOT EXISTS external_id text,
+  ADD COLUMN IF NOT EXISTS active boolean,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz,
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS auth.webauthn_challenges (
+  id uuid, user_id uuid, challenge_type text, session_data jsonb,
+  created_at timestamptz, expires_at timestamptz
+);
+ALTER TABLE auth.webauthn_challenges
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS user_id uuid,
+  ADD COLUMN IF NOT EXISTS challenge_type text,
+  ADD COLUMN IF NOT EXISTS session_data jsonb,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS auth.webauthn_credentials (
+  id uuid, user_id uuid, credential_id bytea, public_key bytea,
+  attestation_type text, aaguid uuid, sign_count bigint, transports jsonb,
+  backup_eligible boolean, backed_up boolean, friendly_name text,
+  created_at timestamptz, updated_at timestamptz, last_used_at timestamptz
+);
+ALTER TABLE auth.webauthn_credentials
+  ADD COLUMN IF NOT EXISTS id uuid,
+  ADD COLUMN IF NOT EXISTS user_id uuid,
+  ADD COLUMN IF NOT EXISTS credential_id bytea,
+  ADD COLUMN IF NOT EXISTS public_key bytea,
+  ADD COLUMN IF NOT EXISTS attestation_type text,
+  ADD COLUMN IF NOT EXISTS aaguid uuid,
+  ADD COLUMN IF NOT EXISTS sign_count bigint,
+  ADD COLUMN IF NOT EXISTS transports jsonb,
+  ADD COLUMN IF NOT EXISTS backup_eligible boolean,
+  ADD COLUMN IF NOT EXISTS backed_up boolean,
+  ADD COLUMN IF NOT EXISTS friendly_name text,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz,
+  ADD COLUMN IF NOT EXISTS last_used_at timestamptz;
+""",
+        """
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
 AS $fn$

@@ -51,6 +51,16 @@ if (!recovery.includes('ALTER TABLE auth.audit_log_entries') ||
     !recovery.includes('ADD COLUMN IF NOT EXISTS ip_address varchar')) {
   fail('Disposable recovery target does not model the production Auth audit-log ip_address column.');
 }
+for (const table of [
+  'auth.flow_state','auth.oauth_authorizations','auth.oauth_client_states',
+  'auth.oauth_clients','auth.oauth_consents','auth.one_time_tokens',
+  'auth.scim_tokens','auth.scim_users','auth.webauthn_challenges',
+  'auth.webauthn_credentials'
+]) {
+  if (!recovery.includes('CREATE TABLE IF NOT EXISTS ' + table)) {
+    fail('Disposable recovery target is missing a managed Auth compatibility table: ' + table);
+  }
+}
 const expectedAssets = [
   './school-management.js?v=78',
   './school-analytics.js?v=3',
