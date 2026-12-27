@@ -176,7 +176,29 @@ async function start(){
 }
 $('productSearch').addEventListener('input',e=>{search=e.target.value.trim();drawProducts()});
 $('productSort').addEventListener('change',e=>{sort=e.target.value;drawProducts()});
-$('clearBasket').addEventListener('click',()=>{cart.clear();persistCart();drawCart();message('Basket cleared.')});
+$('clearBasket').addEventListener('click',()=>{cart.clear();persistCart();drawCart();message('Basket cleared.');clearCheckoutIdempotencyKey()});
+// Duplicate-checkout protection: a slow/dropped mobile connection can make a
+// request that actually succeeded server-side look like it failed in the
+// browser. Reusing the same idempotency key across retries of the SAME
+// checkout attempt lets the server recognise a retry and return the
+// original order instead of creating a second, duplicate one. The key only
+// rotates after a successful order (or if the customer clears their basket).
+const IDEMPOTENCY_STORAGE_KEY='kltStorefrontCheckoutIdempotencyKey';
+function newIdempotencyKey(){
+ return(crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{
+  const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16)
+ }))
+}
+function getCheckoutIdempotencyKey(){
+ try{
+  let key=sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY);
+  if(!key){key=newIdempotencyKey();sessionStorage.setItem(IDEMPOTENCY_STORAGE_KEY,key)}
+  return key
+ }catch(_e){return newIdempotencyKey()}
+}
+function clearCheckoutIdempotencyKey(){
+ try{sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY)}catch(_e){/* best effort */}
+}
 $('checkoutForm').addEventListener('submit',async e=>{
  e.preventDefault();
  if(!store||!store.accepts_orders){message('This store is not accepting orders.','error');return}
@@ -198,9 +220,11 @@ $('checkoutForm').addEventListener('submit',async e=>{
    p_fulfilment_method:fd.get('fulfilment_method'),
    p_payment_method:fd.get('payment_method'),
    p_payment_reference:fd.get('payment_reference')||null,
-   p_coupon_code:appliedCoupon?.code||null
+   p_coupon_code:appliedCoupon?.code||null,
+   p_idempotency_key:getCheckoutIdempotencyKey()
   });
   if(error)throw error;
+  clearCheckoutIdempotencyKey();
   cart.clear();persistCart();appliedCoupon=null;drawCart();e.currentTarget.reset();
   $('orderConfirmationNumber').textContent=data.order_number;
   window.dispatchEvent(new CustomEvent('kltOrderPlaced',{detail:{order_number:data.order_number,total_amount:data.total_amount,currency_code:data.currency_code}}));
